@@ -372,6 +372,8 @@ export function createServer(opts = {}) {
       return { userId: u.id, profile: u.profile, isBot: u.isBot };
     });
     const room = new Room({ id, config, members, timeScale, voice });
+    // 봇(개발·시험용)의 프로필 사진: 방에서 맡은 자리(성별 순서)마다 정해진 인물 사진 (첫인상·자기소개·결과 화면에서 보임)
+    for (const p of room.participants.values()) if (p.isBot) p.profile.photoUrl = `/img/bots/${p.gender === 'male' ? 'm' : 'f'}${p.slotIndex + 1}.webp`;
     const worker=workers.get(serverId);
     if(worker) {
       rooms.set(id,{serverId,room,worker,chosen,views:new Map(),openingAt:Date.now()});
