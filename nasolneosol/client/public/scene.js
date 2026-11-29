@@ -7,29 +7,59 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
-// ───────── 캐릭터 3D 모델 미리 받기 ─────────
+// ───────── 캐릭터 3D 모델 미리 받기 · 기기에 보관 ─────────
 // 모델(GLB, 개당 약 3.5MB)을 게임 화면이 열린 뒤에 받기 시작하면 몇 초 동안 캐릭터가 늦게 나온다.
 // 대기열에 들어갈 때 prefetchModels() 로 미리 받아 두고, 게임 화면은 받아 둔 파일을 그대로 쓴다.
+// 받은 파일은 브라우저 저장소(Cache Storage, MODEL_CACHE)에 보관해 다음에 앱을 열어도 다시 받지 않는다.
+// 모델 주소는 파일마다 고유한 ID 라 주소가 같으면 내용도 같다. 모델을 바꾸면 주소가 바뀌어 새로 받는다.
 const MODEL_WAIT_MS = 15000; // 이 시간 안에 모델을 못 받으면 코드 캐릭터를 대신 보인다
+// 서비스 워커는 'nsns-models' 로 시작하는 캐시를 버전 교체 때 지우지 않는다 (sw.js)
+export const MODEL_CACHE = 'nsns-models'; //        캐릭터 모델
+const PROP_CACHE = 'nsns-models-props'; //         건물·소품 모델 (목록이 달라 정리를 따로 한다)
 let modelPrefetch = null;
+let modelsInScene = false; // 게임 화면이 이미 모델을 들고 있으면 다시 받을 필요 없음
+
+async function openModelCache(name = MODEL_CACHE) {
+  try {
+    return 'caches' in self ? await caches.open(name) : null;
+  } catch {
+    return null; // 사생활 보호 모드 등 저장소를 못 쓰면 매번 받는다
+  }
+}
+
+/** 목록에 없는 예전 파일은 기기에서 지운다 */
+function pruneCache(cache, urls) {
+  const keep = new Set(urls);
+  if (cache && keep.size) cache.keys().then((ks) => ks.forEach((req) => keep.has(req.url) || cache.delete(req))).catch(() => {});
+}
+
+/** 보관해 둔 파일이 있으면 그것을, 없으면 받아서 보관한 뒤 돌려준다 */
+async function modelFile(url, cache) {
+  const hit = cache && (await cache.match(url).catch(() => null));
+  if (hit) return hit.arrayBuffer();
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (cache) await cache.put(url, r.clone()).catch(() => {}); // 저장 공간이 모자라면 보관만 건너뛴다
+  return r.arrayBuffer();
+}
+
 export function prefetchModels() {
-  modelPrefetch ??= fetch('/models/manifest.json', { cache: 'no-cache' })
-    .then((r) => (r.ok ? r.json() : {}))
-    .catch(() => ({}))
-    .then((manifest) => {
-      const files = {};
-      for (const [cid, entry] of Object.entries(manifest)) {
-        if (cid.startsWith('_')) continue;
-        const spec = typeof entry === 'string' ? { url: entry } : entry;
-        const data = fetch(spec.url).then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.arrayBuffer();
-        });
-        data.catch(() => {}); // 실패는 게임 화면에서 처리 (미리 받기만 하고 안 쓰는 경우 경고 방지)
-        files[cid] = { spec, data };
-      }
-      return files;
-    });
+  if (modelsInScene) return Promise.resolve({});
+  modelPrefetch ??= Promise.all([
+    fetch('/models/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+    openModelCache(),
+  ]).then(([manifest, cache]) => {
+    const files = {};
+    for (const [cid, entry] of Object.entries(manifest)) {
+      if (cid.startsWith('_')) continue;
+      const spec = typeof entry === 'string' ? { url: entry } : entry;
+      const data = modelFile(spec.url, cache);
+      data.catch(() => {}); // 실패는 게임 화면에서 처리 (미리 받기만 하고 안 쓰는 경우 경고 방지)
+      files[cid] = { spec, data };
+    }
+    pruneCache(cache, Object.values(files).map((f) => f.spec.url));
+    return files;
+  });
   return modelPrefetch;
 }
 function forgetPrefetch() {
@@ -1014,10 +1044,13 @@ export class GameScene {
     } catch { /* 없음 */ }
     const loader = this.gltfLoader();
     this.props = {};
+    // 건물·소품 모델도 기기에 보관해 다음에 열 때 다시 받지 않는다
+    const cache = await openModelCache(PROP_CACHE);
+    pruneCache(cache, Object.entries(list).filter(([id]) => !id.startsWith('_')).map(([, s]) => s.url));
     await Promise.all(Object.entries(list).map(async ([id, spec]) => {
       if (id.startsWith('_')) return;
       try {
-        const gltf = await loader.loadAsync(spec.url);
+        const gltf = await loader.parseAsync(await modelFile(spec.url, cache), '');
         if (spec.mipmaps === false) disableMipmaps(gltf);
         this.props[id] = { gltf, spec };
       } catch (e) {
@@ -1253,6 +1286,7 @@ export class GameScene {
       }
     }));
     forgetPrefetch(); // 받아 둔 파일(수십 MB)은 해석이 끝나면 놓아준다
+    modelsInScene = Object.values(this.modelState).every((s) => s === 'ready'); // 다음 판 대기 때 다시 받지 않게 (실패가 있으면 다음 판에 다시 시도)
   }
 
   /** 예전(코드) 캐릭터 몸체를 보일지: 모델이 붙었으면 숨김, 모델을 받는 중이면 숨김(시간 초과 전까지), 모델이 없거나 실패면 보임 */
