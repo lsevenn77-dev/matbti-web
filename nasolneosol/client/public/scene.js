@@ -7,6 +7,35 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
+// ───────── 캐릭터 3D 모델 미리 받기 ─────────
+// 모델(GLB, 개당 약 3.5MB)을 게임 화면이 열린 뒤에 받기 시작하면 몇 초 동안 캐릭터가 늦게 나온다.
+// 대기열에 들어갈 때 prefetchModels() 로 미리 받아 두고, 게임 화면은 받아 둔 파일을 그대로 쓴다.
+const MODEL_WAIT_MS = 15000; // 이 시간 안에 모델을 못 받으면 코드 캐릭터를 대신 보인다
+let modelPrefetch = null;
+export function prefetchModels() {
+  modelPrefetch ??= fetch('/models/manifest.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}))
+    .then((manifest) => {
+      const files = {};
+      for (const [cid, entry] of Object.entries(manifest)) {
+        if (cid.startsWith('_')) continue;
+        const spec = typeof entry === 'string' ? { url: entry } : entry;
+        const data = fetch(spec.url).then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.arrayBuffer();
+        });
+        data.catch(() => {}); // 실패는 게임 화면에서 처리 (미리 받기만 하고 안 쓰는 경우 경고 방지)
+        files[cid] = { spec, data };
+      }
+      return files;
+    });
+  return modelPrefetch;
+}
+function forgetPrefetch() {
+  modelPrefetch = null;
+}
+
 // ───────── 월드 배치 (화면 위쪽이 -z) ─────────
 export const WORLD = { minX: -24, maxX: 24, minZ: -26, maxZ: 10 };
 export const ZONES = {
@@ -85,6 +114,9 @@ export class GameScene {
     this.localPos = null; // 자유 구경 중 내 예측 위치
     window.__nsnsScene = this; // 진단용
     this.models = {}; // characterId → gltf (최종 3D 자산). 없으면 코드 캐릭터 사용
+    this.modelState = {}; // characterId → 'loading' | 'ready' | 'failed'
+    this.manifestReady = false;
+    this.modelTimeout = false;
     this.buildWorld();
     this.bindInput();
     this.loadModels();
@@ -1193,26 +1225,46 @@ export class GameScene {
   }
 
   // ───────── GLB 캐릭터 (있으면 코드 캐릭터 대신 사용) ─────────
+  // 모델을 받는 동안 예전 코드 캐릭터가 잠깐 보였다가 바뀌지 않도록, 모델이 있는 캐릭터는 받을 때까지 숨긴다.
+  // 모델이 없거나(목록에 없음) 받기에 실패했거나 MODEL_WAIT_MS 가 지나도 못 받으면 코드 캐릭터를 대신 보인다.
   async loadModels() {
-    let manifest = {};
-    try {
-      manifest = await fetch('/models/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {}));
-    } catch { /* 모델 없음 */ }
+    const files = await prefetchModels(); // 대기열에 들어갈 때 이미 받기 시작했으면 그것을 이어 쓴다
+    for (const cid of Object.keys(files)) this.modelState[cid] = 'loading';
+    this.manifestReady = true;
+    this.refreshBodies();
+    setTimeout(() => {
+      this.modelTimeout = true;
+      this.refreshBodies();
+    }, MODEL_WAIT_MS);
     const loader = this.gltfLoader();
-    await Promise.all(Object.entries(manifest).map(async ([cid, entry]) => {
-      if (cid.startsWith('_')) return;
-      const spec = typeof entry === 'string' ? { url: entry } : entry;
+    await Promise.all(Object.entries(files).map(async ([cid, { spec, data }]) => {
       try {
-        const gltf = await loader.loadAsync(spec.url);
+        const gltf = await loader.parseAsync(await data, '');
         gltf.spec = spec;
         // UV 섬 재배치(여백)를 거친 모델은 밉맵을 켠다. 처리 안 한 원본(mipmaps:false)만 끈다.
         if (spec.mipmaps === false) disableMipmaps(gltf);
         this.models[cid] = gltf;
+        this.modelState[cid] = 'ready';
         for (const c of this.chars.values()) if (c.characterId === cid) this.attachModel(c);
       } catch (e) {
+        this.modelState[cid] = 'failed';
+        this.refreshBodies();
         console.warn('model load failed', cid, e);
       }
     }));
+    forgetPrefetch(); // 받아 둔 파일(수십 MB)은 해석이 끝나면 놓아준다
+  }
+
+  /** 예전(코드) 캐릭터 몸체를 보일지: 모델이 붙었으면 숨김, 모델을 받는 중이면 숨김(시간 초과 전까지), 모델이 없거나 실패면 보임 */
+  codeBodyVisible(c) {
+    if (c.model) return false;
+    if (this.modelTimeout) return true;
+    if (!this.manifestReady) return false;
+    return this.modelState[c.characterId] !== 'loading';
+  }
+
+  refreshBodies() {
+    for (const c of this.chars.values()) c.body.visible = this.codeBodyVisible(c);
   }
 
   attachModel(c) {
@@ -1313,6 +1365,7 @@ export class GameScene {
         this.scene.add(c.group);
         c.fresh = true;
         this.attachModel(c);
+        c.body.visible = this.codeBodyVisible(c);
       }
       const zone = view.zones[p.id];
       c.sit = false;

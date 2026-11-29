@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel } from './scene.js?v=30';
+import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=31';
 import { AudioDirector } from './audio.js?v=28';
 
 const $ = (s) => document.querySelector(s);
@@ -395,6 +395,8 @@ function showLobby(status) {
     $('#q-male-need').textContent = status.need.male;
     $('#q-female-need').textContent = status.need.female;
     $('#btn-queue').innerHTML = status.inQueue ? '<span aria-hidden="true">⏳</span> 대기 취소' : '<span aria-hidden="true">🎮</span> 게임 입장';
+    // 대기를 시작하면 캐릭터 3D 모델을 미리 받아 둔다 (게임 시작 때 예전 캐릭터가 잠깐 보이지 않게)
+    if (status.inQueue) prefetchModels();
     $('#btn-queue').disabled = !status.inQueue && ['FULL', '점검'].includes(status.serverStatus);
     if ($('#btn-queue').disabled) $('#btn-queue').textContent = status.serverStatus;
     $('#btn-queue').dataset.in = status.inQueue ? '1' : '';
