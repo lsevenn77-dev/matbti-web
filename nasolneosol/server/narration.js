@@ -39,7 +39,7 @@ export function narrate(room, event, data = {}) {
 
   if (event === 'phase') {
     const ph = data.phase;
-    if (ph === 'intro') out.push(pickOne(rng, ['오늘, | **열두 명의 솔로**가 한 집에 모였다', '설렘 반, 긴장 반… | **열두 명의 솔로** 입성']));
+    if (ph === 'intro') out.push(pickOne(rng, ['오늘, 열두 명의 솔로가 | **인연마을**에 모였다', '설렘 반, 긴장 반… | 열두 명의 솔로, **인연마을** 입성']));
     if (ph === 'firstVote') out.push(pickOne(rng, ['첫인상 선택… | 단 **1분**이면 충분하다?!', '첫인상, | 과연 **누구에게** 마음이 갔을까']));
     if (ph === 'date1' || ph === 'date2') {
       const groups = room.dates[ph] ?? [];
@@ -80,7 +80,7 @@ export function narrate(room, event, data = {}) {
       const n = room.matches.length;
       if (n >= 3) out.push(`이게 무슨 일이죠?! | 최종 커플이 무려 **${n}쌍!!**`);
       else if (n > 0) out.push(`최종 커플 **${n}쌍** 탄생!! | 축하합니다`);
-      else out.push('오늘 밤… | **아무도 웃지 못했다**');
+      else out.push('오늘 밤 인연마을… | **아무도 웃지 못했다**');
     }
   }
 
