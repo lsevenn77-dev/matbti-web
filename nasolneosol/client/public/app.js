@@ -1326,6 +1326,7 @@ function onState(v) {
     st.chat.clear();
   }
   if (v.chatHistory) for (const msg of v.chatHistory) addChat(msg, true);
+  if (first) document.fonts?.load?.('900 1em "Cafe24Ssurround"').catch(() => {}); // 자막 글씨체 미리 받기
   queueCaptions(v.captions, first);
   if (st.lastPhase !== v.phase) {
     if (st.lastPhase) toast(phaseToast(v));
@@ -1359,7 +1360,15 @@ function nextCaption() {
   if (!c) { cap.busy = false; return; }
   cap.busy = true;
   // **가명** → 강조
-  el.innerHTML = `<span class="bcap-in"><i class="bcap-tag">나솔너솔</i>${esc(c.text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</span>`;
+  // 형식: '@이름 윗줄 | 아랫줄', **강조** → 노란 글씨
+  let text = c.text;
+  let tag = '';
+  const tm = /^@(\S+)\s+/.exec(text);
+  if (tm) { tag = tm[1]; text = text.slice(tm[0].length); }
+  const fmt = (s) => esc(s.trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  const parts = text.split('|');
+  const l2 = parts.pop();
+  el.innerHTML = `<div class="bcap-in">${tag ? `<i class="bcap-tag">${esc(tag)}</i>` : ''}${parts.length ? `<span class="l1">${fmt(parts.join(' '))}</span>` : ''}<span class="l2">${fmt(l2)}</span></div>`;
   el.classList.remove('show');
   void el.offsetWidth;
   el.classList.add('show');
