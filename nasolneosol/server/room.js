@@ -6,6 +6,7 @@
 // - now / rng 를 주입받아 테스트에서 결정적으로 돌릴 수 있다.
 
 import { ALIASES, CHARACTERS, TREASURE_SPOTS } from './config.js';
+import { narrate } from './narration.js';
 
 const OTHER = { male: 'female', female: 'male' };
 const DATE_PHASES = new Set(['date1', 'date2', 'date3', 'date4']);
@@ -34,6 +35,8 @@ export class Room {
     this.events = []; // 영속 저장 대상 이벤트 (투표·데이트권·최종 선택 결과 등)
     this.chat = []; // { id, channel, from, text, at }
     this.chatSeq = 0;
+    this.captions = []; // 방송 자막 { id, text, at }
+    this.captionSeq = 0;
     this.listeners = new Set();
 
     const counters = { male: 0, female: 0 };
@@ -151,6 +154,7 @@ export class Room {
     const fn = this[`enter_${this.phase}`];
     if (fn) fn.call(this, t);
     this.log('phase', { phase: this.phase });
+    this.narrate('phase', { phase: this.phase });
     this.syncVoice();
     this.markDirty();
   }
@@ -259,6 +263,7 @@ export class Room {
     it.qna = false;
     it.qnaStartedAt = null;
     it.speakerEndsAt = t + this.ms(this.cfg.durations.introPerSpeaker);
+    this.narrate('speaker', { pid: it.speakerId });
     this.syncVoice();
     this.markDirty();
   }
@@ -359,6 +364,7 @@ export class Room {
     if (Math.hypot(p.pos.x - tr.x, p.pos.z - tr.z) > mg.touchRadius) return;
     m.found.push({ pid: p.id, gender: p.gender, at: t, sec: Math.round((t - this.phaseStartedAt) / 100) / 10, treasure: tr.id });
     this.log('treasureFound', { pid: p.id, id: tr.id });
+    this.narrate('treasure', { pid: p.id });
     m.active[p.gender] = null;
     const [a, b] = mg.nextSpawnSec;
     m.nextSpawnAt[p.gender] = t + this.ms(a + this.rng() * (b - a));
@@ -493,6 +499,7 @@ export class Room {
   commitPick(pickerId, target, auto = false) {
     this.pick.picks[pickerId] = target;
     this.log('pick', { picker: pickerId, target, auto });
+    if (!auto) this.narrate('pick', { picker: pickerId, target });
     this.pick.index += 1;
     this.skipPairedPickers();
     this.markDirty();
@@ -600,6 +607,7 @@ export class Room {
     // 결과 애니메이션을 볼 시간은 남긴다
     this.phaseEndsAt = Math.max(this.phaseEndsAt, t + this.ms(this.cfg.randomDate.ladderRevealSec));
     this.log('date4Groups', { groups: pairs, mode: 'ladder' });
+    this.narrate('date4', { pairs });
     this.markDirty();
   }
 
@@ -627,6 +635,7 @@ export class Room {
     }
     this.dates.date4 = best.pairs.map((m, i) => ({ id: `d4-${i}`, members: m }));
     this.log('date4Groups', { groups: best.pairs, repeats: best.repeats });
+    this.narrate('date4', { pairs: best.pairs });
   }
 
   enter_finalChoice() {
@@ -1034,6 +1043,7 @@ export class Room {
       }
     }
     v.chatHistory = this.chat.filter((m) => v.channels.includes(m.channel)).slice(-60);
+    v.captions = this.captions.slice(-6);
     return v;
   }
 
@@ -1066,6 +1076,20 @@ export class Room {
 
   markDirty() {
     this.dirty = true;
+  }
+
+  /** 방송 자막 띄우기 (방 전원에게 같은 자막). 자막 문구는 narration.js */
+  narrate(event, data) {
+    let lines = [];
+    try {
+      lines = narrate(this, event, data);
+    } catch {
+      return; // 자막 때문에 게임이 멈추면 안 된다
+    }
+    const at = this.now();
+    for (const text of lines) this.captions.push({ id: ++this.captionSeq, text, at });
+    if (this.captions.length > 30) this.captions.splice(0, this.captions.length - 30);
+    if (lines.length) this.markDirty();
   }
 
   log(type, data) {

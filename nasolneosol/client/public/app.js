@@ -1326,6 +1326,7 @@ function onState(v) {
     st.chat.clear();
   }
   if (v.chatHistory) for (const msg of v.chatHistory) addChat(msg, true);
+  queueCaptions(v.captions, first);
   if (st.lastPhase !== v.phase) {
     if (st.lastPhase) toast(phaseToast(v));
     st.lastPhase = v.phase;
@@ -1338,6 +1339,35 @@ function onState(v) {
   renderPanel();
   renderChatTabs();
   if ($('#profile-card').dataset.pid && !$('#profile-card').hidden) openProfile($('#profile-card').dataset.pid);
+}
+
+// ── 방송 자막: 화면 아래에 예능 자막처럼 한 줄씩 (서버가 상황에 맞춰 보냄) ──
+const cap = { seen: 0, q: [], busy: false, room: null };
+function queueCaptions(list, first) {
+  if (!list?.length) return;
+  if (cap.room !== st.view?.roomId) { cap.room = st.view?.roomId; cap.seen = 0; cap.q = []; }
+  // 새로고침·재접속 직후에는 지난 자막을 다시 틀지 않는다 (방금 나온 것만)
+  const fresh = list.filter((c) => c.id > cap.seen && (!first || serverNow() - c.at < 6000));
+  for (const c of list) cap.seen = Math.max(cap.seen, c.id);
+  cap.q.push(...fresh);
+  if (cap.q.length > 4) cap.q.splice(0, cap.q.length - 4);
+  if (!cap.busy) nextCaption();
+}
+function nextCaption() {
+  const el = $('#caption');
+  const c = cap.q.shift();
+  if (!c) { cap.busy = false; return; }
+  cap.busy = true;
+  // **가명** → 강조
+  el.innerHTML = `<span class="bcap-in"><i class="bcap-tag">나솔너솔</i>${esc(c.text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</span>`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  const ms = Math.min(6500, 2600 + c.text.length * 70);
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(nextCaption, 450);
+  }, ms);
 }
 
 function P(id) {
