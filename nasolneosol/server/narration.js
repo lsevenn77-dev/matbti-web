@@ -4,12 +4,14 @@
 
 const pickOne = (rng, list) => list[Math.floor(rng() * list.length)];
 
-/** 날짜 그룹 → 가장 많이 받은 사람 { pid, n } (n = 고른 사람 수) */
+/** 날짜 그룹 → 가장 많이 받은 사람 { pid, n, tie } (n = 고른 사람 수, tie = 같은 표 수의 다른 사람) */
 function topOf(groups = []) {
   let best = null;
   for (const g of groups) {
     const n = g.members.length - 1;
-    if (!best || n > best.n) best = { pid: g.focus ?? g.members[0], n };
+    const pid = g.focus ?? g.members[0];
+    if (!best || n > best.n) best = { pid, n, tie: null };
+    else if (n === best.n && !best.tie) best.tie = pid;
   }
   return best;
 }
@@ -49,12 +51,15 @@ export function narrate(room, event, data = {}) {
         const b = topOf(room.dates.date2 ?? []);
         room.popular = top && (!b || top.n >= b.n) ? top : b;
       }
-      if (top && top.n >= 3) {
+      if (top && top.n >= 2 && top.tie) {
+        // 같은 표 수가 둘이면 한 사람만 띄우지 않는다
+        out.push(`인기가 **둘로 갈렸다**?! | ${A(top.pid)}·${A(top.tie)}에게 **${top.n}표씩**`);
+      } else if (top && top.n >= 3) {
         out.push(`아니 이게 뭔가요… | ${A(top.pid)}에게 무려 **${top.n}표**가 몰렸습니다🔥`);
       } else if (top && top.n === 2) {
         out.push(`시작부터 **2:1**?! | ${AR(top.pid)} 둘러싼 **묘한 기류**`);
       } else if (groups.length) {
-        out.push(`${ph === 'date1' ? '1차' : '2차'} 데이트는 전부 1:1 | **평화로운 출발**`);
+        out.push(ph === 'date1' ? '1차 데이트는 전부 1:1 | **평화로운 출발**' : '2차 데이트도 전부 1:1 | 아직은 **탐색전**');
       }
       // 1차·2차가 겹침 = 첫인상에서 서로를 고른 사이
       if (ph === 'date2') {
@@ -78,23 +83,31 @@ export function narrate(room, event, data = {}) {
     if (ph === 'finalChoice') out.push(pickOne(rng, ['이제 남은 건 단 하나, | **최종 선택**', '마지막 선택의 시간… | 마음은 **정해졌을까**']));
     if (ph === 'result') {
       const n = room.matches.length;
+      // 커플 이름은 결과 화면이 모두에게 커플을 보여 주는 설정일 때만 자막에도 넣는다
+      const named = room.cfg?.finalChoice?.revealScope === 'couples';
+      const pair = ([a, b]) => `${A(a)}·${A(b)}`;
       if (n >= 3) out.push(`이게 무슨 일이죠?! | 최종 커플이 무려 **${n}쌍!!**`);
-      else if (n > 0) out.push(`최종 커플 **${n}쌍** 탄생!! | 축하합니다`);
+      else if (n === 2) out.push(named ? `최종 커플 **2쌍** 탄생!! | ${room.matches.map(pair).join(', ')} **축하합니다**` : '최종 커플 **2쌍** 탄생!! | 축하합니다');
+      else if (n === 1) out.push(named ? `열두 명 중 **단 1쌍**… | ${pair(room.matches[0])}, **최종 커플 탄생!!**` : '열두 명 중 **단 1쌍**… | 최종 커플 **탄생!!**');
       else out.push('오늘 밤 인연마을… | **아무도 웃지 못했다**');
     }
   }
 
   if (event === 'speaker' && room.popular?.n >= 2 && data.pid === room.popular.pid) {
-    out.push(room.popular.n >= 3 ? `@${A(data.pid)} 아 이게 뭔가요… | **너무 강한 분**이 나왔는데요?🔥` : `@${A(data.pid)} 화제의 주인공, | 드디어 **자기소개** 시작`);
+    // 몰표 자막("아니 이게 뭔가요…")과 같은 말을 되풀이하지 않고 표 수로 이어 준다
+    out.push(room.popular.n >= 3 ? `@${A(data.pid)} 첫인상 **${room.popular.n}표**의 주인공, | 드디어 **입을 연다**🔥` : `@${A(data.pid)} 화제의 주인공, | 드디어 **자기소개** 시작`);
   }
 
   if (event === 'treasure') {
     const p = room.participants.get(data.pid);
     const m = room.minigame;
     const mine = m.found.filter((f) => f.gender === p.gender).length;
-    const total = m.total?.[p.gender] ?? m.total ?? 2;
-    if (mine === 1) out.push(`${A(data.pid)} 데이트권 | **첫 번째로 확보!!**🔥`);
-    else if (mine >= total) out.push(`${A(data.pid)}까지! | ${p.gender === 'male' ? '남자' : '여자'} 데이트권 **마감**`);
+    const t = m.total;
+    const total = (typeof t === 'number' ? t : t?.[p.gender]) ?? 2;
+    const who = p.gender === 'male' ? '남자' : '여자';
+    if (total === 1) out.push(`${A(data.pid)}, 단 한 장뿐인 | ${who} 데이트권 **확보!!**🔥`);
+    else if (mine === 1) out.push(`${A(data.pid)} 데이트권 | **첫 번째로 확보!!**🔥`);
+    else if (mine >= total) out.push(`${A(data.pid)}까지! | ${who} 데이트권 **마감**`);
     else out.push(`${A(data.pid)}도 | 데이트권 **확보!**`);
   }
 
