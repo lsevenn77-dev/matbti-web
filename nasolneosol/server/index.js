@@ -7,6 +7,7 @@
 //   PRESET=threeDates|twoDates
 //   VOTER=random|male|female
 //   BOT_INTRO_SEC=8     봇 자기소개 길이(실제 초)
+//   SCENARIO=대본.json   (DEV_TOOLS 일 때만) 상황극 대본대로 진행. 형식은 server/scenario.js
 //   DATA_DIR=./data
 
 import http from 'node:http';
@@ -21,6 +22,8 @@ import { Room } from './room.js';
 import { MockVoiceAdapter } from './voice.js';
 import { FileStore, decodeDataUrl, validateProfile, validateBirthDate, refreshAge, ADULT_CONSENT_TEXT } from './store.js';
 import { BotDriver, botProfile, botPhotoSvg } from './bots.js';
+import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
+import { toWebp } from './photo.js';
 import { formGroup, needFor } from './matcher.js';
 import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct } from './wallet.js';
 import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthorizeUrl, SocialAuthError } from './social.js';
@@ -386,7 +389,9 @@ export function createServer(opts = {}) {
     }
     // 정상 속도에서는 봇도 사람처럼 시간을 쓴다 (빨리 넘기려면 화면 위 '다음 단계' 버튼)
     const realistic = timeScale === 1 && env.BOT_PACE !== 'fast';
-    const bots = new BotDriver(room, { introSec: env.BOT_INTRO_SEC ? Number(env.BOT_INTRO_SEC) : realistic ? null : 8, realistic });
+    // 개발용 상황극: SCENARIO=대본.json 이면 대본대로 진행 (홍보 영상 녹화용)
+    const scenario = devTools && env.SCENARIO ? new ScenarioDriver(room, JSON.parse(fs.readFileSync(env.SCENARIO, 'utf8'))) : null;
+    const bots = new BotDriver(room, { introSec: env.BOT_INTRO_SEC ? Number(env.BOT_INTRO_SEC) : realistic ? null : 8, realistic, scripted: scenario ? SCRIPTED_PHASES : null });
     room.listeners.add((ev) => {
       if (ev.type === 'emote') {
         const msg = { t: 'emote', id: ev.id, kind: ev.kind, x: ev.x, z: ev.z, face: ev.face, y: ev.y };
@@ -402,7 +407,7 @@ export function createServer(opts = {}) {
         }
       }
     });
-    rooms.set(id, { room, bots, serverId });
+    rooms.set(id, { room, bots, scenario, serverId });
     for (const p of room.participants.values()) {
       userRoom.set(p.userId, id);
       room.setConnected(p.id, p.isBot || (sockets.get(p.userId)?.size ?? 0) > 0);
@@ -632,12 +637,13 @@ export function createServer(opts = {}) {
       for (const q of expired) if (inQueue(q.userId)) leaveQueue(q.userId);
     }
     for (const [id, entry] of rooms) {
-      const { room, bots, worker } = entry;
+      const { room, bots, scenario, worker } = entry;
       if (worker && !entry.opened && Date.now() - entry.openingAt > 15000) {
         worker.stop();
         continue;
       }
       if(!worker) {
+      scenario?.tick();
       bots.tick();
       room.tick();
       if (room.dirty) {
@@ -893,7 +899,7 @@ export function createServer(opts = {}) {
           ident = t.identity;
           signupTickets.delete(String(body.signupTicket));
         }
-        const { buf, mime } = decodeDataUrl(body.photo);
+        const { buf, mime } = await toWebp(decodeDataUrl(body.photo)); // 프로필 사진은 WebP 로 저장
         profile.photoUrl = store.savePhoto(buf, mime);
         const u = store.createUser(profile);
         u.adultConsentAt = Date.now();
@@ -919,7 +925,10 @@ export function createServer(opts = {}) {
         const patch = validateProfile(body, { minAge: config.minAge, partial: true });
         if (patch.gender && patch.gender !== u.profile.gender) leaveQueue(u.id);
         const oldPhoto = u.profile.photoUrl;
-        if (body.photo) patch.photoUrl = store.savePhoto(...Object.values(decodeDataUrl(body.photo)));
+        if (body.photo) {
+          const ph = await toWebp(decodeDataUrl(body.photo));
+          patch.photoUrl = store.savePhoto(ph.buf, ph.mime);
+        }
         store.updateProfile(u.id, patch);
         if (patch.photoUrl && oldPhoto !== patch.photoUrl) store.deletePhoto(oldPhoto); // 예전 사진은 남기지 않는다
         // 나이 조건이 바뀌면 대기열 매칭을 다시 본다

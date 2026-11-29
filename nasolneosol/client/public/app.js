@@ -308,7 +308,10 @@ async function resizePhoto(file, max) {
   const c = document.createElement('canvas');
   c.width = c.height = Math.min(max, side);
   c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.82);
+  // WebP 로 만들 수 있으면 WebP (용량이 더 작다). iPhone Safari 등 못 만드는 브라우저는 PNG 를 돌려주므로 JPEG 로 보낸다
+  // (서버가 받은 뒤 WebP 로 바꿔 저장한다)
+  const webp = c.toDataURL('image/webp', 0.82);
+  return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/jpeg', 0.82);
 }
 
 $('#signup-form').addEventListener('submit', async (e) => {
@@ -1386,6 +1389,11 @@ function name(id) {
   const p = P(id);
   return p ? p.alias : '?';
 }
+/** 이름 뒤 조사: 받침이 있으면 withBatchim(을·과), 없으면 without(를·와) */
+function josa(word, withBatchim, without) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return `${word}${code >= 0 && code <= 11171 && code % 28 !== 0 ? withBatchim : without}`;
+}
 
 function phaseToast(v) {
   if (v.phase === 'firstVote') return `첫인상 선택 시간이야. 사진을 보고 마음에 드는 이성 한 명을 골라 줘. (${G[v.voterGender]} 선택은 1차, ${G[v.secondGender]} 선택은 2차 데이트)`;
@@ -1695,7 +1703,7 @@ function renderPanel() {
     case 'firstVote': {
       const vt = v.vote;
       if (vt.myVote !== undefined) {
-        h = `<div class="box"><h3>선택 완료</h3><p>${vt.myVote ? `${esc(name(vt.myVote))}를 선택했어.` : '기권했어.'} 집계 중… (${vt.submitted}/${vt.total})</p></div>`;
+        h = `<div class="box"><h3>선택 완료</h3><p>${vt.myVote ? `${esc(josa(name(vt.myVote), '을', '를'))} 선택했어.` : '기권했어.'} 집계 중… (${vt.submitted}/${vt.total})</p></div>`;
       } else {
         const round = v.me.gender === v.voterGender ? '1차' : '2차';
         h = `<div class="box"><h3>첫인상으로 한 명을 골라 줘</h3><p class="muted small">내 선택은 <b>${round} 데이트</b>가 돼. 누가 누구를 골랐는지는 공개하지 않아.</p><div class="grid">${opp.map((p) => pcard(p, { sel: st.selected === p.id })).join('')}</div>
@@ -1736,7 +1744,7 @@ function renderPanel() {
       break;
     case 'finalChoice': {
       const f = v.final;
-      if (f.myChoice !== undefined) h = `<div class="box"><h3>최종 선택 완료</h3><p>${f.myChoice ? `${esc(name(f.myChoice))}를 선택했어.` : '선택하지 않았어.'} 서로 선택하면 커플 성사!</p></div>`;
+      if (f.myChoice !== undefined) h = `<div class="box"><h3>최종 선택 완료</h3><p>${f.myChoice ? `${esc(josa(name(f.myChoice), '을', '를'))} 선택했어.` : '선택하지 않았어.'} 서로 선택하면 커플 성사!</p></div>`;
       else h = `<div class="box"><h3>마지막 선택</h3><p>서로 고르면 매치돼.</p><div class="grid">${opp.map((p) => pcard(p, { sel: st.selected === p.id })).join('')}</div>
         <div class="row"><button class="btn primary" id="btn-final" ${st.selected ? '' : 'disabled'}>최종 선택</button><button class="btn" id="btn-final-none">선택 안 함</button></div></div>`;
       break;
@@ -1745,7 +1753,7 @@ function renderPanel() {
     case 'contact':
     case 'ended': {
       const r = v.result;
-      h = `<div class="box"><h3>${r.matchedWith ? `💞 ${esc(name(r.matchedWith))}와(과) 커플 성사!` : '이번엔 매치가 없었어'}</h3>
+      h = `<div class="box"><h3>${r.matchedWith ? `💞 ${esc(josa(name(r.matchedWith), '과', '와'))} 커플 성사!` : '이번엔 매치가 없었어'}</h3>
         <p>내 선택: ${r.myChoice ? esc(name(r.myChoice)) : '없음'} · 이번 회차 커플 ${r.couplesCount}쌍</p>
         ${r.matchedWith ? `<div class="grid">${pcard(P(r.matchedWith))}</div>` : ''}
         ${renderContact()}

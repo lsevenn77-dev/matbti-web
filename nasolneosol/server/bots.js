@@ -32,11 +32,12 @@ export class BotDriver {
    * @param {number|null} [o.introSec]  봇 자기소개 길이(실제 초). null 이면 실제 사람처럼 정해진 시간의 60~95% 를 쓴다
    * @param {boolean} [o.realistic]  true 면 투표·지목·최종 선택을 단계 시간 안에 사람처럼 천천히 한다
    */
-  constructor(room, { introSec = 8, realistic = false, rng = Math.random } = {}) {
+  constructor(room, { introSec = 8, realistic = false, rng = Math.random, scripted = null } = {}) {
     this.room = room;
     this.rng = rng;
     this.introSec = introSec;
     this.realistic = realistic;
+    this.scripted = scripted; // 상황극 대본이 맡는 단계 (이 단계에서는 결정·보물찾기·자기소개 끝내기를 하지 않는다)
     this.decideAt = new Map(); // pid → 결정(투표·지목·선택)을 내려도 되는 시각
     this.seenPhase = null;
     this.seenTurn = null;
@@ -84,6 +85,7 @@ export class BotDriver {
       }
     }
     const decided = (id) => !this.realistic || now >= (this.decideAt.get(id) ?? 0);
+    if (this.scripted?.has(r.phase)) return;
     for (const b of this.bots()) {
       const other = b.gender === 'male' ? 'female' : 'male';
       const opp = r.byGender(other).map((p) => p.id);

@@ -11,12 +11,12 @@
     "sim": "node scripts/simulate.js",
     "icons": "node scripts/make-icons.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
+    "sharp": "0.34.4",
     "three": "0.180.0",
     "ws": "8.18.3"
-  },
-  "devDependencies": {
-    "sharp": "0.34.4"
   }
 }
