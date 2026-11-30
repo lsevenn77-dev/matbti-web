@@ -168,13 +168,21 @@ ol.rank { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
   .actions { right: calc(min(320px, 38vw) + 28px); bottom: 16px; flex-direction: row; }
   .actions .act { width: 60px; height: 60px; }
 }
-/* 폰 세로일 때 게임 화면은 가로로 돌리라는 안내 */
-.rotate-hint { display: none; }
-@media (orientation: portrait) and (pointer: coarse) {
-  #screen-game .rotate-hint { display: flex; position: absolute; inset: 0; z-index: 30; background: rgba(246,239,228,.97);
-    flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
-  .rot-icon { font-size: 54px; }
-  .rotate-hint .btn { width: auto; padding: 12px 22px; }
+/* 폰 세로: 가로로 돌리라고 막지 않고 세로 화면 그대로 플레이한다 (가로로 돌리면 가로 배치) */
+.rotate-hint { display: none !important; }
+@media (orientation: portrait) and (max-width: 760px) {
+  /* 위: 장소 알약은 장소만 (좁아서 '나솔너솔'이 잘리던 것) */
+  .loc-pill { padding: 6px 10px; font-size: 12px; gap: 6px; }
+  .loc-pill b, .loc-pill .sep { display: none; }
+  /* 방송 자막은 안내(토스트) 아래, 화면 위쪽 1/4 쯤 (토스트·카드·채팅과 겹치지 않게) */
+  .bcap, #screen-game:has(#panel:not(:empty)) .bcap { top: calc(215px + var(--safe-t, 0px)); bottom: auto; }
+  /* 조이스틱·점프 버튼이 보일 때는 안내 카드를 그 위로 */
+  #screen-game:has(#joystick:not([hidden])) .panel { bottom: calc(300px + var(--safe-b)); max-height: calc(100% - 430px); }
+  .toast { max-width: calc(100% - 24px); font-size: 12px; padding: 7px 12px; line-height: 1.4; }
+  /* 선택 카드(사진 6장 + 버튼)가 스크롤 없이 다 보이게 */
+  .panel { max-height: calc(100% - 300px); }
+  .panel .grid { gap: 6px; }
+  .panel .pcard { padding: 4px; font-size: 12px; }
 }
 
 /* 채팅 접기 */
@@ -763,3 +771,7 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
   #screen-game:has(#panel:not(:empty)) .bcap { top: calc(64px + var(--safe-t, 0px)); }
 }
 .end-card .btn + .btn { margin-top: 8px; }
+/* 폰 세로: 방송 자막은 늘 안내(토스트) 아래 (카드가 떠 있을 때 규칙보다 뒤에 두어 우선) */
+@media (orientation: portrait) and (max-width: 760px) {
+  #screen-game .bcap, #screen-game:has(#panel:not(:empty)) .bcap { top: calc(215px + var(--safe-t, 0px)); bottom: auto; }
+}
