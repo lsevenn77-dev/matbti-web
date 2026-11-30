@@ -63,11 +63,11 @@ test('송출 → 듣는 사람 구독 → 권한 바뀌면 구독을 닫는다',
   await idle();
   assert.ok(calls.every((c) => c.auth === 'Bearer sec'));
   const local = calls.find((c) => c.path.endsWith('/tracks/new') && c.body.tracks[0].location === 'local');
-  assert.equal(local.body.tracks[0].trackName, 'p1');
+  assert.equal(local.body.tracks[0].trackName, 'p1_1');
   assert.equal(out.find((m) => m.uid === 'u1' && m.op === 'answer').sdp, 'ANS');
   // u2 는 p1 을 구독하고 SFU offer 에 answer 해서 renegotiate
   const remote = calls.find((c) => c.path.endsWith('/tracks/new') && c.body.tracks[0].location === 'remote');
-  assert.equal(remote.body.tracks[0].trackName, 'p1');
+  assert.equal(remote.body.tracks[0].trackName, 'p1_1');
   assert.ok(calls.some((c) => c.path.endsWith('/renegotiate') && c.body.sessionDescription.sdp === 'BROWSER-ANS'));
   const map = out.filter((m) => m.uid === 'u2' && m.op === 'map').at(-1);
   assert.deepEqual(Object.values(map.tracks), ['p1']);
@@ -96,4 +96,41 @@ test('바뀐 게 없으면 SFU 호출 없음, 나가면 트랙 정리', async ()
   await new Promise((r) => setTimeout(r, 10));
   assert.ok(calls.slice(n).some((c) => c.path.endsWith('/tracks/close')));
   assert.equal(rv.users.size, 0);
+});
+
+test('다시 송출하면 새 트랙 이름으로, 듣는 사람도 새 트랙을 구독 (자기소개 뒤 데이트 먹통 수정)', async () => {
+  const { rv, calls, idle } = setup();
+  rv.sync('u2', perm('p2', false, ['p1']));
+  rv.handle('u1', { op: 'publish', sdp: 'OFF1', mid: '0' }, perm('p1', true, []));
+  await idle();
+  rv.sync('u1', perm('p1', false, [])); // 차례 끝
+  await idle();
+  rv.handle('u1', { op: 'publish', sdp: 'OFF2', mid: '1' }, perm('p1', true, ['p2'])); // 데이트
+  await idle();
+  const locals = calls.filter((c) => c.path.endsWith('/tracks/new') && c.body.tracks[0].location === 'local').map((c) => c.body.tracks[0].trackName);
+  assert.deepEqual(locals, ['p1_1', 'p1_2']);
+  const remotes = calls.filter((c) => c.path.endsWith('/tracks/new') && c.body.tracks[0].location === 'remote').map((c) => c.body.tracks[0].trackName);
+  assert.deepEqual(remotes, ['p1_1', 'p1_2']);
+});
+
+test('구독이 실패하면(송출자 연결 전) 잠시 뒤 다시 시도', async () => {
+  const { rv, calls, idle } = setup();
+  const base = rv.fetcher;
+  let fails = 1;
+  rv.fetcher = async (url, init) => {
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    if (url.endsWith('/tracks/new') && body.tracks[0].location === 'remote' && fails-- > 0) {
+      calls.push({ path: 'fail' });
+      return { ok: true, status: 200, json: async () => ({ tracks: [{ errorCode: 'not_found_track_error' }] }) };
+    }
+    return base(url, init);
+  };
+  rv.sync('u2', perm('p2', false, ['p1']));
+  rv.handle('u1', { op: 'publish', sdp: 'OFF1', mid: '0' }, perm('p1', true, []));
+  await idle();
+  assert.ok(calls.some((c) => c.path === 'fail'));
+  await new Promise((r) => setTimeout(r, 2500));
+  await idle();
+  assert.equal(rv.users.get('u2').subs.has('p1'), true);
+  rv.dropRoom('R');
 });

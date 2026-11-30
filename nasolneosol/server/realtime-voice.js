@@ -83,7 +83,7 @@ export class RealtimeVoice {
       u = null;
     }
     if (!u && perm) {
-      u = { userId, roomId: perm.roomId, pid: perm.pid, session: null, pub: null, subs: new Map(), queue: Promise.resolve(), perm, waiting: null, syncQueued: false };
+      u = { userId, roomId: perm.roomId, pid: perm.pid, session: null, pub: null, pubSeq: 0, subs: new Map(), queue: Promise.resolve(), perm, waiting: null, syncQueued: false, retries: 0, retryTimer: null };
       this.users.set(userId, u);
       this.byPid.set(`${perm.roomId}:${perm.pid}`, userId);
     }
@@ -141,12 +141,14 @@ export class RealtimeVoice {
         if (!u.perm?.publish) return this.send(userId, { t: 'voice', op: 'error', reason: 'not-allowed' });
         if (u.pub) await this.closeTracks(u, [u.pub.mid]);
         await this.ensureSession(u);
+        // 송출할 때마다 새 트랙 이름 (같은 이름을 다시 쓰면 SFU 가 빈 트랙으로 본다)
+        const name = `${u.pid}_${++u.pubSeq}`;
         const res = await this.api(`/sessions/${u.session}/tracks/new`, 'POST', {
           sessionDescription: { type: 'offer', sdp: String(msg.sdp ?? '') },
-          tracks: [{ location: 'local', mid: String(msg.mid), trackName: u.pid }],
+          tracks: [{ location: 'local', mid: String(msg.mid), trackName: name }],
         });
         if (res.tracks?.[0]?.errorCode) throw new Error(`송출 트랙 실패 ${res.tracks[0].errorCode}`);
-        u.pub = { mid: String(msg.mid), name: u.pid };
+        u.pub = { mid: String(msg.mid), name };
         this.send(userId, { t: 'voice', op: 'answer', sdp: res.sessionDescription.sdp });
         this.syncRoom(u.roomId); // 이 사람을 들어야 하는 사람들이 구독을 시작하게
       });
@@ -197,24 +199,34 @@ export class RealtimeVoice {
       const p = this.publisher(u.roomId, pid);
       if (p) want.set(pid, p);
     }
-    const remove = [...u.subs].filter(([pid, s]) => !want.has(pid) || want.get(pid).session !== s.session || want.get(pid).pub.mid !== s.pubMid);
+    const remove = [...u.subs].filter(([pid, s]) => !want.has(pid) || want.get(pid).session !== s.session || want.get(pid).pub.name !== s.pubName);
     const add = [...want].filter(([pid]) => !u.subs.has(pid) || remove.some(([r]) => r === pid));
     if (!remove.length && !add.length) return;
     if (remove.length) {
       for (const [pid] of remove) u.subs.delete(pid);
       await this.closeTracks(u, remove.map(([, s]) => s.mid));
     }
+    let failed = false;
     if (add.length) {
       await this.ensureSession(u);
       const res = await this.api(`/sessions/${u.session}/tracks/new`, 'POST', {
         tracks: add.map(([, p]) => ({ location: 'remote', sessionId: p.session, trackName: p.pub.name })),
       });
       (res.tracks ?? []).forEach((t, i) => {
-        if (t.errorCode || !t.mid) return this.log.warn?.(`[voice] 구독 실패 ${add[i][0]} ${t.errorCode}`);
-        u.subs.set(add[i][0], { mid: t.mid, session: add[i][1].session, pubMid: add[i][1].pub.mid });
+        if (t.errorCode || !t.mid) {
+          failed = true;
+          return this.log.warn?.(`[voice] ${u.roomId}:${u.pid} ← ${add[i][0]} 구독 실패 ${t.errorCode} (재시도 ${u.retries + 1})`);
+        }
+        u.subs.set(add[i][0], { mid: t.mid, session: add[i][1].session, pubName: add[i][1].pub.name });
       });
       await this.negotiate(u, res);
     }
+    // 송출자 연결이 아직 덜 됐으면(transport_unavailable · not_found_track 등) 잠시 뒤 다시 시도 (최대 약 1분)
+    clearTimeout(u.retryTimer);
+    if (failed && u.retries < 24) {
+      u.retries++;
+      u.retryTimer = setTimeout(() => this.users.get(u.userId) === u && this.sync(u.userId, u.perm), Math.min(3000, 700 + u.retries * 300));
+    } else if (!failed) u.retries = 0;
     this.send(u.userId, { t: 'voice', op: 'map', tracks: Object.fromEntries([...u.subs].map(([pid, s]) => [s.mid, pid])) });
   }
 
@@ -223,6 +235,7 @@ export class RealtimeVoice {
     const u = this.users.get(userId);
     if (!u) return;
     this.users.delete(userId);
+    clearTimeout(u.retryTimer);
     if (this.byPid.get(`${u.roomId}:${u.pid}`) === userId) this.byPid.delete(`${u.roomId}:${u.pid}`);
     if (u.waiting) u.waiting('');
     const mids = [...(u.pub ? [u.pub.mid] : []), ...[...u.subs.values()].map((s) => s.mid)];

@@ -59,6 +59,42 @@ export class VoiceClient {
     }
   }
 
+  /** 마이크 권한: 'granted' | 'denied' | 'prompt' | 'unknown' (권한 조회를 못 하는 브라우저) */
+  async permissionState() {
+    try {
+      return (await navigator.mediaDevices.enumerateDevices()).some((d) => d.kind === 'audioinput' && d.label)
+        ? 'granted'
+        : (await navigator.permissions.query({ name: 'microphone' })).state;
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  /** 대기실 마이크 테스트: 마이크를 켜고 소리 크기를 onLevel(0~1) 로 알려 준다. 끄는 함수를 돌려준다 */
+  async startTest(onLevel) {
+    let s;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      this.micDenied = true;
+      throw e;
+    }
+    this.asked = true;
+    this.micDenied = false;
+    const an = this.analyser(s);
+    let raf = 0;
+    const tick = () => {
+      onLevel(Math.min(1, this.level(an) * 6));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => {
+      cancelAnimationFrame(raf);
+      for (const t of s.getTracks()) t.stop();
+      onLevel(0);
+    };
+  }
+
   /**
    * 게임 시작 때 한 번: 마이크 허용 창만 미리 띄우고 바로 끈다.
    * 실제로 마이크가 켜지는 건 송출 권한이 있을 때(자기소개 내 차례·데이트)뿐이다
@@ -67,6 +103,7 @@ export class VoiceClient {
     if (!this.enabled || this.asked) return;
     this.asked = true;
     return this.run(async () => {
+      if ((await this.permissionState()) === 'granted') return; // 대기실에서 이미 허용함
       try {
         const s = await navigator.mediaDevices.getUserMedia({ audio: true });
         for (const t of s.getTracks()) t.stop();
@@ -122,17 +159,32 @@ export class VoiceClient {
     this.mic.enabled = !this.muted;
     this.myAnalyser = this.analyser(stream);
     const pc = this.ensurePc();
-    if (this.tx) {
-      await this.tx.sender.replaceTrack(this.mic);
-      this.tx.direction = 'sendonly';
-    } else {
-      this.tx = pc.addTransceiver(this.mic, { direction: 'sendonly' });
-    }
+    // 송출할 때마다 새 송출 칸 (예전 칸을 다시 쓰면 SFU 가 빈 트랙으로 본다)
+    this.retireTx();
+    this.tx = pc.addTransceiver(this.mic, { direction: 'sendonly' });
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    const answer = new Promise((resolve) => (this.pendingAnswer = resolve));
+    const answer = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('음성 서버 응답 없음')), 12000);
+      this.pendingAnswer = {
+        resolve: (sdp) => { clearTimeout(timer); resolve(sdp); },
+        reject: (e) => { clearTimeout(timer); reject(e); },
+      };
+    });
     this.send({ op: 'publish', sdp: pc.localDescription.sdp, mid: this.tx.mid });
-    const sdp = await answer;
+    let sdp;
+    try {
+      sdp = await answer;
+    } catch (e) {
+      // 서버가 거절했거나 응답이 없으면 보낸 offer 를 되돌리고 마이크를 끈다 (다음 상태 때 다시 시도)
+      this.pendingAnswer = null;
+      if (pc.signalingState === 'have-local-offer') await pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+      this.retireTx();
+      this.mic?.stop();
+      this.mic = null;
+      throw e;
+    }
+    this.pendingAnswer = null;
     await pc.setRemoteDescription({ type: 'answer', sdp });
     this.publishing = true;
     this.error = null;
@@ -145,16 +197,27 @@ export class VoiceClient {
       this.mic = null;
     }
     this.myAnalyser = null;
-    if (this.tx) await this.tx.sender.replaceTrack(null).catch(() => {});
+    this.retireTx();
     if (this.publishing && tellServer) this.send({ op: 'unpublish' });
     this.publishing = false;
     this.onChange();
   }
 
+  /** 다 쓴 송출 칸: 트랙을 빼고 비활성으로 (다음 협상 때 SFU 에도 반영) */
+  retireTx() {
+    const tx = this.tx;
+    this.tx = null;
+    if (!tx) return;
+    tx.sender.replaceTrack(null).catch(() => {});
+    try {
+      if (!tx.stopped && tx.currentDirection !== 'stopped') tx.direction = 'inactive';
+    } catch { /* 이미 닫힘 */ }
+  }
+
   /** 서버에서 온 음성 메시지 */
   onMessage(m) {
     if (m.op === 'answer') {
-      this.pendingAnswer?.(m.sdp);
+      this.pendingAnswer?.resolve(m.sdp);
       this.pendingAnswer = null;
     } else if (m.op === 'offer') {
       this.run(async () => {
@@ -171,6 +234,8 @@ export class VoiceClient {
     } else if (m.op === 'stop') {
       this.run(() => this.stopPublish(false));
     } else if (m.op === 'error') {
+      this.pendingAnswer?.reject(new Error(m.reason === 'not-allowed' ? '송출 권한 없음' : '음성 서버 연결 문제'));
+      this.pendingAnswer = null;
       this.error = m.reason === 'not-allowed' ? null : '음성 서버 연결 문제';
       this.onChange();
     }
@@ -226,6 +291,10 @@ export class VoiceClient {
 
   /** 게임 화면을 떠날 때 */
   reset() {
+    this.pendingAnswer?.reject(new Error('게임 종료'));
+    this.pendingAnswer = null;
+    this.starting = false;
+    this.error = null;
     this.mic?.stop();
     this.mic = null;
     for (const mid of [...this.remote.keys()]) this.detach(mid);

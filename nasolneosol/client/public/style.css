@@ -465,6 +465,13 @@ body[data-screen="screen-start"] .topbar { background: transparent; border: 0; b
 .enter-btn:active { transform: translateY(1px); }
 .enter-btn.waiting { background: linear-gradient(180deg, #fff, #fde3ec); color: var(--pk); font-size: 22px; text-shadow: none; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 6px 30px rgba(240, 98, 143, .55), inset 0 2px 0 #fff; } }
+.mic-check { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 6px 10px; width: min(380px, 92%); padding: 8px 12px; border-radius: 16px; background: rgba(255, 255, 255, .88); box-shadow: var(--shadow); font-size: 13px; color: var(--ink); }
+.mic-check[hidden] { display: none; }
+.mic-check.ok .mic-status { color: #2f8f50; font-weight: 700; }
+.mic-check.bad .mic-status { color: #c4463a; font-weight: 700; }
+.mic-meter { flex: 1 1 90px; height: 8px; border-radius: 999px; background: #eee3da; overflow: hidden; min-width: 80px; }
+.mic-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #59c27a, #f8cd4a 70%, #e9604a); transition: width .08s linear; }
+.mic-btn { border: 0; border-radius: 999px; padding: 6px 12px; background: var(--accent); color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .dev-btn { border: 1px dashed #c58aa2; background: rgba(255, 255, 255, .8); color: var(--plum-2); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 12px; cursor: pointer; }
 
 .steps-title { font-weight: 900; font-size: 17px; margin-bottom: 10px; }

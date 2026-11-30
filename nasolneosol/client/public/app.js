@@ -1,7 +1,7 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
 import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=33';
 import { AudioDirector } from './audio.js?v=28';
-import { VoiceClient } from './voice.js?v=2';
+import { VoiceClient } from './voice.js?v=3';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -445,7 +445,46 @@ function showLobby(status) {
   if (st.info) {
     $('#lobby-info').textContent = `이번 설정: 데이트 ${st.info.dateRounds}회 · 예상 약 ${Math.round(st.info.estimateMinutes)}분${st.info.timeScale !== 1 ? ` (개발 배속 ×${st.info.timeScale})` : ''} · 음성: ${realVoice() ? '실제 음성 (마이크 필요)' : '모의 구현'}`;
   }
+  renderMicCheck();
 }
+
+// ── 대기실 마이크 확인: 허용 여부를 묻고, 켜서 소리 막대로 테스트 (게임 중에는 자기소개·데이트 때만 켜진다) ──
+const micTest = { stop: null, timer: 0 };
+async function renderMicCheck() {
+  const box = $('#mic-check');
+  box.hidden = !realVoice();
+  if (box.hidden || micTest.stop) return;
+  const s = await voice.permissionState();
+  if (micTest.stop) return;
+  box.classList.toggle('ok', s === 'granted');
+  box.classList.toggle('bad', s === 'denied');
+  $('#mic-status').textContent = s === 'granted' ? '🎙 마이크 허용됨 · 자기소개·데이트 때만 켜져요'
+    : s === 'denied' ? '🎙 마이크가 막혀 있어요 · 주소창 왼쪽 🔒 에서 허용해 주세요'
+      : '🎙 자기소개·데이트는 목소리로 대화해요 · 마이크를 허용해 주세요';
+  $('#btn-mic-test').textContent = s === 'granted' ? '마이크 테스트' : '마이크 켜고 테스트';
+}
+function stopMicTest() {
+  clearTimeout(micTest.timer);
+  micTest.stop?.();
+  micTest.stop = null;
+  $('#mic-level').style.width = '0';
+  renderMicCheck();
+}
+$('#btn-mic-test').addEventListener('click', async () => {
+  if (micTest.stop) return stopMicTest();
+  try {
+    micTest.stop = await voice.startTest((l) => ($('#mic-level').style.width = `${Math.round(l * 100)}%`));
+  } catch {
+    $('#mic-check').classList.add('bad');
+    $('#mic-status').textContent = '🎙 마이크를 쓸 수 없어요 · 주소창 왼쪽 🔒 에서 허용해 주세요';
+    return;
+  }
+  $('#mic-check').classList.add('ok');
+  $('#mic-check').classList.remove('bad');
+  $('#mic-status').textContent = '🎙 말해 보세요 · 막대가 움직이면 잘 들려요';
+  $('#btn-mic-test').textContent = '테스트 끝내기';
+  micTest.timer = setTimeout(stopMicTest, 15000);
+});
 // 게임 중에 창을 닫으려 하면 한 번 묻는다 (3분 넘게 안 돌아오면 무단 이탈로 기록)
 addEventListener('beforeunload', (e) => {
   const ph = st.view?.phase;
@@ -1012,7 +1051,15 @@ async function refreshServerStatus() {
   setTimeout(refreshServerStatus,5000+Math.random()*4000);
 }
 refreshServerStatus();
-$('#btn-queue').addEventListener('click', () => sendWs({ t: $('#btn-queue').dataset.in ? 'queue.leave' : 'queue.join' }));
+$('#btn-queue').addEventListener('click', () => {
+  const joining = !$('#btn-queue').dataset.in;
+  sendWs({ t: joining ? 'queue.join' : 'queue.leave' });
+  // 입장할 때 마이크를 아직 허용하지 않았으면 대기실에서 미리 묻는다 (허용만 받고 바로 끈다)
+  if (joining && realVoice()) {
+    voice.enabled = true;
+    voice.askPermission()?.then(renderMicCheck);
+  }
+});
 $('#btn-bots').addEventListener('click', async () => {
   if (!$('#btn-queue').dataset.in) sendWs({ t: 'queue.join' });
   setTimeout(() => fetch('/api/dev/fill-bots', { method: 'POST' }), 300);
@@ -1349,6 +1396,7 @@ function onState(v) {
   });
   voice.update(v.voice);
   if (first) {
+    if (micTest.stop) stopMicTest(); // 대기실 마이크 테스트 끄기
     $('#party-invite').hidden = true;
     show('screen-game');
     st.scene ??= new GameScene($('#scene'), { onTapCharacter: openProfile, onTapFloor: tapFloor });
