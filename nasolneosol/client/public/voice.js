@@ -59,6 +59,25 @@ export class VoiceClient {
     }
   }
 
+  /**
+   * 게임 시작 때 한 번: 마이크 허용 창만 미리 띄우고 바로 끈다.
+   * 실제로 마이크가 켜지는 건 송출 권한이 있을 때(자기소개 내 차례·데이트)뿐이다
+   */
+  askPermission() {
+    if (!this.enabled || this.asked) return;
+    this.asked = true;
+    return this.run(async () => {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+        for (const t of s.getTracks()) t.stop();
+        this.micDenied = false;
+      } catch {
+        this.micDenied = true;
+      }
+      this.onChange();
+    });
+  }
+
   ensurePc() {
     if (this.pc) return this.pc;
     const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
@@ -215,6 +234,7 @@ export class VoiceClient {
     this.tx = null;
     this.publishing = false;
     this.micDenied = false;
+    this.asked = false;
     this.midToPid = {};
     this.queue = Promise.resolve();
   }

@@ -1,7 +1,7 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
 import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=33';
 import { AudioDirector } from './audio.js?v=28';
-import { VoiceClient } from './voice.js?v=1';
+import { VoiceClient } from './voice.js?v=2';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -1343,6 +1343,10 @@ function onState(v) {
   st.view = v;
   audio.update(v);
   voice.enabled = realVoice();
+  // 마이크 허용 창은 게임 시작 때 한 번 (마이크는 자기소개 내 차례·데이트 때만 켜진다)
+  voice.askPermission()?.then(() => {
+    if (voice.micDenied) toast('마이크가 막혀 있어. 자기소개·데이트 때 목소리를 내려면 브라우저 설정에서 마이크를 허용해 줘.');
+  });
   voice.update(v.voice);
   if (first) {
     $('#party-invite').hidden = true;
