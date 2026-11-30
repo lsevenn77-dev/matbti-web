@@ -418,15 +418,15 @@ export function createServer(opts = {}) {
     room.listeners.add((ev) => {
       if (ev.type === 'emote') {
         const msg = { t: 'emote', id: ev.id, kind: ev.kind, x: ev.x, z: ev.z, face: ev.face, y: ev.y };
-        for (const p of room.participants.values()) if (!p.isBot && p.id !== ev.id) send(p.userId, msg);
+        for (const p of room.participants.values()) if (!p.isBot && p.id !== ev.id && userRoom.get(p.userId) === room.id) send(p.userId, msg);
       }
       if (ev.type === 'pos') {
         const msg = { t: 'pos', id: ev.id, x: Math.round(ev.x * 100) / 100, z: Math.round(ev.z * 100) / 100 };
-        for (const p of room.participants.values()) if (!p.isBot && p.id !== ev.id) send(p.userId, msg);
+        for (const p of room.participants.values()) if (!p.isBot && p.id !== ev.id && userRoom.get(p.userId) === room.id) send(p.userId, msg);
       }
       if (ev.type === 'chat') {
         for (const p of room.participants.values()) {
-          if (room.channelsFor(p.id).includes(ev.message.channel)) send(p.userId, { t: 'chat', message: ev.message });
+          if (room.channelsFor(p.id).includes(ev.message.channel) && userRoom.get(p.userId) === room.id) send(p.userId, { t: 'chat', message: ev.message });
         }
       }
     });
@@ -461,6 +461,7 @@ export function createServer(opts = {}) {
   }
 
   function sendState(room, p, permissions) {
+    if (userRoom.get(p.userId) !== room.id) return; // 결과 화면을 닫고 대기실로 나간 사람에게는 보내지 않는다
     send(p.userId, { t: 'state', view: room.viewFor(p.id,permissions) });
   }
 
@@ -1416,9 +1417,10 @@ export function createServer(opts = {}) {
         return;
       }
       if (msg.t === 'leaveResult') {
-        // 종료된 방의 결과 화면을 닫고 대기 화면으로 돌아감
+        // 결과 발표 이후(결과·연락처·끝)에는 언제든 결과 화면을 닫고 대기 화면으로 돌아갈 수 있다
+        // (무단 이탈 확인은 결과 발표가 시작될 때 이미 끝났으므로 기록되지 않는다)
         const rid = userRoom.get(user.id);
-        if (rid && rooms.get(rid)?.room.phase === 'ended') {
+        if (rid && ['result', 'contact', 'ended'].includes(rooms.get(rid)?.room.phase)) {
           userRoom.delete(user.id);
           rtVoice?.drop(user.id);
           ws.send(JSON.stringify({ t: 'queue', status: queueStatus(user.id) }));

@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=40" />
+  <link rel="stylesheet" href="/style.css?v=41" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body>
@@ -310,6 +310,7 @@
     </div>
     <div class="sub-row"><span id="phase-sub"></span><span class="voice-badge" id="voice-badge"></span></div>
     <div id="joystick" class="joystick" hidden><div class="knob" id="knob"></div></div>
+    <button type="button" id="seat-prompt" class="seat-prompt" hidden>🪑 앉기</button>
     <div id="actions" class="actions" hidden>
       <button id="btn-pose" class="act" hidden>앉기</button>
       <button id="btn-jump" class="act jump">점프</button>
@@ -349,7 +350,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=50"></script>
+  <script type="module" src="/app.js?v=51"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
 </body>
 </html>

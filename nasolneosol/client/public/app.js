@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=38';
+import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=39';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -1556,7 +1556,7 @@ setInterval(() => {
   if (canRoam()) {
     updateLoc();
     updatePoseButton();
-  }
+  } else $('#seat-prompt').hidden = true; // 돌아다닐 수 없는 단계로 바뀌면 가운데 '앉기'도 숨김
 }, 200);
 
 // 자기소개 바로 전 단계: 시작할 때 'N분 후', 1분 남으면 '곧' 안내
@@ -1611,13 +1611,20 @@ function updatePoseButton() {
   if (st.scene.onPoseCleared == null) st.scene.onPoseCleared = () => sendEmote({ kind: 'stand' });
   const pose = myPose();
   nearSeat = pose ? null : st.scene.nearestSeat();
+  // 앉을 수 있는 가구 근처면 화면 가운데에 크게 '앉기'(눕기), 앉은 뒤엔 옆 버튼이 '일어나기'
+  const sp = $('#seat-prompt');
   if (pose) {
     b.textContent = '일어나기';
     b.hidden = false;
+    sp.hidden = true;
   } else if (nearSeat) {
-    b.textContent = nearSeat.label;
-    b.hidden = false;
-  } else b.hidden = true;
+    b.hidden = true;
+    sp.textContent = `${nearSeat.kind === 'lie' ? '🛏' : '🪑'} ${nearSeat.label}`;
+    sp.hidden = !canRoam();
+  } else {
+    b.hidden = true;
+    sp.hidden = true;
+  }
 }
 function sendEmote(e) {
   sendWs({ t: 'act', action: { type: 'emote', ...e } });
@@ -1646,7 +1653,7 @@ function jump() {
   sendEmote({ kind: 'jump' });
 }
 // 조이스틱을 누른 채로도 누를 수 있게 click 대신 pointerdown (모바일 멀티터치)
-for (const [sel, fn] of [['#btn-pose', togglePose], ['#btn-jump', jump]]) {
+for (const [sel, fn] of [['#btn-pose', togglePose], ['#seat-prompt', togglePose], ['#btn-jump', jump]]) {
   $(sel).addEventListener('pointerdown', (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1849,7 +1856,7 @@ function renderPanel() {
         <p>내 선택: ${r.myChoice ? esc(name(r.myChoice)) : '없음'} · 이번 회차 커플 ${r.couplesCount}쌍</p>
         ${r.matchedWith ? `<div class="grid">${pcard(P(r.matchedWith))}</div>` : ''}
         ${renderContact()}
-        ${v.phase === 'ended' ? '<button class="btn" id="btn-leave">대기 화면으로</button>' : ''}</div>`;
+        <button class="btn${r.matchedWith ? '' : ' primary'}" id="btn-leave">대기실로 나가기</button></div>`;
       break;
     }
     default:
@@ -1951,12 +1958,16 @@ function renderPick() {
   const how = (r) => (r.found ? `${r.sec}초에 발견` : r.drawn ? '추첨' : r.totalMs != null ? `${r.totalMs}ms` : '');
   const rank = pk.ranking.filter((r) => pk.pickers.includes(r.pid)).map((r) => `<li>${esc(name(r.pid))} ${GS[P(r.pid)?.gender] ?? ''} <span class="muted">${how(r)}</span>${pk.skipped?.includes(r.pid) ? ' <span class="muted">· 이미 지목받아 넘어감</span>' : ''}</li>`).join('');
   const picks = Object.entries(pk.picks).map(([a, b]) => `<span class="pill">${esc(name(a))} → ${b ? esc(name(b)) : '없음'}</span>`).join('');
-  let h = `<div class="box"><h3>🎟 데이트권 ${pk.pickers.length}장 · 지목 순서</h3><ol class="rank">${rank}</ol><div>${picks}</div>`;
   if (pk.currentPicker === v.me.id) {
+    // 내 차례: 스크롤 없이 한 화면에 (순서는 한 줄, 사진 6장은 한 줄로 작게)
     const opp = v.participants.filter((p) => p.gender !== v.me.gender);
-    h += `<h3 style="margin-top:10px">내 차례! 데이트할 상대를 골라 줘</h3><div class="grid">${opp.map((p) => pcard(p, { sel: st.selected === p.id, off: !pk.options.includes(p.id) })).join('')}</div>
-      <button class="btn primary" id="btn-pick" ${st.selected ? '' : 'disabled'}>지목</button>`;
-  } else if (pk.currentPicker) {
+    const order = pk.ranking.filter((r) => pk.pickers.includes(r.pid)).map((r) => esc(name(r.pid))).join(' → ');
+    return `<div class="box pick-mine"><h3>🎟 내 차례! 데이트할 상대를 골라 줘</h3><p class="muted small">지목 순서: ${order}</p>${picks ? `<div>${picks}</div>` : ''}
+      <div class="grid">${opp.map((p) => pcard(p, { sel: st.selected === p.id, off: !pk.options.includes(p.id) })).join('')}</div>
+      <button class="btn primary" id="btn-pick" ${st.selected ? '' : 'disabled'}>지목</button></div>`;
+  }
+  let h = `<div class="box"><h3>🎟 데이트권 ${pk.pickers.length}장 · 지목 순서</h3><ol class="rank">${rank}</ol><div>${picks}</div>`;
+  if (pk.currentPicker) {
     h += `<p>${esc(name(pk.currentPicker))}가 상대를 고르는 중…</p>`;
   } else {
     h += '<p>지목 완료. 곧 3차 데이트가 시작돼.</p>';

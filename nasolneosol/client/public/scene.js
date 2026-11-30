@@ -1164,6 +1164,10 @@ export class GameScene {
     body.add(badges.front, badges.back);
     const label = { material: { opacity: 1 } }; // (호환용)
 
+    // 몸 어디를 눌러도 프로필이 열리게: 몸 크기의 보이지 않는 터치 영역 (3D 모델 뼈대 메쉬는 터치 판정이 잘 안 잡힌다)
+    const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 2.3, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    hitbox.position.y = 1.15;
+    root.add(hitbox);
     root.traverse((o) => (o.userData.pid = p.id));
     root.scale.setScalar(1.05);
     void female;
@@ -2408,7 +2412,8 @@ export class GameScene {
         const u = 1 - c.jumpT / 0.6;
         jumpY = Math.sin(Math.PI * u) * 1.1;
       }
-      g.position.y = (lying ? 0.95 : seated && c.freePose ? (c.freePose.y ?? 0) : 0) + jumpY;
+      // 가구에 앉을 때는 앉은 자세(아래로 0.15 내려감)만큼 올려 의자·소파에 파묻히지 않게
+      g.position.y = (lying ? 0.95 : seated && c.freePose ? (c.freePose.y ?? 0) + SIT_LIFT : 0) + jumpY;
       c.legs.forEach((leg, i) => {
         const goal = seated ? -1.45 : moving ? Math.sin(w + i * Math.PI) * 0.6 : 0;
         leg.rotation.x += (goal - leg.rotation.x) * Math.min(1, dt * 12);
@@ -2619,6 +2624,7 @@ export class GameScene {
 
 // ───────── 시간대 (게임 단계 → 하루 중 시각, 연출 전용) ─────────
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const SIT_LIFT = 0.17; // 가구에 앉을 때 몸을 올리는 높이
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 // 3D 모델 박수 자세 (팔 뼈 회전): x 앞으로 드는 각, axis·side 안쪽으로 모으는 축·방향, z0+z1·|sin| 손뼉 폭
 const CLAP = { x: 1.35, axis: 'z', side: -1, z0: 0.45, z1: 0.35 }; // 가슴 앞에서 두 손이 모였다 벌어진다 (예전엔 -X 라 팔이 뒤로 젖혀졌다)

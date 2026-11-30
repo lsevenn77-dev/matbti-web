@@ -793,3 +793,17 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
   .vol { width: 72px; }
   #screen-lobby { padding: 10px 12px 20px; }
 }
+/* 앉을 수 있는 가구 근처: 화면 가운데 큰 '앉기' 버튼 */
+.seat-prompt { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); z-index: 5; border: 3px solid #fffaf2; border-radius: 999px;
+  background: linear-gradient(180deg, #ff86ad, #f0628f); color: #fff; font: inherit; font-size: 18px; font-weight: 800; padding: 12px 26px;
+  box-shadow: 0 5px 0 #c94a73, 0 10px 24px rgba(160, 50, 90, .3); cursor: pointer; touch-action: manipulation; animation: seatPulse 1.4s ease-in-out infinite; }
+.seat-prompt[hidden] { display: none; }
+.seat-prompt:active { transform: translate(-50%, calc(-50% + 3px)); box-shadow: 0 2px 0 #c94a73; }
+@keyframes seatPulse { 0%, 100% { scale: 1; } 50% { scale: 1.06; } }
+@media (orientation: landscape) and (max-height: 560px) { .seat-prompt { top: 62%; font-size: 15px; padding: 9px 20px; } }
+/* 데이트권 지목(내 차례): 사진 6장을 한 줄로 작게 → 스크롤 없이 */
+.box.pick-mine .grid { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.box.pick-mine .pcard { padding: 3px; font-size: 11px; border-radius: 10px; }
+.box.pick-mine .pcard img { border-radius: 7px; }
+.box.pick-mine p { margin: 2px 0 4px; }
+.box.pick-mine .btn { width: 100%; margin-top: 8px; }
