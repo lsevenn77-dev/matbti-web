@@ -775,3 +775,21 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 @media (orientation: portrait) and (max-width: 760px) {
   #screen-game .bcap, #screen-game:has(#panel:not(:empty)) .bcap { top: calc(215px + var(--safe-t, 0px)); bottom: auto; }
 }
+/* ── 상단 메뉴가 좁을 때 (폰 가로·작은 태블릿): 글자가 한 자씩 세로로 꺾이지 않게 ── */
+.tb-nav button { white-space: nowrap; }
+.tb-nav { min-width: 0; }
+@media (max-width: 1100px) {
+  .tb-tag { display: none; }
+  .tb-nav .lg { display: none; }
+  .tb-nav button { padding: 8px 12px; }
+}
+/* 폰 가로 (높이가 낮은 화면): 상단 바를 한 줄로 얇게, 대기실은 두 칸 그대로 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .topbar { padding: calc(4px + var(--safe-t)) 12px 4px; gap: 8px; }
+  .tb-logo img { height: 26px; }
+  .tb-nav { margin-left: 4px; gap: 2px; overflow-x: auto; }
+  .tb-nav button { padding: 6px 10px; font-size: 13px; }
+  .icon-btn { width: 32px; height: 32px; font-size: 15px; }
+  .vol { width: 72px; }
+  #screen-lobby { padding: 10px 12px 20px; }
+}
