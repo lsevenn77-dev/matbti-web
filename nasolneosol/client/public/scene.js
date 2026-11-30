@@ -67,22 +67,26 @@ function forgetPrefetch() {
 }
 
 // ───────── 월드 배치 (화면 위쪽이 -z) ─────────
-export const WORLD = { minX: -24, maxX: 24, minZ: -26, maxZ: 10 };
+// 마을 크기: 예전 배치의 1.5배 (집·길·개울·데이트 장소·울타리). 가운데 자기소개 마당과 가구·캐릭터 크기는 그대로
+export const WORLD = { minX: -36, maxX: 36, minZ: -39, maxZ: 15 };
+/** 개울 중심선 z (x 위치마다) */
+export const streamZ = (x) => 1.5 * (-15.6 + Math.sin((x / 1.5) * 0.18) * 1.6);
 export const ZONES = {
   lounge: { x: 0, z: 0, r: 4, label: '자기소개 마당' },
   stage: { x: 0, z: 2.2, r: 0.1, label: '자기소개 마당' },
-  dorm_male: { x: -14, z: -1.2, r: 1.8, label: '남자 숙소' },
-  dorm_female: { x: 14, z: -1.2, r: 1.8, label: '여자 숙소' },
+  dorm_male: { x: -21, z: -2.2, r: 1.8, label: '남자 숙소' },
+  dorm_female: { x: 21, z: -2.2, r: 1.8, label: '여자 숙소' },
 };
+// 데이트 그룹은 앞 번호부터 쓴다 (그룹이 적으면 앞쪽 장소만). zx·zz: 사람이 서는 자리(장소 중심과 다를 때)
 const DATE_SPOTS = [
-  { x: -9.6, z: -11.8, label: '개울 벤치', kind: 'bench', rot: 0.35 },
-  { x: 9.6, z: -11.8, label: '개울 벤치', kind: 'bench', rot: -0.35 },
-  { x: 0, z: -15.6, label: '나무 다리', kind: 'bridge', rot: 0 },
-  { x: -16, z: -21, label: '테라스', kind: 'table', rot: 0 },
-  { x: 16, z: -21, label: '그네', kind: 'swing', rot: 0 },
-  { x: 0, z: -22, label: '언덕 정원', kind: 'table', rot: 0 },
+  { x: -31, z: -12, label: '캠프파이어', kind: 'campfire', rot: 0, zz: -13.2 }, // 불 뒤에 서서 불빛을 받는다
+  { x: 31, z: -12, label: '벚꽃 벤치', kind: 'blossom', rot: 0 },
+  { x: 24, z: -31.5, label: '그네', kind: 'swing', rot: 0 },
+  { x: -24, z: -31.5, label: '테라스', kind: 'table', rot: 0 },
+  { x: 0, z: -33, label: '언덕 정원', kind: 'table', rot: 0 },
+  { x: 0, z: streamZ(0), label: '나무 다리', kind: 'bridge', rot: 0 },
 ];
-DATE_SPOTS.forEach((s, i) => (ZONES[`date:${i}`] = { x: s.x, z: s.z, r: 1.4, label: s.label }));
+DATE_SPOTS.forEach((s, i) => (ZONES[`date:${i}`] = { x: s.zx ?? s.x, z: s.zz ?? s.z, r: 1.4, label: s.label }));
 
 export function zoneLabel(zone) {
   if (zone === 'free') return '숙소 마을';
@@ -258,9 +262,10 @@ export class GameScene {
     this.floor = ground;
 
     this.buildPath();
-    this.buildHouse(-14, -2.2, '#3f5f97', '남자 숙소', { kind: 'dorm', accent: '#9fb7da' });
-    this.buildHouse(14, -2.2, '#d9665a', '여자 숙소', { kind: 'dorm', accent: '#eab0bd' });
-    this.buildHouse(0, -9.2, '#4f8a5b', '공용 라운지', { kind: 'lounge', W: 12, D: 6.6, backDoor: true });
+    // 집은 예전의 1.5배 (가구는 그대로라 안이 넉넉해진다). 3D 건물 모델이 붙으면 실제 안쪽 벽에 맞춰 가구·벽 충돌을 다시 잡는다 (refitHouse)
+    this.buildHouse(-21, -3.3, '#3f5f97', '남자 숙소', { kind: 'dorm', accent: '#9fb7da', W: 13.5, D: 8.1 });
+    this.buildHouse(21, -3.3, '#d9665a', '여자 숙소', { kind: 'dorm', accent: '#eab0bd', W: 13.5, D: 8.1 });
+    this.buildHouse(0, -13.8, '#4f8a5b', '공용 라운지', { kind: 'lounge', W: 18, D: 9.9, backDoor: true });
     this.buildPlaza();
     this.buildFestoon();
     this.buildStream();
@@ -284,14 +289,19 @@ export class GameScene {
         }
       }
     };
-    line(-14, 1.5, 0, 0, 1);
-    line(14, 1.5, 0, 0, 1);
-    line(0, -4.5, 0, -14, 0.9);
-    line(0, -17, 0, -22, 0.9);
-    line(0, -9, -7, -11, 0.5);
-    line(0, -9, 7, -11, 0.5);
-    line(0, -18, -16, -17, 0.6);
-    line(0, -18, 16, -17, 0.6);
+    line(-21, 2.4, 0, 0, 1);
+    line(21, 2.4, 0, 0, 1);
+    line(0, -4.5, 0, -21, 0.9);
+    line(0, -25.8, 0, -33, 0.9);
+    line(0, -27, -24, -25.5, 0.6);
+    line(0, -27, 24, -25.5, 0.6);
+    line(-24, -25.5, -24, -30, 0.5);
+    line(24, -25.5, 24, -30, 0.5);
+    // 숙소 앞을 돌아 캠프파이어·벚꽃 벤치로
+    line(-21, 2.4, -31, 3, 0.6);
+    line(-31, 3, -31, -9.2, 0.6);
+    line(21, 2.4, 31, 3, 0.6);
+    line(31, 3, 31, -9.2, 0.6);
     // 광장 원
     for (let r = 0; r <= 5.2; r += 0.85) {
       const n = Math.max(1, Math.round((r * Math.PI * 2) / 0.9));
@@ -346,6 +356,7 @@ export class GameScene {
     for (let i = -Math.floor(W / 2); i <= Math.floor(W / 2); i++) {
       const line = mesh(new THREE.BoxGeometry(0.03, 0.005, D - 0.1), '#c49764', { cast: false });
       line.position.set(i, 0.085, 0);
+      line.userData.plank = true;
       g.add(line);
     }
     // 벽
@@ -475,7 +486,7 @@ export class GameScene {
     this.scene.add(g, cover);
     cover.traverse((o) => o.userData.isLamp && (this.lampMats ??= new Set()).add(o.material));
     (this.colliders ??= []).push(...colliders);
-    (this.houses ??= []).push({ cover, g, sign: signM, kind, W, D, H, name: sign, x, z, minX: x - W / 2, maxX: x + W / 2, minZ: z - D / 2, maxZ: z + D / 2, fade: 1 });
+    (this.houses ??= []).push({ cover, g, floorM, colliders, backDoor, sign: signM, kind, W, D, H, name: sign, x, z, minX: x - W / 2, maxX: x + W / 2, minZ: z - D / 2, maxZ: z + D / 2, fade: 1 });
   }
 
   buildPlaza() {
@@ -512,7 +523,7 @@ export class GameScene {
       this.scene.add(sgn);
     });
     // 가로등
-    for (const [x, z] of [[-5.5, -3], [5.5, 2.5], [-5.5, 2.5], [-5.2, -12.2], [5.2, -12.2], [-2, -19], [2, -19], [-9, 1.2], [9, 1.2]]) this.lampPost(x, z);
+    for (const [x, z] of [[-5.5, -3], [5.5, 2.5], [-5.5, 2.5], [-7.8, -19.6], [7.8, -19.6], [-3, -27.6], [3, -27.6], [-13.5, 1.9], [13.5, 1.9], [-34.2, -10.6], [34.2, -10.6], [-21.5, -28.5], [21.5, -28.5]]) this.lampPost(x, z);
   }
 
   /** 자기소개 마당 둘레 전구줄: 해가 지면 따뜻한 색 전구가 켜진다 (실제 조명 대신 가산 합성 번짐) */
@@ -571,8 +582,8 @@ export class GameScene {
     this.flies = [];
     for (let i = 0; i < N; i++) {
       // 개울(z≈-15) 둘레와 데이트 장소 쪽에 모이게
-      const x = -26 + rng() * 52;
-      const z = -24 + rng() * 14;
+      const x = -39 + rng() * 78;
+      const z = -36 + rng() * 21;
       this.flies.push({ x, z, y: 0.4 + rng() * 1.6, p: rng() * 10, s: 0.3 + rng() * 0.5 });
       pos.set([x, 1, z], i * 3);
     }
@@ -690,12 +701,35 @@ export class GameScene {
       }
     }
     this.sky.material.uniforms.time.value = t;
+    // 캠프파이어: 늘 타오르고, 어두울수록 불빛이 세다
+    const dark = Math.max(0, Math.min(1, (level - 0.3) / 2.5));
+    for (const f of this.campfires ?? []) {
+      const fl = 0.85 + 0.15 * Math.sin(t * 9.1) * Math.sin(t * 5.3 + 1);
+      f.flames.forEach((m, i) => {
+        m.scale.set(1, fl + 0.06 * Math.sin(t * (7 + i * 2)), 1);
+        m.rotation.y = t * (0.6 + i * 0.4);
+      });
+      f.light.intensity = (3 + dark * 14) * fl;
+      f.glow.material.opacity = (0.35 + dark * 0.55) * fl;
+    }
+    // 벚꽃잎: 천천히 흔들리며 떨어진다
+    for (const ps of this.petalSets ?? []) {
+      const arr = ps.pts.geometry.attributes.position.array;
+      ps.petals.forEach((q, i) => {
+        q.y -= 0.004 + 0.003 * Math.sin(q.p);
+        if (q.y < 0.05) q.y = 3.6;
+        arr[i * 3] = q.x + Math.sin(t * 0.9 + q.p) * 0.35;
+        arr[i * 3 + 1] = q.y;
+        arr[i * 3 + 2] = q.z + Math.cos(t * 0.7 + q.p) * 0.25;
+      });
+      ps.pts.geometry.attributes.position.needsUpdate = true;
+    }
   }
 
   buildStream() {
     // 굽이치는 개울 (z ≈ -15 근처)
     const pts = [];
-    for (let x = -40; x <= 40; x += 2) pts.push(new THREE.Vector3(x, 0.02, -15.6 + Math.sin(x * 0.18) * 1.6));
+    for (let x = -60; x <= 60; x += 2) pts.push(new THREE.Vector3(x, 0.02, streamZ(x)));
     const curve = new THREE.CatmullRomCurve3(pts);
     const geo = new THREE.BufferGeometry();
     const pos = [];
@@ -734,7 +768,95 @@ export class GameScene {
 
   buildDateSpot(d) {
     const g = new THREE.Group();
-    if (d.kind === 'bench' || d.kind === 'swing') {
+    if (d.kind === 'campfire') {
+      // 돌 둘레 + 장작 + 불꽃(밤에 더 밝게, 일렁임) + 양옆 통나무 의자
+      const ring = new THREE.Group();
+      for (let k = 0; k < 10; k++) {
+        const st = mesh(new THREE.DodecahedronGeometry(0.22, 0), k % 2 ? '#8e8a84' : '#a3a09a', { receive: true });
+        st.position.set(Math.cos(k * 0.628) * 0.85, 0.12, Math.sin(k * 0.628) * 0.85);
+        ring.add(st);
+      }
+      for (let k = 0; k < 4; k++) {
+        const log = mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 6), '#6b4426');
+        log.rotation.z = Math.PI / 2 - 0.35;
+        log.rotation.y = (k * Math.PI) / 4;
+        log.position.y = 0.25;
+        ring.add(log);
+      }
+      const flames = [];
+      for (const [r, h, c, y] of [[0.42, 1.1, '#ff8a2a', 0.65], [0.28, 0.9, '#ffc23d', 0.6], [0.16, 0.6, '#fff1a6', 0.5]]) {
+        const f = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9, toneMapped: false }));
+        f.position.y = y;
+        f.userData.keep = true;
+        ring.add(f);
+        flames.push(f);
+      }
+      for (const o of ring.children) o.userData.keep = true;
+      g.add(ring);
+      for (const sx of [-1, 1]) {
+        const seat = mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.9, 8), '#8a5a33');
+        seat.rotation.x = Math.PI / 2;
+        seat.position.set(sx * 1.7, 0.3, 0.2);
+        seat.userData.keep = true;
+        g.add(seat);
+      }
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: radialTexture('rgba(255,220,150,1)', 'rgba(255,140,60,0.5)'), color: '#ffae5c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      glow.position.y = 0.9;
+      glow.scale.setScalar(3.2);
+      glow.userData.keep = true;
+      g.add(glow);
+      const light = new THREE.PointLight('#ff9a4a', 6, 9, 1.6);
+      light.position.y = 1.2;
+      g.add(light);
+      (this.campfires ??= []).push({ flames, glow, light });
+      (this.colliders ??= []).push({ minX: d.x - 0.95, maxX: d.x + 0.95, minZ: d.z - 0.95, maxZ: d.z + 0.95 });
+    } else if (d.kind === 'blossom') {
+      // 벚꽃나무 + 벤치(소품이 있으면 소품으로) + 떨어지는 꽃잎
+      const tree = new THREE.Group();
+      const trunk = mesh(new THREE.CylinderGeometry(0.2, 0.32, 2.8, 7), '#6e4a32');
+      trunk.position.y = 1.4;
+      tree.add(trunk);
+      for (const [rz, ry] of [[0.7, 0], [-0.75, 1.2], [0.6, 2.4]]) {
+        const br = mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.4, 6), '#6e4a32');
+        br.position.set(Math.sin(ry) * 0.35, 2.6, Math.cos(ry) * 0.2);
+        br.rotation.set(0, ry, rz);
+        tree.add(br);
+      }
+      // 작은 꽃송이 여러 개로 풍성하게 (색을 조금씩 다르게)
+      const pinks = ['#f7b6c9', '#f9c8d6', '#f3a3bd', '#fbd5e0', '#ffe1ea'];
+      const rr = mulberry(57);
+      for (let k = 0; k < 16; k++) {
+        const a = rr() * Math.PI * 2;
+        const rad = 0.4 + rr() * 1.4;
+        const leaf = mesh(new THREE.IcosahedronGeometry(0.5 + rr() * 0.35, 0), pinks[k % pinks.length], { emissive: '#ff9ec0', emissiveIntensity: 0.15 });
+        leaf.position.set(Math.cos(a) * rad, 2.9 + rr() * 1.1 - rad * 0.25, Math.sin(a) * rad * 0.8);
+        leaf.rotation.set(rr(), rr(), rr());
+        tree.add(leaf);
+      }
+      const carpet = new THREE.Mesh(new THREE.CircleGeometry(2.4, 32), new THREE.MeshStandardMaterial({ color: '#f6b8cb', transparent: true, opacity: 0.55, roughness: 1, depthWrite: false }));
+      carpet.rotation.x = -Math.PI / 2;
+      carpet.position.set(0, 0.03, 0.4);
+      tree.add(carpet);
+      tree.position.set(0, 0, -1.9);
+      tree.traverse((o) => (o.userData.keep = true));
+      g.add(tree);
+      const seat = mesh(new THREE.BoxGeometry(2.4, 0.12, 0.7), '#a8693a');
+      seat.position.y = 0.5;
+      const back = mesh(new THREE.BoxGeometry(2.4, 0.5, 0.1), '#a8693a');
+      back.position.set(0, 0.85, -0.32);
+      g.add(seat, back);
+      const N = 40;
+      const pos = new Float32Array(N * 3);
+      const petals = [];
+      for (let i = 0; i < N; i++) petals.push({ x: (Math.random() - 0.5) * 4, y: Math.random() * 3.6, z: -1.9 + (Math.random() - 0.5) * 3, p: Math.random() * 6 });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffc6d6', size: 0.2, transparent: true, opacity: 0.95, depthWrite: false }));
+      pts.userData.keep = true;
+      g.add(pts);
+      (this.petalSets ??= []).push({ pts, petals });
+      (this.colliders ??= []).push({ minX: d.x - 0.5, maxX: d.x + 0.5, minZ: d.z - 2.6 - 0.6, maxZ: d.z - 1.2 - 0.6 });
+    } else if (d.kind === 'bench' || d.kind === 'swing') {
       const seat = mesh(new THREE.BoxGeometry(2.4, 0.12, 0.7), '#a8693a');
       seat.position.y = 0.5;
       const back = mesh(new THREE.BoxGeometry(2.4, 0.5, 0.1), '#a8693a');
@@ -788,7 +910,7 @@ export class GameScene {
         g.add(pot);
       }
     }
-    g.position.set(d.x, 0, d.z - (d.kind === 'bench' || d.kind === 'swing' ? 0.6 : 0));
+    g.position.set(d.x, 0, d.z - (d.kind === 'bench' || d.kind === 'swing' || d.kind === 'blossom' ? 0.6 : 0));
     g.rotation.y = d.rot;
     this.scene.add(g);
     (this.dateSpotGroups ??= []).push({ g, d });
@@ -821,32 +943,38 @@ export class GameScene {
     };
     const spots = [[-22, -6], [-20, 6], [22, -6], [20, 6], [-9, -6], [9, -6], [-12, -12], [12, -12], [-24, -14], [24, -14],
       [-6, -20], [6, -20], [-11, -23], [11, -23], [-20, -24], [20, -24], [-4, -27], [4, -27], [-26, 0], [26, 0], [-7, 8], [7, 8]];
-    for (const [x, z] of spots) tree(x + (rng() - 0.5) * 1.5, z + (rng() - 0.5) * 1.5, 0.9 + rng() * 0.5);
-    for (let i = 0; i < 40; i++) {
-      const x = (rng() - 0.5) * 56;
-      const z = -30 + rng() * 42;
-      if (Math.hypot(x, z) < 7 || Math.abs(z + 15.6) < 3) continue;
+    for (const [x0, z0] of spots) {
+      const x = x0 * 1.5 + (rng() - 0.5) * 1.5;
+      const z = z0 * 1.5 + (rng() - 0.5) * 1.5;
+      const sc = 0.9 + rng() * 0.5;
+      if (DATE_SPOTS.some((d) => Math.hypot(d.x - x, d.z - z) < 5)) continue; // 데이트 장소를 가리지 않게
+      tree(x, z, sc);
+    }
+    for (let i = 0; i < 70; i++) {
+      const x = (rng() - 0.5) * 84;
+      const z = (-30 + rng() * 42) * 1.5;
+      if (Math.hypot(x, z) < 7 || Math.abs(z - streamZ(x)) < 3 || DATE_SPOTS.some((d) => Math.hypot(d.x - x, d.z - z) < 4.5)) continue;
       const b = mesh(new THREE.IcosahedronGeometry(0.35 + rng() * 0.35, 0), rng() < 0.5 ? '#5e9d4a' : '#6faa4d');
       b.position.set(x, 0.25, z);
       b.scale.y = 0.75;
       this.scene.add(b);
     }
     // 울타리
-    for (let x = -30; x <= 30; x += 2.2) {
+    for (let x = -45; x <= 45; x += 2.2) {
       if (Math.abs(x) < 1.6) continue;
       const p = mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), '#8a5530');
-      p.position.set(x, 0.45, -28);
+      p.position.set(x, 0.45, -42);
       this.scene.add(p);
       (this.fenceMeshes ??= []).push(p);
     }
-    const rail = mesh(new THREE.BoxGeometry(60, 0.1, 0.1), '#8a5530');
-    rail.position.set(0, 0.7, -28);
+    const rail = mesh(new THREE.BoxGeometry(90, 0.1, 0.1), '#8a5530');
+    rail.position.set(0, 0.7, -42);
     this.scene.add(rail);
     this.fenceMeshes.push(rail);
     // 먼 언덕·구름
     for (const [x, z, r, c] of [[-40, -60, 22, '#86b27a'], [0, -70, 28, '#79a86f'], [42, -62, 24, '#86b27a'], [-70, -40, 20, '#8cb880'], [70, -40, 20, '#8cb880']]) {
       const h = mesh(new THREE.ConeGeometry(r, r * 0.55, 7), c, { cast: false });
-      h.position.set(x, r * 0.2, z);
+      h.position.set(x * 1.4, r * 0.2, z * 1.4);
       this.scene.add(h);
     }
     this.clouds = [];
@@ -1234,59 +1362,12 @@ export class GameScene {
       m.traverse((o) => o.material && (o.material.transparent = true));
       h.cover.add(m);
       h.sign.position.y = Math.max(h.sign.position.y, new THREE.Box3().setFromObject(m).max.y * 0 + h.H + 0.55);
-      // 가구 교체
-      const furnHide = (tag) => h.g.traverse((o) => o.userData.furn === tag && (o.visible = false));
-      const add = (mm, x, z) => {
-        if (!mm) return;
-        mm.position.x += x;
-        mm.position.z += z;
-        mm.position.y += 0.08;
-        h.g.add(mm);
-      };
-      if (h.kind === 'dorm') {
-        if (P.bed) {
-          furnHide('bed');
-          for (let i = 0; i < 3; i++) add(this.makeProp('bed', { fit: 'z', size: 2.1 }), -h.W / 2 + 1.3 + i * ((h.W - 2.6) / 2), -h.D / 2 + 1.25);
-        }
-        if (P.nightstand) {
-          for (const nx of [-(h.W - 2.6) / 4, (h.W - 2.6) / 4]) {
-            add(this.makeProp('nightstand', { fit: 'y', size: 1.0 }), nx, -h.D / 2 + 0.45);
-            this.colliders.push({ minX: h.x + nx - 0.3, maxX: h.x + nx + 0.3, minZ: h.z - h.D / 2, maxZ: h.z - h.D / 2 + 0.8 });
-          }
-        }
-        if (P.wardrobe) {
-          const wx = -h.W / 2 + 0.55;
-          const wz = h.D / 2 - 1.1;
-          add(this.makeProp('wardrobe', { fit: 'y', size: 2.0, rotY: Math.PI / 2 }), wx, wz);
-          this.colliders.push({ minX: h.x + wx - 0.45, maxX: h.x + wx + 0.45, minZ: h.z + wz - 0.6, maxZ: h.z + wz + 0.6 });
-        }
-        if (P.lowtable) {
-          add(this.makeProp('lowtable', { fit: 'x', size: 1.8 }), h.W / 2 - 1.6, h.D / 2 - 1.3);
-          this.colliders.push({ minX: h.x + h.W / 2 - 2.3, maxX: h.x + h.W / 2 - 0.9, minZ: h.z + h.D / 2 - 1.9, maxZ: h.z + h.D / 2 - 0.7 });
-        }
-      } else {
-        if (P.sofa) {
-          furnHide('sofa');
-          add(this.makeProp('sofa', { fit: 'x', size: 2.6, rotY: Math.PI / 2 }), -(h.W / 2 - 0.75), 0);
-          add(this.makeProp('sofa', { fit: 'x', size: 2.6, rotY: -Math.PI / 2 }), h.W / 2 - 0.75, 0);
-          // 넓어진 라운지: 뒷벽 쪽 소파 2개 (뒷문 양옆, 앞을 보게)
-          for (const sx of [-1, 1]) {
-            add(this.makeProp('sofa', { fit: 'x', size: 2.6, rotY: 0 }), sx * 3.2, -(h.D / 2 - 0.75));
-            this.colliders.push({ minX: h.x + sx * 3.2 - 1.3, maxX: h.x + sx * 3.2 + 1.3, minZ: h.z - h.D / 2, maxZ: h.z - h.D / 2 + 1.2 });
-          }
-          if (P.lowtable) add(this.makeProp('lowtable', { fit: 'x', size: 1.6 }), 0, 0.2);
-        }
-        if (P.lowtable) {
-          furnHide('table');
-          add(this.makeProp('lowtable', { fit: 'x', size: 1.4 }), -(h.W / 2 - 2.1), 0);
-          add(this.makeProp('lowtable', { fit: 'x', size: 1.4 }), h.W / 2 - 2.1, 0);
-        }
-      }
+      this.refitHouse(h, m, P);
     }
     // 데이트 장소
     for (const { g, d } of this.dateSpotGroups ?? []) {
       let m = null;
-      if (d.kind === 'bench' && P.bench) m = this.makeProp('bench', { fit: 'x', size: 2.4 });
+      if ((d.kind === 'bench' || d.kind === 'blossom') && P.bench) m = this.makeProp('bench', { fit: 'x', size: 2.4 });
       if (d.kind === 'swing' && P.swing) m = this.makeProp('swing', { fit: 'x', size: 3.4 });
       if (d.kind === 'bridge' && P.bridge) m = this.makeProp('bridge', { fit: 'z', size: 5.2 });
       if (d.kind === 'table' && P.cafe) m = this.makeProp('cafe', { fit: 'x', size: 2.4 });
@@ -1296,6 +1377,142 @@ export class GameScene {
       g.add(m);
     }
     this.placeBackgroundProps();
+  }
+
+  /**
+   * 3D 건물 모델의 실제 안쪽 벽(높이 1~1.6m 에서 가운데로부터 쏜 광선)을 재서
+   * 가구 배치·벽 충돌·바닥·눕기/앉기 자리·앞 화단을 그 안에 맞춘다. 건물 모델마다 비율이 달라도 가구가 벽 밖으로 나가지 않는다.
+   */
+  refitHouse(h, m, P) {
+    h.cover.updateMatrixWorld(true);
+    const meshes = [];
+    m.traverse((o) => o.isMesh && meshes.push(o));
+    const ray = new THREE.Raycaster();
+    const origin = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    const ext = new THREE.Box3().setFromObject(m);
+    // 방향마다 여러 높이·옆 위치에서 재고 가장 먼 벽을 쓴다 (안쪽 기둥·들보에 걸린 광선은 버린다).
+    // 단, 건물 바깥 크기보다 0.3m 안쪽까지만 (창문 틈으로 빠져 처마·기둥에 맞은 경우)
+    const wall = (dx, dz, outer) => {
+      const ds = [];
+      for (const y of [1.0, 1.3, 1.6]) for (const off of [-1.2, -0.6, 0, 0.6, 1.2]) {
+        origin.set(h.x + (dz ? off : 0), y, h.z + (dx ? off : 0));
+        ray.set(origin, dir.set(dx, 0, dz));
+        ray.far = 30;
+        const hit = ray.intersectObjects(meshes, true)[0];
+        if (hit && hit.distance < outer - 0.3) ds.push(hit.distance);
+      }
+      return ds.length ? Math.max(...ds) : outer - 0.6;
+    };
+    const L = -wall(-1, 0, h.x - ext.min.x) + 0.15; // 안쪽 왼쪽 (집 가운데 기준)
+    const R = wall(1, 0, ext.max.x - h.x) - 0.15;
+    const B = -wall(0, -1, h.z - ext.min.z) + 0.15; // 안쪽 뒤
+    const F = wall(0, 1, ext.max.z - h.z) - 0.15; // 안쪽 앞 (문 쪽)
+    h.inner = { L, R, B, F };
+    h.sign.position.z = F + 0.55; // 간판은 실제 앞벽에
+    // 들어가 있는지 판단·미니맵은 실제 건물 크기로
+    Object.assign(h, { minX: ext.min.x, maxX: ext.max.x, minZ: ext.min.z, maxZ: ext.max.z });
+
+    // 벽 충돌: 안쪽 벽부터 건물 바깥까지 (앞문, 라운지는 뒷문도 비움)
+    this.colliders = this.colliders.filter((c) => !h.colliders.includes(c));
+    const cs = [];
+    const box = (x0, x1, z0, z1) => cs.push({ minX: h.x + Math.min(x0, x1), maxX: h.x + Math.max(x0, x1), minZ: h.z + Math.min(z0, z1), maxZ: h.z + Math.max(z0, z1) });
+    const eL = Math.min(ext.min.x - h.x, L - 0.3);
+    const eR = Math.max(ext.max.x - h.x, R + 0.3);
+    const eB = Math.min(ext.min.z - h.z, B - 0.3);
+    const eF = Math.max(ext.max.z - h.z, F + 0.3);
+    const door = 1.0;
+    box(eL, L, eB, eF); // 왼쪽 벽
+    box(R, eR, eB, eF); // 오른쪽 벽
+    box(L, -door, F, eF); // 앞벽 (문 왼쪽)
+    box(door, R, F, eF); // 앞벽 (문 오른쪽)
+    if (h.backDoor) {
+      box(L, -door, eB, B);
+      box(door, R, eB, B);
+    } else box(L, R, eB, B);
+    // 코드 바닥은 실제 안쪽 크기로 줄이고 판자 줄은 숨긴다 (벽 밖으로 바닥이 삐져나오지 않게)
+    h.floorM.scale.set((R - L + 0.3) / h.W, 1, (F - B + 0.3) / h.D);
+    h.floorM.position.set((L + R) / 2, 0.04, (B + F) / 2);
+    h.g.traverse((o) => o.userData.plank && (o.visible = false));
+
+    const furnHide = (tag) => h.g.traverse((o) => o.userData.furn === tag && (o.visible = false));
+    const add = (mm, x, z) => {
+      if (!mm) return;
+      mm.position.x += x;
+      mm.position.z += z;
+      mm.position.y += 0.08;
+      h.g.add(mm);
+    };
+    const block = (x, z, hw, hd) => cs.push({ minX: h.x + x - hw, maxX: h.x + x + hw, minZ: h.z + z - hd, maxZ: h.z + z + hd });
+    h.bedSpots = [];
+    h.sofaSeats = [];
+    if (h.kind === 'dorm') {
+      // 침대 3개: 뒷벽에 붙여 고르게
+      const bxs = [0, 1, 2].map((i) => L + 1.0 + i * ((R - L - 2.0) / 2));
+      const bz = B + 1.12;
+      furnHide('bed');
+      for (const bx of bxs) {
+        if (P.bed) add(this.makeProp('bed', { fit: 'z', size: 2.1 }), bx, bz);
+        block(bx, bz, 0.65, 1.12);
+        h.bedSpots.push({ x: h.x + bx, z: h.z + bz + 1.0 });
+      }
+      if (!P.bed) h.g.traverse((o) => { if (o.userData.furn === 'bed') { o.visible = true; } });
+      // 침대 사이 협탁
+      if (P.nightstand) for (const nx of [(bxs[0] + bxs[1]) / 2, (bxs[1] + bxs[2]) / 2]) {
+        add(this.makeProp('nightstand', { fit: 'y', size: 1.0 }), nx, B + 0.4);
+        block(nx, B + 0.4, 0.3, 0.4);
+      }
+      // 옷장: 왼쪽 벽 앞쪽, 낮은 탁자: 오른쪽 앞
+      if (P.wardrobe) {
+        add(this.makeProp('wardrobe', { fit: 'y', size: 2.0, rotY: Math.PI / 2 }), L + 0.5, F - 1.2);
+        block(L + 0.5, F - 1.2, 0.45, 0.6);
+      }
+      if (P.lowtable) {
+        add(this.makeProp('lowtable', { fit: 'x', size: 1.8 }), R - 1.4, F - 1.4);
+        block(R - 1.4, F - 1.4, 0.7, 0.6);
+      }
+    } else {
+      const midZ = (B + F) / 2;
+      furnHide('sofa');
+      furnHide('table');
+      if (P.sofa) {
+        // 양옆 벽에 소파 (안쪽을 보게), 뒷벽 양쪽에 소파 (앞을 보게, 가운데 뒷문은 비움)
+        add(this.makeProp('sofa', { fit: 'x', size: 2.6, rotY: Math.PI / 2 }), L + 0.7, midZ);
+        add(this.makeProp('sofa', { fit: 'x', size: 2.6, rotY: -Math.PI / 2 }), R - 0.7, midZ);
+        block(L + 0.7, midZ, 0.55, 1.3);
+        block(R - 0.7, midZ, 0.55, 1.3);
+        for (const sz of [-0.6, 0.6]) {
+          h.sofaSeats.push({ x: h.x + L + 1.0, z: h.z + midZ + sz, face: Math.PI / 2 });
+          h.sofaSeats.push({ x: h.x + R - 1.0, z: h.z + midZ + sz, face: -Math.PI / 2 });
+        }
+        const bx = Math.max(2.0, Math.min(3.2, (R - L) / 2 - 2.2));
+        if (R - L > 7.5) for (const sx of [-1, 1]) {
+          add(this.makeProp('sofa', { fit: 'x', size: 2.6, rotY: 0 }), sx * bx, B + 0.7);
+          block(sx * bx, B + 0.6, 1.3, 0.6);
+          for (const ox of [-0.6, 0.6]) h.sofaSeats.push({ x: h.x + sx * bx + ox, z: h.z + B + 1.0, face: 0 });
+        }
+      }
+      if (P.lowtable) {
+        add(this.makeProp('lowtable', { fit: 'x', size: 1.6 }), 0, midZ + 0.2);
+        // 소파 앞 탁자는 방이 넉넉할 때만 (가운데 탁자와 겹치지 않게)
+        if (R - L > 8) {
+          add(this.makeProp('lowtable', { fit: 'x', size: 1.4 }), L + 2.1, midZ);
+          add(this.makeProp('lowtable', { fit: 'x', size: 1.4 }), R - 2.1, midZ);
+        }
+      }
+    }
+    // 앞 화단: 실제 건물 앞에 붙여서
+    const fz = eF + 0.7;
+    const fxs = [L + 1.4, R - 1.4];
+    (this.planterSpots ?? []).filter((sp) => sp.g === h.g).forEach((sp, i) => {
+      sp.x = fxs[i] ?? sp.x;
+      sp.z = fz;
+      sp.g.traverse((o) => o.userData.planter && (o.visible = false));
+      block(sp.x, fz, 0.9, 0.35);
+    });
+    h.colliders = cs;
+    this.colliders.push(...cs);
+    this.seats = null; // 앉기·눕기 자리 다시 계산
   }
 
   /** 나무·가로등·화단·울타리·바위 (배경) */
@@ -1336,9 +1553,9 @@ export class GameScene {
     }
     if (P.fence && this.fenceMeshes) {
       const tf = [];
-      for (let x = -30; x < 30; x += 3) {
+      for (let x = -45; x < 45; x += 3) {
         if (Math.abs(x + 1.5) < 2) continue; // 길 자리 비움
-        tf.push({ x: x + 1.5, z: -28, rot: 0, s: 1 });
+        tf.push({ x: x + 1.5, z: -42, rot: 0, s: 1 });
       }
       const inst = this.instancedProp('fence', tf, { fit: 'x', size: 3.05 });
       if (inst) {
@@ -2005,7 +2222,11 @@ export class GameScene {
         }
         continue;
       }
-      if (d.kind !== 'bench' && d.kind !== 'swing') continue;
+      if (d.kind === 'campfire') {
+        for (const sx of [-1, 1]) seats.push({ kind: 'sit', label: '앉기', x: d.x + sx * 1.7, z: d.z + 0.2, face: sx < 0 ? Math.PI / 2 : -Math.PI / 2, y: 0.02 });
+        continue;
+      }
+      if (d.kind !== 'bench' && d.kind !== 'swing' && d.kind !== 'blossom') continue;
       const cx = d.x;
       const cz = d.z - 0.6;
       for (const off of [-0.55, 0.55]) {
@@ -2013,6 +2234,11 @@ export class GameScene {
       }
     }
     for (const h of this.houses ?? []) {
+      if (h.bedSpots?.length || h.sofaSeats?.length) {
+        for (const b of h.bedSpots ?? []) seats.push({ kind: 'lie', label: '눕기', x: b.x, z: b.z, face: 0 });
+        for (const c of h.sofaSeats ?? []) seats.push({ kind: 'sit', label: '앉기', x: c.x, z: c.z, face: c.face, y: 0.05 });
+        continue;
+      }
       if (h.kind === 'dorm') {
         for (let i = 0; i < 3; i++) {
           const bx = h.x - h.W / 2 + 1.3 + i * ((h.W - 2.6) / 2);
@@ -2075,7 +2301,8 @@ export class GameScene {
   placeOf(pos) {
     for (const h of this.houses ?? []) if (pos.x > h.minX && pos.x < h.maxX && pos.z > h.minZ && pos.z < h.maxZ) return h.name;
     if (Math.hypot(pos.x, pos.z - 0.5) < 6) return '자기소개 마당';
-    if (pos.z < -12) return '개울가';
+    for (const d of DATE_SPOTS) if (d.kind !== 'bridge' && Math.hypot(pos.x - d.x, pos.z - d.z) < 4) return d.label;
+    if (pos.z < -19) return '개울가';
     return '숙소 마을';
   }
 
@@ -2319,24 +2546,26 @@ export class GameScene {
     ctx.strokeStyle = '#4c9ee8';
     ctx.lineWidth = W * 0.06;
     ctx.beginPath();
-    for (let x = WORLD.minX; x <= WORLD.maxX; x += 2) ctx.lineTo(sx(x), sz(-15.6 + Math.sin(x * 0.18) * 1.6));
+    for (let x = WORLD.minX; x <= WORLD.maxX; x += 2) ctx.lineTo(sx(x), sz(streamZ(x)));
     ctx.stroke();
     ctx.strokeStyle = '#e4d6c2';
     ctx.lineWidth = W * 0.04;
     ctx.beginPath();
-    ctx.moveTo(sx(-14), sz(1.5));
-    ctx.lineTo(sx(14), sz(1.5));
+    ctx.moveTo(sx(-31), sz(-9));
+    ctx.lineTo(sx(-31), sz(3));
+    ctx.lineTo(sx(31), sz(3));
+    ctx.lineTo(sx(31), sz(-9));
     ctx.moveTo(sx(0), sz(0));
-    ctx.lineTo(sx(0), sz(-22));
+    ctx.lineTo(sx(0), sz(-33));
     ctx.stroke();
     ctx.fillStyle = '#e4d6c2';
     ctx.beginPath();
     ctx.arc(sx(0), sz(0), W * 0.1, 0, 7);
     ctx.fill();
-    ctx.fillStyle = '#3f5f97';
-    ctx.fillRect(sx(-18.5), sz(-5), sx(-9.5) - sx(-18.5), sz(0) - sz(-5));
-    ctx.fillStyle = '#d9665a';
-    ctx.fillRect(sx(9.5), sz(-5), sx(18.5) - sx(9.5), sz(0) - sz(-5));
+    for (const h of this.houses ?? []) {
+      ctx.fillStyle = h.kind === 'lounge' ? '#4f8a5b' : h.x < 0 ? '#3f5f97' : '#d9665a';
+      ctx.fillRect(sx(h.minX), sz(h.minZ), sx(h.maxX) - sx(h.minX), sz(h.maxZ) - sz(h.minZ));
+    }
     for (const [id, c] of this.chars) {
       const p = c.group.position;
       const me = id === this.meId;

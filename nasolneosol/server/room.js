@@ -11,7 +11,8 @@ import { narrate } from './narration.js';
 const OTHER = { male: 'female', female: 'male' };
 const DATE_PHASES = new Set(['date1', 'date2', 'date3', 'date4']);
 // 자유 구경 이동 범위 (client/public/scene.js 의 월드 배치와 맞춘다)
-export const WORLD = { minX: -24, maxX: 24, minZ: -26, maxZ: 10 };
+// 마을 크기 (client/public/scene.js 의 WORLD 와 같게). 예전 배치의 1.5배
+export const WORLD = { minX: -36, maxX: 36, minZ: -39, maxZ: 15 };
 
 export class Room {
   /**
