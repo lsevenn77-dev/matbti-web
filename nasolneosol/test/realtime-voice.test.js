@@ -1,0 +1,99 @@
+// 실제 음성(Cloudflare SFU) 연동: 권한대로만 송출·구독하고, 권한이 바뀌면 이전 구독을 실제로 닫는지
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RealtimeVoice, loadSfuConfig } from '../server/realtime-voice.js';
+
+/** 가짜 SFU: 호출 기록 + 그럴듯한 응답 */
+function fakeSfu() {
+  const calls = [];
+  let n = 0;
+  const fetcher = async (url, init) => {
+    const path = url.replace(/^.*\/apps\/[^/]+/, '');
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ path, method: init.method, body, auth: init.headers.authorization });
+    let res = {};
+    if (path === '/sessions/new') res = { sessionId: `s${++n}` };
+    else if (path.endsWith('/tracks/new') && body.tracks[0].location === 'local') res = { sessionDescription: { type: 'answer', sdp: 'ANS' }, tracks: body.tracks.map((t) => ({ mid: t.mid, trackName: t.trackName })) };
+    else if (path.endsWith('/tracks/new')) res = { requiresImmediateRenegotiation: true, sessionDescription: { type: 'offer', sdp: 'OFFER' }, tracks: body.tracks.map((t, i) => ({ mid: `r${++n}${i}`, trackName: t.trackName })) };
+    else if (path.endsWith('/tracks/close')) res = { tracks: body.tracks };
+    return { ok: true, status: 200, json: async () => res };
+  };
+  return { calls, fetcher };
+}
+
+function setup() {
+  const sfu = fakeSfu();
+  const out = [];
+  let rv;
+  const send = (uid, msg) => {
+    out.push({ uid, ...msg });
+    // 브라우저 흉내: offer 가 오면 바로 answer
+    if (msg.op === 'offer') queueMicrotask(() => rv.handle(uid, { op: 'answer', sdp: 'BROWSER-ANS' }));
+  };
+  rv = new RealtimeVoice({ appId: 'app', secret: 'sec', send, fetcher: sfu.fetcher, log: { warn() {} } });
+  const idle = async () => {
+    for (let i = 0; i < 20; i++) {
+      await Promise.all([...rv.users.values()].map((u) => u.queue));
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+  return { rv, out, calls: sfu.calls, idle };
+}
+
+const perm = (pid, publish, subscribe) => ({ roomId: 'R', pid, publish, subscribe });
+
+test('키 파일 없으면 실제 음성은 꺼진다', () => {
+  assert.equal(loadSfuConfig({}), null);
+  assert.deepEqual(loadSfuConfig({ REALTIME_SFU_APP_ID: 'a', REALTIME_SFU_APP_SECRET: 'b' }), { appId: 'a', secret: 'b' });
+});
+
+test('권한 없으면 송출 거절', async () => {
+  const { rv, out, calls, idle } = setup();
+  rv.handle('u1', { op: 'publish', sdp: 'X', mid: '0' }, perm('p1', false, []));
+  await idle();
+  assert.equal(calls.length, 0);
+  assert.equal(out.at(-1).reason, 'not-allowed');
+});
+
+test('송출 → 듣는 사람 구독 → 권한 바뀌면 구독을 닫는다', async () => {
+  const { rv, out, calls, idle } = setup();
+  // 데이트 그룹: p1 · p2 서로 듣기
+  rv.sync('u2', perm('p2', true, ['p1']));
+  rv.handle('u1', { op: 'publish', sdp: 'OFF1', mid: '0' }, perm('p1', true, ['p2']));
+  await idle();
+  assert.ok(calls.every((c) => c.auth === 'Bearer sec'));
+  const local = calls.find((c) => c.path.endsWith('/tracks/new') && c.body.tracks[0].location === 'local');
+  assert.equal(local.body.tracks[0].trackName, 'p1');
+  assert.equal(out.find((m) => m.uid === 'u1' && m.op === 'answer').sdp, 'ANS');
+  // u2 는 p1 을 구독하고 SFU offer 에 answer 해서 renegotiate
+  const remote = calls.find((c) => c.path.endsWith('/tracks/new') && c.body.tracks[0].location === 'remote');
+  assert.equal(remote.body.tracks[0].trackName, 'p1');
+  assert.ok(calls.some((c) => c.path.endsWith('/renegotiate') && c.body.sessionDescription.sdp === 'BROWSER-ANS'));
+  const map = out.filter((m) => m.uid === 'u2' && m.op === 'map').at(-1);
+  assert.deepEqual(Object.values(map.tracks), ['p1']);
+
+  // 다음 단계: p2 는 더 이상 p1 을 듣지 않고, p1 은 송출 권한이 없어진다
+  const before = calls.length;
+  rv.sync('u2', perm('p2', false, []));
+  rv.sync('u1', perm('p1', false, []));
+  await idle();
+  const after = calls.slice(before);
+  assert.ok(after.some((c) => c.path.endsWith('/tracks/close') && c.body.force));
+  assert.ok(out.some((m) => m.uid === 'u1' && m.op === 'stop'));
+  assert.deepEqual(out.filter((m) => m.uid === 'u2' && m.op === 'map').at(-1).tracks, {});
+  assert.equal(rv.users.get('u1').pub, null);
+});
+
+test('바뀐 게 없으면 SFU 호출 없음, 나가면 트랙 정리', async () => {
+  const { rv, calls, idle } = setup();
+  rv.handle('u1', { op: 'publish', sdp: 'OFF1', mid: '0' }, perm('p1', true, []));
+  await idle();
+  const n = calls.length;
+  for (let i = 0; i < 5; i++) rv.sync('u1', perm('p1', true, []));
+  await idle();
+  assert.equal(calls.length, n);
+  rv.dropRoom('R');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(calls.slice(n).some((c) => c.path.endsWith('/tracks/close')));
+  assert.equal(rv.users.size, 0);
+});

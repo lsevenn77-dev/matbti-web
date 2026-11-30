@@ -80,6 +80,7 @@ form input:not([type=radio]):not([type=file]) { display: block; width: 100%; mar
 .voice-badge { font-size: 12px; background: rgba(255,251,244,.95); padding: 5px 10px; border-radius: 999px; box-shadow: var(--shadow); }
 .voice-badge:empty { display: none; }
 .voice-badge.on { background: #59c27a; color: #fff; }
+.voice-badge.tap { pointer-events: auto; cursor: pointer; }
 .joystick { position: absolute; left: 20px; bottom: calc(166px + var(--safe-b)); width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.35); border: 3px solid rgba(255,255,255,.8); touch-action: none; z-index: 4; }
 .joystick .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: #f8cd4a; box-shadow: 0 4px 0 #d9a92a; }
 .toast { position: absolute; top: calc(120px + var(--safe-t)); left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff;

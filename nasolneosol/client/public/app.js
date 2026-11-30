@@ -1,6 +1,7 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=32';
+import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=33';
 import { AudioDirector } from './audio.js?v=28';
+import { VoiceClient } from './voice.js?v=1';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -377,6 +378,7 @@ $('#signup-form').addEventListener('submit', async (e) => {
 function showLobby(status) {
   show('screen-lobby');
   audio.update(null); // 대기 화면 음악
+  voice.reset(); // 게임 음성 연결 끊기
   // 가입 중에 미뤄 둔 새 버전은 대기 화면에서 적용
   if (st.pendingUpdate?.waiting && !st.view) {
     st.pendingUpdate.waiting.postMessage('skipWaiting');
@@ -441,7 +443,7 @@ function showLobby(status) {
   }
   $('#btn-bots').hidden = !st.info?.devTools;
   if (st.info) {
-    $('#lobby-info').textContent = `이번 설정: 데이트 ${st.info.dateRounds}회 · 예상 약 ${Math.round(st.info.estimateMinutes)}분${st.info.timeScale !== 1 ? ` (개발 배속 ×${st.info.timeScale})` : ''} · 음성: 모의 구현`;
+    $('#lobby-info').textContent = `이번 설정: 데이트 ${st.info.dateRounds}회 · 예상 약 ${Math.round(st.info.estimateMinutes)}분${st.info.timeScale !== 1 ? ` (개발 배속 ×${st.info.timeScale})` : ''} · 음성: ${realVoice() ? '실제 음성 (마이크 필요)' : '모의 구현'}`;
   }
 }
 // 게임 중에 창을 닫으려 하면 한 번 묻는다 (3분 넘게 안 돌아오면 무단 이탈로 기록)
@@ -1257,6 +1259,8 @@ function onMessage(m) {
     st.scene?.setRemotePos(m.id, m.x, m.z);
   } else if (m.t === 'emote') {
     st.scene?.applyPose(m.id, m);
+  } else if (m.t === 'voice') {
+    voice.onMessage(m);
   } else if (m.t === 'chat') {
     addChat(m.message);
   } else if (m.t === 'banned') {
@@ -1290,6 +1294,21 @@ function onMessage(m) {
 // 배경음악 (게임 화면에서만)
 const audio = new AudioDirector();
 window.__nsnsAudio = audio; // 진단용
+// 실제 음성 (서버가 Cloudflare SFU 를 쓸 때만. 아니면 모의 표시만)
+const realVoice = () => st.info?.voice === 'sfu';
+const voice = new VoiceClient({ send: (m) => sendWs(m), onChange: () => st.view && renderHud() });
+window.__nsnsVoice = voice; // 진단용
+document.addEventListener('pointerdown', () => voice.unlock(), true);
+$('#voice-badge').addEventListener('click', () => {
+  if (!realVoice() || !voice.mic) return;
+  voice.setMuted(!voice.muted);
+  toast(voice.muted ? '마이크를 껐어. 배지를 다시 누르면 켜져.' : '마이크를 켰어.');
+});
+// 실제 목소리 크기로 말하는 캐릭터 표시
+setInterval(() => {
+  if (!st.scene) return;
+  st.scene.speakingLive = realVoice() && st.view ? voice.speakers(st.view.me.id) : null;
+}, 120);
 // 개발 모드에서만: 콘솔에서 상태 확인용
 Object.defineProperty(window, '__nsnsDebug', { get: () => (st.info?.devTools ? st : undefined) });
 function renderSoundBtn() {
@@ -1323,6 +1342,8 @@ function onState(v) {
   const first = !st.view;
   st.view = v;
   audio.update(v);
+  voice.enabled = realVoice();
+  voice.update(v.voice);
   if (first) {
     $('#party-invite').hidden = true;
     show('screen-game');
@@ -1402,13 +1423,13 @@ function phaseToast(v) {
   if (v.phase === 'date1' || v.phase === 'date2') {
     const who = v.phase === 'date1' ? v.voterGender : v.secondGender;
     const base = `${PHASE_NAMES[v.phase]} 시작! 첫인상에서 ${G[who]}가 고른 결과야.`;
-    return v.myDate ? `${base} 같은 그룹끼리만 음성이 연결돼 (모의).` : `${base} 이번엔 숙소에서 기다려.`;
+    return v.myDate ? `${base} 같은 그룹끼리만 음성이 연결돼${realVoice() ? '.' : ' (모의).'}` : `${base} 이번엔 숙소에서 기다려.`;
   }
   if (v.phase === 'freeRoam') return '자유 구경! 조이스틱이나 바닥을 눌러 이동해. 캐릭터를 누르면 프로필, 대화는 텍스트로.';
   if (v.phase === 'minigame' && v.minigame?.type === 'treasure') {
     return `🔍 데이트권 보물찾기! 마을 어딘가 희미하게 반짝이는 곳 위에 서면 데이트권을 얻어. (${G[v.me.gender]} ${v.minigame.total}장 · 3차 데이트 상대를 지목할 수 있어)`;
   }
-  if (v.myDate) return `${PHASE_NAMES[v.phase]} 시작! 같은 그룹끼리만 음성이 연결돼 (모의).`;
+  if (v.myDate) return `${PHASE_NAMES[v.phase]} 시작! 같은 그룹끼리만 음성이 연결돼${realVoice() ? '.' : ' (모의).'}`;
   if (v.phase === 'date3Pick') return '3차 데이트 상대 지목! 데이트권을 찾은 순서대로 이성 한 명을 1:1로 지목해.';
   if (/^date\d$/.test(v.phase)) return '이번 데이트에는 참여하지 않아. 숙소에서 텍스트로 대화하거나 밖으로 나가 돌아다녀도 돼.';
   if (canRoam()) return `${PHASE_NAMES[v.phase]} · 기다리는 동안 자유롭게 돌아다녀도 돼.`;
@@ -1437,11 +1458,18 @@ function renderHud() {
   $('#actions').hidden = !canRoam();
 
   const vb = $('#voice-badge');
-  if (v.voice?.publish && v.phase === 'selfIntro') vb.textContent = '🎙 내 차례 · 송출 중(모의)';
-  else if (v.voice?.publish) vb.textContent = `🎙 음성 연결(모의) · ${v.voice.subscribe.length}명`;
-  else if (v.voice?.subscribe.length) vb.textContent = `🔈 ${v.voice.subscribe.map(name).join(', ')} 듣는 중(모의)`;
+  const real = realVoice();
+  const tag = real ? '' : '(모의)';
+  const muted = real && voice.mic && voice.muted;
+  if (real && v.voice?.publish && voice.micDenied) vb.textContent = '🎙 마이크가 막혀 있어 · 브라우저 설정에서 허용해 줘';
+  else if (real && voice.error && (v.voice?.publish || v.voice?.subscribe.length)) vb.textContent = `⚠️ ${voice.error}`;
+  else if (muted) vb.textContent = '🔇 마이크 꺼짐 · 눌러서 켜기';
+  else if (v.voice?.publish && v.phase === 'selfIntro') vb.textContent = `🎙 내 차례 · 송출 중${tag}${real ? ' · 눌러서 끄기' : ''}`;
+  else if (v.voice?.publish) vb.textContent = `🎙 음성 연결${tag} · ${v.voice.subscribe.length}명${real ? ' · 눌러서 끄기' : ''}`;
+  else if (v.voice?.subscribe.length) vb.textContent = `🔈 ${v.voice.subscribe.map(name).join(', ')} 듣는 중${tag}`;
   else vb.textContent = '';
-  vb.classList.toggle('on', !!v.voice?.publish);
+  vb.classList.toggle('on', !!v.voice?.publish && !muted);
+  vb.classList.toggle('tap', real && !!voice.mic);
 }
 
 function endsAt() {

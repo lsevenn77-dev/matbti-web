@@ -1,0 +1,221 @@
+// 실제 음성 (Cloudflare Realtime SFU) — 브라우저 쪽
+// - 서버가 보낸 권한(view.voice)대로: 송출 권한이 생기면 마이크를 켜서 SFU 로 보내고, 없어지면 끈다
+// - 듣기(구독)는 서버가 정한다: 서버가 보낸 offer 에 answer 로 응답하면 상대 목소리 트랙이 들어온다
+// - 연결(RTCPeerConnection)은 하나. 모든 SDP 교환은 차례대로 처리한다 (겹치면 연결이 깨진다)
+// 서버 쪽은 server/realtime-voice.js
+
+const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+const LEVEL_ON = 0.035; // 말하는 중으로 볼 음량 (0~1)
+
+export class VoiceClient {
+  /**
+   * @param {object} o
+   * @param {(msg: object) => void} o.send  서버로 (t: 'voice' 는 여기서 붙인다)
+   * @param {() => void} [o.onChange]       상태가 바뀌면 (배지 다시 그리기)
+   */
+  constructor({ send, onChange = () => {} }) {
+    this.sendRaw = send;
+    this.onChange = onChange;
+    this.enabled = false;
+    this.pc = null;
+    this.mic = null; // MediaStreamTrack
+    this.tx = null; // 송출 transceiver
+    this.publishing = false;
+    this.starting = false;
+    this.muted = false;
+    this.micDenied = false;
+    this.error = null;
+    this.queue = Promise.resolve();
+    this.pendingAnswer = null;
+    this.midToPid = {};
+    this.remote = new Map(); // mid → { el, analyser, data }
+    this.myAnalyser = null;
+    this.ctx = null;
+    this.needGesture = false;
+  }
+
+  send(o) {
+    this.sendRaw({ t: 'voice', ...o });
+  }
+
+  run(fn) {
+    this.queue = this.queue.then(fn).catch((e) => {
+      console.warn('[voice]', e);
+      this.error = String(e?.message ?? e);
+      this.onChange();
+    });
+    return this.queue;
+  }
+
+  /** 서버 상태가 올 때마다: 송출 권한에 맞춰 마이크를 켜고 끈다 */
+  update(voice) {
+    if (!this.enabled) return;
+    const canPublish = !!voice?.publish;
+    if (canPublish && !this.publishing && !this.starting && !this.micDenied) {
+      this.starting = true;
+      this.run(() => this.startPublish()).finally(() => (this.starting = false));
+    } else if (!canPublish && (this.publishing || this.mic)) {
+      this.run(() => this.stopPublish(false));
+    }
+  }
+
+  ensurePc() {
+    if (this.pc) return this.pc;
+    const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
+    pc.ontrack = (e) => this.attach(e.transceiver.mid, e.track);
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') {
+        this.error = '음성 연결이 끊겼어';
+        this.onChange();
+      }
+    };
+    this.pc = pc;
+    return pc;
+  }
+
+  audioCtx() {
+    try {
+      this.ctx ??= new AudioContext();
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    } catch { /* 없음 */ }
+    return this.ctx;
+  }
+
+  analyser(stream) {
+    const ctx = this.audioCtx();
+    if (!ctx) return null;
+    const a = ctx.createAnalyser();
+    a.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(a);
+    return { a, data: new Uint8Array(a.fftSize) };
+  }
+
+  async startPublish() {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      this.micDenied = true; // 다시 묻지 않는다 (배지에서 안내)
+      this.onChange();
+      return;
+    }
+    this.mic = stream.getAudioTracks()[0];
+    this.mic.enabled = !this.muted;
+    this.myAnalyser = this.analyser(stream);
+    const pc = this.ensurePc();
+    if (this.tx) {
+      await this.tx.sender.replaceTrack(this.mic);
+      this.tx.direction = 'sendonly';
+    } else {
+      this.tx = pc.addTransceiver(this.mic, { direction: 'sendonly' });
+    }
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    const answer = new Promise((resolve) => (this.pendingAnswer = resolve));
+    this.send({ op: 'publish', sdp: pc.localDescription.sdp, mid: this.tx.mid });
+    const sdp = await answer;
+    await pc.setRemoteDescription({ type: 'answer', sdp });
+    this.publishing = true;
+    this.error = null;
+    this.onChange();
+  }
+
+  async stopPublish(tellServer = true) {
+    if (this.mic) {
+      this.mic.stop();
+      this.mic = null;
+    }
+    this.myAnalyser = null;
+    if (this.tx) await this.tx.sender.replaceTrack(null).catch(() => {});
+    if (this.publishing && tellServer) this.send({ op: 'unpublish' });
+    this.publishing = false;
+    this.onChange();
+  }
+
+  /** 서버에서 온 음성 메시지 */
+  onMessage(m) {
+    if (m.op === 'answer') {
+      this.pendingAnswer?.(m.sdp);
+      this.pendingAnswer = null;
+    } else if (m.op === 'offer') {
+      this.run(async () => {
+        const pc = this.ensurePc();
+        await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+        const ans = await pc.createAnswer();
+        await pc.setLocalDescription(ans);
+        this.send({ op: 'answer', sdp: pc.localDescription.sdp });
+      });
+    } else if (m.op === 'map') {
+      this.midToPid = m.tracks ?? {};
+      for (const mid of [...this.remote.keys()]) if (!(mid in this.midToPid)) this.detach(mid);
+      this.onChange();
+    } else if (m.op === 'stop') {
+      this.run(() => this.stopPublish(false));
+    } else if (m.op === 'error') {
+      this.error = m.reason === 'not-allowed' ? null : '음성 서버 연결 문제';
+      this.onChange();
+    }
+  }
+
+  attach(mid, track) {
+    this.detach(mid);
+    const stream = new MediaStream([track]);
+    const el = new Audio();
+    el.autoplay = true;
+    el.srcObject = stream;
+    el.play().catch(() => (this.needGesture = true));
+    this.remote.set(mid, { el, ...(this.analyser(stream) ?? {}) });
+    track.onended = () => this.detach(mid);
+  }
+
+  detach(mid) {
+    const r = this.remote.get(mid);
+    if (!r) return;
+    r.el.srcObject = null;
+    this.remote.delete(mid);
+  }
+
+  /** 브라우저 정책상 소리가 막혔으면 화면을 누를 때 다시 재생 */
+  unlock() {
+    this.audioCtx();
+    if (!this.needGesture) return;
+    this.needGesture = false;
+    for (const r of this.remote.values()) r.el.play().catch(() => (this.needGesture = true));
+  }
+
+  setMuted(muted) {
+    this.muted = muted;
+    if (this.mic) this.mic.enabled = !muted;
+    this.onChange();
+  }
+
+  level(an) {
+    if (!an?.a) return 0;
+    an.a.getByteTimeDomainData(an.data);
+    let sum = 0;
+    for (const v of an.data) sum += ((v - 128) / 128) ** 2;
+    return Math.sqrt(sum / an.data.length);
+  }
+
+  /** 지금 실제로 말하고 있는 참가자 id (나 포함) */
+  speakers(myId) {
+    const s = new Set();
+    if (this.publishing && !this.muted && this.level(this.myAnalyser) > LEVEL_ON) s.add(myId);
+    for (const [mid, r] of this.remote) if (this.level(r) > LEVEL_ON && this.midToPid[mid]) s.add(this.midToPid[mid]);
+    return s;
+  }
+
+  /** 게임 화면을 떠날 때 */
+  reset() {
+    this.mic?.stop();
+    this.mic = null;
+    for (const mid of [...this.remote.keys()]) this.detach(mid);
+    this.pc?.close();
+    this.pc = null;
+    this.tx = null;
+    this.publishing = false;
+    this.micDenied = false;
+    this.midToPid = {};
+    this.queue = Promise.resolve();
+  }
+}

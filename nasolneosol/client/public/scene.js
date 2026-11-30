@@ -1822,7 +1822,7 @@ export class GameScene {
         c.model.position.y = seated ? -0.15 : moving ? Math.abs(Math.sin(w)) * 0.07 : Math.sin(t * 2 + c.phase) * 0.012;
         c.mixer?.update(dt);
       }
-      const sp = this.speaking.has(id);
+      const sp = (this.speakingLive ?? this.speaking).has(id); // 실제 음성이면 실제 목소리 크기로
       c.body.position.y = seated ? -0.12 : moving ? Math.abs(Math.sin(w)) * 0.07 : Math.sin(t * 2 + c.phase) * 0.012 + (sp ? Math.abs(Math.sin(t * 7)) * 0.03 : 0);
       if (sp && !moving) c.arms[1].rotation.z = -0.18 - Math.abs(Math.sin(t * 2.4)) * 0.6; // 말할 때 손짓
       else c.arms[1].rotation.z = -0.18;

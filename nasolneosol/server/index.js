@@ -8,6 +8,8 @@
 //   VOTER=random|male|female
 //   BOT_INTRO_SEC=8     봇 자기소개 길이(실제 초)
 //   SCENARIO=대본.json   (DEV_TOOLS 일 때만) 상황극 대본대로 진행. 형식은 server/scenario.js
+//   REALTIME_SFU_APP_ID / REALTIME_SFU_APP_SECRET   실제 음성(Cloudflare Realtime SFU). 없으면 모의 음성
+//   REALTIME_SFU_KEY_FILE  위 두 값을 담은 파일(APP_ID= / APP_SECRET=). 개발 모드는 기본 ~/.nasol/realtime_sfu.txt
 //   DATA_DIR=./data
 
 import http from 'node:http';
@@ -20,6 +22,8 @@ import { RoomWorker } from './room-worker-client.js';
 import { makeGate } from './capacity.js';
 import { Room } from './room.js';
 import { MockVoiceAdapter } from './voice.js';
+import { RealtimeVoice, loadSfuConfig } from './realtime-voice.js';
+import os from 'node:os';
 import { FileStore, decodeDataUrl, validateProfile, validateBirthDate, refreshAge, ADULT_CONSENT_TEXT } from './store.js';
 import { BotDriver, botProfile, botPhotoSvg } from './bots.js';
 import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
@@ -47,6 +51,22 @@ export function createServer(opts = {}) {
   const config = makeConfig(PRESETS[env.PRESET] ?? {}, env.VOTER ? { firstVote: { voterGender: env.VOTER } } : {}, opts.config ?? {});
   const store = new FileStore(opts.dataDir === null ? null : path.resolve(env.DATA_DIR || path.join(ROOT, 'data')));
   const voice = new MockVoiceAdapter({ log: env.VOICE_LOG === '1' });
+  // 실제 음성 (키가 있을 때만). 권한 계산은 그대로 room.voicePerms(), 실제 송수신은 Cloudflare Realtime SFU
+  const sfu = loadSfuConfig({ ...env, REALTIME_SFU_KEY_FILE: env.REALTIME_SFU_KEY_FILE ?? (devTools ? path.join(os.homedir(), '.nasol', 'realtime_sfu.txt') : undefined) });
+  const rtVoice = sfu && opts.voice !== 'mock' ? new RealtimeVoice({ ...sfu, send: (uid, msg) => send(uid, msg), fetcher: opts.sfuFetch ?? fetch }) : null;
+  /** 지금 이 사용자의 음성 권한 { roomId, pid, publish, subscribe } */
+  function voicePermFor(userId) {
+    const rid = userRoom.get(userId);
+    const entry = rid && rooms.get(rid);
+    if (!entry) return null;
+    if (entry.worker) {
+      const v = entry.views.get(userId);
+      return v?.voice ? { roomId: rid, pid: v.me.id, ...v.voice } : null;
+    }
+    const pid = entry.room.pidOfUser(userId);
+    const perm = pid && entry.room.voicePerms()[pid];
+    return perm ? { roomId: rid, pid, ...perm } : null;
+  }
   // 친구는 같은 성별끼리만 (이성은 최종 매칭돼야 대화). 성별을 바꾸면 그때부터 다시 판단한다
   const relations = new Relations(store.dir, { canFriend: (a, b) => { const x = store.get(a); const y = store.get(b); return !!x && !!y && x.profile.gender === y.profile.gender; } });
   const reports = new Reports(store.dir);
@@ -102,7 +122,10 @@ export function createServer(opts = {}) {
     const { room }=entry;
     if(m.kind==='opened') { entry.opened=true; return; }
     if(m.kind==='deliver' && userRoom.get(m.userId)===m.id) {
-      if(m.body.t==='state') entry.views.set(m.userId,m.body.view);
+      if(m.body.t==='state') {
+        entry.views.set(m.userId,m.body.view);
+        if(rtVoice && m.body.view?.voice) rtVoice.sync(m.userId,{roomId:m.id,pid:m.body.view.me.id,...m.body.view.voice});
+      }
       send(m.userId,m.body);
     }
     if(m.kind==='fanout') {
@@ -650,6 +673,8 @@ export function createServer(opts = {}) {
         room.dirty = false;
         const permissions=room.voicePerms();
         for (const p of room.participants.values()) if (!p.isBot) sendState(room, p, permissions);
+        // 실제 음성: 단계·그룹이 바뀌었으면 송출·구독을 맞춘다 (바뀐 게 없으면 SFU 호출 없음)
+        if (rtVoice) for (const p of room.participants.values()) if (!p.isBot && p.connected) rtVoice.sync(p.userId, { roomId: id, pid: p.id, ...permissions[p.id] });
       }
       }
       // 최종 선택이 끝나면 무단 이탈을 한 번 본다 (결과·연락처 단계에서 나가는 건 괜찮다)
@@ -672,6 +697,7 @@ export function createServer(opts = {}) {
             if (userRoom.get(p.userId) === id) userRoom.delete(p.userId);
           }
           voice.close(id);
+          rtVoice?.dropRoom(id);
           rooms.delete(id);
         }, 10 * 60 * 1000).unref();
       }
@@ -1232,7 +1258,7 @@ export function createServer(opts = {}) {
           slots: config.slots,
           minAge: config.minAge,
           adultConsentText: ADULT_CONSENT_TEXT,
-          voice: 'mock',
+          voice: rtVoice ? 'sfu' : 'mock',
           auth: {
             google: social.googleClientIds[0] ?? null,
             kakao: !!(social.kakaoRestKey && social.kakaoAppId),
@@ -1372,6 +1398,11 @@ export function createServer(opts = {}) {
         const r = entry.worker ? await entry.worker.action(rid,pid,msg.action ?? {}) : entry.room.handle(pid, msg.action ?? {});
         if(ws.readyState===1) ws.send(JSON.stringify({ t: 'ack', reqId: msg.reqId, ok: r.ok, error: r.error }));
       }
+      if (msg.t === 'voice') {
+        // 실제 음성 SDP 교환. 권한은 서버가 지금 단계 기준으로 다시 확인한다
+        if (rtVoice) rtVoice.handle(user.id, msg, voicePermFor(user.id));
+        return;
+      }
       if (msg.t === 'dev') {
         if (!devTools) return;
         const entry = rooms.get(userRoom.get(user.id));
@@ -1385,6 +1416,7 @@ export function createServer(opts = {}) {
         const rid = userRoom.get(user.id);
         if (rid && rooms.get(rid)?.room.phase === 'ended') {
           userRoom.delete(user.id);
+          rtVoice?.drop(user.id);
           ws.send(JSON.stringify({ t: 'queue', status: queueStatus(user.id) }));
         }
       }
@@ -1397,6 +1429,8 @@ export function createServer(opts = {}) {
       set?.delete(ws);
       if (set && set.size === 0) {
         sockets.delete(user.id);
+        // 실제 음성: 브라우저 연결이 사라졌으니 SFU 트랙을 닫는다 (다시 들어오면 새로 연결)
+        rtVoice?.drop(user.id);
         // [임시] 대기열에 있던 사람은 연결이 끊기면 대기열에서 뺀다 (동반 일행도 함께)
         if (!userRoom.has(user.id)) leaveQueue(user.id);
         // 동반 입장: 새로고침 정도는 기다려 주고, 30초 넘게 안 돌아오면 해산
@@ -1428,6 +1462,7 @@ export function createServer(opts = {}) {
     rel: relations,
     reports,
     voice,
+    rtVoice,
     config,
     listen(port, host = opts.dataDir === null ? '127.0.0.1' : undefined) {
       return new Promise((r) => server.listen(port, host, () => r(server.address().port)));
@@ -1447,5 +1482,5 @@ export function createServer(opts = {}) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const app = createServer();
   const port = await app.listen(Number(process.env.PORT || 8080));
-  console.log(`나솔너솔 시제품 서버 http://localhost:${port}  (배속 ${process.env.TIME_SCALE || 1}, 개발도구 ${process.env.DEV_TOOLS === '1' ? 'ON' : 'OFF'}, 음성: 모의)`);
+  console.log(`나솔너솔 시제품 서버 http://localhost:${port}  (배속 ${process.env.TIME_SCALE || 1}, 개발도구 ${process.env.DEV_TOOLS === '1' ? 'ON' : 'OFF'}, 음성: ${app.rtVoice ? 'Cloudflare SFU' : '모의'})`);
 }
