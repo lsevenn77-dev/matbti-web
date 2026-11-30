@@ -377,6 +377,15 @@ $('#signup-form').addEventListener('submit', async (e) => {
 // ───────────── 대기 ─────────────
 function showLobby(status) {
   show('screen-lobby');
+  if (st.pendingDm) {
+    const id = st.pendingDm;
+    st.pendingDm = null;
+    setTimeout(async () => {
+      openSocial('matches');
+      await loadSocial();
+      openDm(id);
+    }, 300);
+  }
   audio.update(null); // 대기 화면 음악
   voice.reset(); // 게임 음성 연결 끊기
   // 가입 중에 미뤄 둔 새 버전은 대기 화면에서 적용
@@ -2120,6 +2129,9 @@ function renderEndPopup(v) {
   $('#end-title').textContent = r.matchedWith ? `💞 ${josa(name(r.matchedWith), '과', '와')} 커플 성사!` : '🎬 이번 회차가 끝났어요';
   $('#end-sub').textContent = shared ? `상대 연락처: ${shared}` : r.couplesCount ? `이번 회차 커플 ${r.couplesCount}쌍 · 함께해 줘서 고마워요` : '이번엔 커플이 없었어요 · 함께해 줘서 고마워요';
   el.hidden = false;
+  endPop.partner = r.partnerUserId ?? null;
+  $('#btn-end-dm').hidden = !endPop.partner;
+  if (endPop.partner) $('#btn-end-dm').textContent = `💌 ${name(r.matchedWith)}에게 메시지 보내기`;
   const tick = () => {
     const left = Math.max(0, Math.ceil((endPop.at - Date.now()) / 1000));
     $('#end-sec').textContent = left;
@@ -2129,6 +2141,11 @@ function renderEndPopup(v) {
   if (!endPop.timer) endPop.timer = setInterval(tick, 250);
 }
 $('#btn-end-now').addEventListener('click', leaveToLobby);
+// 대기실로 나가면서 '나의 인연' 대화창을 바로 연다
+$('#btn-end-dm').addEventListener('click', () => {
+  st.pendingDm = endPop.partner; // 대기 화면이 다 그려진 뒤 연다 (showLobby)
+  leaveToLobby();
+});
 
 function openProfile(pid) {
   const p = P(pid);
@@ -2156,6 +2173,10 @@ function tapFloor(x, z) {
 // ───────────── 채팅 (텍스트) ─────────────
 function chName(ch) {
   if (ch.startsWith('date:')) return '데이트';
+  if (ch.startsWith('couple:')) {
+    const other = ch.slice(7).split('-').find((x) => x !== st.view?.me.id);
+    return `💞 ${other ? name(other) : '인연'}`;
+  }
   return CHANNEL_NAMES[ch] ?? ch;
 }
 function addChat(msg, quiet = false) {
@@ -2195,6 +2216,17 @@ renderChatToggle();
 function renderChatTabs() {
   const chs = st.view.channels;
   if (!chs.includes(st.channel)) st.channel = chs[0] ?? null;
+  // 서로 매칭되면 둘만의 대화방이 열린다: 처음 한 번은 그 탭으로 옮기고 알려 준다
+  const couple = chs.find((c) => c.startsWith('couple:'));
+  if (couple && st.seenCouple !== couple) {
+    st.seenCouple = couple;
+    st.channel = couple;
+    if (chatMin) {
+      chatMin = false;
+      renderChatToggle();
+    }
+    toast(`${chName(couple)} 와(과) 둘만의 대화방이 열렸어. 게임이 끝나도 '나의 인연'에서 계속 대화할 수 있어.`);
+  }
   $('#chat-tabs').innerHTML = chs.map((c) => `<button data-ch="${esc(c)}" class="${c === st.channel ? 'on' : ''}">${esc(chName(c))}</button>`).join('');
   for (const b of document.querySelectorAll('#chat-tabs button')) b.onclick = () => {
     st.channel = b.dataset.ch;
@@ -2208,7 +2240,9 @@ function renderChatLog() {
   const list = st.chat.get(st.channel) ?? [];
   log.innerHTML = list.length
     ? list.map((m) => `<div class="m"><b>${esc(name(m.from))}</b>${esc(m.text)}</div>`).join('')
-    : '<div class="m sys">음성은 자기소개·데이트에서만. 여기는 텍스트 대화야.</div>';
+    : st.channel?.startsWith('couple:')
+      ? '<div class="m notice">💞 서로를 고른 두 사람만 보는 대화방이야. 게임이 끝나도 「나의 인연」 메시지로 이어져.</div>'
+      : '<div class="m sys">음성은 자기소개·데이트에서만. 여기는 텍스트 대화야.</div>';
   log.scrollTop = log.scrollHeight;
 }
 $('#chat-form').addEventListener('submit', (e) => {

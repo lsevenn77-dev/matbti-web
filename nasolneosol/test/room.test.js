@@ -218,6 +218,15 @@ test('전체 흐름 — 데이트 4회 (1차·2차 첫인상, 3차 보물찾기 
   assert.equal(room.viewFor(M[0]).result.matchedWith, F[0]);
   assert.equal(room.viewFor(M[1]).result.matchedWith, null);
   assert.deepEqual(room.viewFor(M[1]).result.couples, [[M[0], F[0]]]); // 기본값: 성사 커플은 모두에게 공개 (엔딩 스포트라이트)
+  // 매칭된 두 사람만 둘만의 대화방 + 게임 밖 메시지용 상대 계정 id
+  const cc = `couple:${[M[0], F[0]].sort().join('-')}`;
+  assert.ok(room.viewFor(M[0]).channels.includes(cc));
+  assert.ok(room.viewFor(F[0]).channels.includes(cc));
+  assert.ok(!room.viewFor(M[1]).channels.includes(cc));
+  assert.equal(room.viewFor(M[0]).result.partnerUserId, room.participants.get(F[0]).userId);
+  assert.equal(room.viewFor(M[1]).result.partnerUserId, null);
+  assert.equal(room.handle(F[0], { type: 'chat', channel: cc, text: '반가워요' }).ok, true);
+  assert.equal(room.handle(M[1], { type: 'chat', channel: cc, text: '끼어들기' }).ok, false);
   runUntil(room, clock, 'ended');
 });
 

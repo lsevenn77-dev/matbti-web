@@ -683,10 +683,14 @@ export function createServer(opts = {}) {
         room.leaveChecked = true;
         for (const pid of room.leavers()) recordLeave(room.participants.get(pid).userId, id);
       }
+      // 결과가 나오면 바로 '나의 인연'에 기록해 게임 중에도 메시지로 이어 갈 수 있게 (작업 프로세스 방은 끝날 때 결과가 온다)
+      if (!room.relationsRecorded && room.matches && (room.phase === 'ended' || (!worker && ['result', 'contact'].includes(room.phase)))) {
+        room.relationsRecorded = true;
+        recordRelations(id, room);
+      }
       if (room.phase === 'ended' && !room.archived) {
         room.archived = true;
         store.saveGameRecord(id, { id, config: room.cfg, events: room.events, matches: room.matches });
-        recordRelations(id, room);
         if (worker) {
           for (const c of entry.chosen) settleEntry(c.userId, id, false);
           store.persist();

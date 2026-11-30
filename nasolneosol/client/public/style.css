@@ -762,3 +762,4 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 @media (orientation: landscape) and (max-height: 560px) {
   #screen-game:has(#panel:not(:empty)) .bcap { top: calc(64px + var(--safe-t, 0px)); }
 }
+.end-card .btn + .btn { margin-top: 8px; }
