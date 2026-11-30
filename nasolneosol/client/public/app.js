@@ -1,7 +1,7 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=33';
-import { AudioDirector } from './audio.js?v=28';
-import { VoiceClient } from './voice.js?v=3';
+import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=34';
+import { AudioDirector } from './audio.js?v=29';
+import { VoiceClient } from './voice.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -1416,6 +1416,7 @@ function onState(v) {
   syncTreasure(v);
   renderHud();
   renderPanel();
+  renderEndPopup(v);
   renderChatTabs();
   if ($('#profile-card').dataset.pid && !$('#profile-card').hidden) openProfile($('#profile-card').dataset.pid);
 }
@@ -1800,7 +1801,7 @@ function renderPanel() {
       if (v.myDate) {
         const others = v.myDate.members.filter((x) => x !== v.me.id);
         h = `<div class="box"><h3>${PHASE_NAMES[v.phase]} · ${others.length + 1}명</h3><div class="grid">${others.map((id) => pcard(P(id))).join('')}</div>
-          <p class="muted">같은 그룹끼리만 음성이 연결돼. (현재 모의 구현: 실제 소리는 나지 않아)</p></div>`;
+          <p class="muted">같은 그룹끼리만 음성이 연결돼.${realVoice() ? '' : ' (현재 모의 구현: 실제 소리는 나지 않아)'}</p></div>`;
       } else {
         h = `<div class="box"><h3>이번엔 숙소에서 쉬어</h3><p>데이트 그룹 ${v.dateSummary?.groups ?? 0}개가 진행 중이야. ${CHANNEL_NAMES[`dorm_${v.me.gender}`]} 사람들과 텍스트로 대화할 수 있어.</p></div>`;
       }
@@ -2089,12 +2090,45 @@ function bindPanel() {
   $('#btn-final-none')?.addEventListener('click', () => act({ type: 'final', target: null }));
   $('#btn-contact-yes')?.addEventListener('click', () => act({ type: 'contact', consent: true, contact: $('#contact-input').value }));
   $('#btn-contact-no')?.addEventListener('click', () => act({ type: 'contact', consent: false }));
-  $('#btn-leave')?.addEventListener('click', () => {
-    sendWs({ t: 'leaveResult' });
-    st.view = null;
-    st.lastPhase = null;
-  });
+  $('#btn-leave')?.addEventListener('click', leaveToLobby);
 }
+
+function leaveToLobby() {
+  clearInterval(endPop.timer);
+  endPop.timer = 0;
+  endPop.at = 0;
+  $('#end-popup').hidden = true;
+  sendWs({ t: 'leaveResult' });
+  st.view = null;
+  st.lastPhase = null;
+}
+
+// 게임이 끝나면(ended) 안내 팝업을 띄우고 몇 초 뒤 대기실로 강제로 돌려보낸다
+const endPop = { at: 0, timer: 0 };
+function renderEndPopup(v) {
+  const el = $('#end-popup');
+  if (v.phase !== 'ended') {
+    el.hidden = true;
+    clearInterval(endPop.timer);
+    endPop.timer = 0;
+    endPop.at = 0;
+    return;
+  }
+  const r = v.result ?? {};
+  const shared = v.contact?.partnerContact;
+  if (!endPop.at) endPop.at = Date.now() + (shared ? 30 : 12) * 1000;
+  $('#end-title').textContent = r.matchedWith ? `💞 ${josa(name(r.matchedWith), '과', '와')} 커플 성사!` : '🎬 이번 회차가 끝났어요';
+  $('#end-sub').textContent = shared ? `상대 연락처: ${shared}` : r.couplesCount ? `이번 회차 커플 ${r.couplesCount}쌍 · 함께해 줘서 고마워요` : '이번엔 커플이 없었어요 · 함께해 줘서 고마워요';
+  el.hidden = false;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((endPop.at - Date.now()) / 1000));
+    $('#end-sec').textContent = left;
+    if (left <= 0) leaveToLobby();
+  };
+  tick();
+  if (!endPop.timer) endPop.timer = setInterval(tick, 250);
+}
+$('#btn-end-now').addEventListener('click', leaveToLobby);
 
 function openProfile(pid) {
   const p = P(pid);

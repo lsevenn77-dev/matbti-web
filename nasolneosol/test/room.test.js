@@ -217,7 +217,7 @@ test('전체 흐름 — 데이트 4회 (1차·2차 첫인상, 3차 보물찾기 
   assert.deepEqual(room.matches, [[M[0], F[0]]]);
   assert.equal(room.viewFor(M[0]).result.matchedWith, F[0]);
   assert.equal(room.viewFor(M[1]).result.matchedWith, null);
-  assert.equal(room.viewFor(M[1]).result.couples, undefined); // 기본값: 본인 결과만
+  assert.deepEqual(room.viewFor(M[1]).result.couples, [[M[0], F[0]]]); // 기본값: 성사 커플은 모두에게 공개 (엔딩 스포트라이트)
   runUntil(room, clock, 'ended');
 });
 

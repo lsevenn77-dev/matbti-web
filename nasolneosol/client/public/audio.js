@@ -1,7 +1,7 @@
 // 배경음악·환경음
 // - 단계마다 분위기(mood)가 바뀐다. 음원 파일이 /audio/tracks.json 에 있으면 그 파일을, 없으면 브라우저에서 합성한 음악을 튼다.
 // - 누가 말하는 중(자기소개·데이트 음성)이면 음악을 자동으로 줄인다. 자기소개는 음악 없이 환경음만.
-// - 음소거는 기기에 기억한다. 브라우저 정책상 첫 터치·클릭 뒤에 소리가 난다.
+// - 들어올 때마다 켜진 상태로 시작한다 (음소거는 이번 방문 동안만). 브라우저 정책상 첫 터치·클릭 뒤에 소리가 난다.
 
 const MOODS = {
   waiting: { bpm: 92, chords: [[0, 'M'], [7, 'M'], [9, 'm'], [5, 'M']], inst: 'pluck', vol: 0.5, amb: 0 }, // 대기 화면 (음원 파일 우선)
@@ -40,10 +40,11 @@ export class AudioDirector {
   constructor() {
     this.ctx = null;
     this.mood = null;
+    // 들어올 때마다 음악은 켜진 상태로 시작한다 (끄기는 이번 방문 동안만). 음량은 기억하되 0 이면 기본값으로
     this.muted = false;
-    try { this.muted = localStorage.getItem('nsns-muted') === '1'; } catch {}
+    try { localStorage.removeItem('nsns-muted'); } catch {}
     this.volume = 0.8; // 0~1, 대기 화면 슬라이더
-    try { const v = parseFloat(localStorage.getItem('nsns-volume')); if (v >= 0 && v <= 1) this.volume = v; } catch {}
+    try { const v = parseFloat(localStorage.getItem('nsns-volume')); if (v > 0.05 && v <= 1) this.volume = v; } catch {}
     this.duck = 1;
     this.files = {};
     fetch('/audio/tracks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).then((j) => {
@@ -95,7 +96,6 @@ export class AudioDirector {
 
   setMuted(m) {
     this.muted = m;
-    try { localStorage.setItem('nsns-muted', m ? '1' : '0'); } catch {}
     if (!this.ctx) return;
     this.master.gain.setTargetAtTime(m ? 0 : this.volume, this.ctx.currentTime, 0.1);
     if (!m) this.ctx.resume();

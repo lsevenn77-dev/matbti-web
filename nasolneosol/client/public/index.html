@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=35" />
+  <link rel="stylesheet" href="/style.css?v=36" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body>
@@ -336,11 +336,19 @@
     </div>
     <div id="profile-card" class="sheet" hidden></div>
     <div id="conn" class="conn" hidden>연결이 끊겼어. 다시 연결하는 중…</div>
+    <div id="end-popup" class="end-popup" hidden role="dialog" aria-live="polite">
+      <div class="end-card">
+        <div class="end-title" id="end-title">🎬 이번 회차가 끝났어요</div>
+        <p class="end-sub" id="end-sub"></p>
+        <p class="end-count"><b id="end-sec">10</b>초 뒤 대기실로 돌아갑니다</p>
+        <button type="button" class="btn primary" id="btn-end-now">지금 대기실로</button>
+      </div>
+    </div>
   </section>
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=43"></script>
+  <script type="module" src="/app.js?v=44"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
 </body>
 </html>

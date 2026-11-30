@@ -136,7 +136,7 @@ ol.rank { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
 .update-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--ink); color: #fff; font-size: 13px; padding: 8px 12px calc(8px + var(--safe-b)); text-align: center; z-index: 20; }
 
 @media (min-width: 900px) {
-  .panel { right: auto; left: 160px; width: 420px; bottom: 16px; max-height: 60vh; }
+  .panel { right: auto; left: 50%; transform: translateX(-50%); width: clamp(380px, calc(100% - 784px), 560px); bottom: 16px; max-height: 60vh; }
   .joystick { bottom: 24px; }
   #minimap { width: 140px; height: 112px; }
   .chat { left: auto; right: 16px; bottom: 16px; width: 360px; height: 300px; border-radius: 18px; }
@@ -146,7 +146,7 @@ ol.rank { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
 
 /* 가로 화면 (폰 가로) — 시안처럼 3D 장면을 넓게 */
 @media (orientation: landscape) and (max-height: 560px) {
-  .panel { left: 12px; right: auto; width: min(360px, 42vw); bottom: 12px; max-height: calc(100% - 112px); }
+  .panel { left: 50%; right: auto; transform: translateX(-50%); width: min(460px, max(300px, calc(100% - 2 * (min(320px, 38vw) + 16px)))); bottom: 12px; max-height: calc(100% - 112px); }
   .panel .box { padding: 10px; }
   .grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .chat { left: auto; right: 12px; bottom: 12px; width: min(320px, 38vw); height: 132px; border-radius: 18px; padding-bottom: 8px; }
@@ -214,20 +214,21 @@ ol.rank { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
   #minimap { width: 72px; height: 58px; border-radius: 12px; border-width: 2px; }
   .map-wrap .count { font-size: 10px; padding: 1px 8px; }
   .sub-row { top: calc(36px + var(--safe-t)); gap: 4px; }
-  #phase-sub, .voice-badge { font-size: 10px; padding: 2px 8px; }
+  #phase-sub, .voice-badge { font-size: 11px; padding: 2px 8px; }
   .dev-bar { top: calc(36px + var(--safe-t)); }
   .dev-bar button { font-size: 10px; padding: 2px 8px; }
   .toast { font-size: 12px; padding: 6px 10px; }
   .intro-stage { top: calc(40px + var(--safe-t)); padding: 6px 10px; min-width: 240px; gap: 8px; }
   .intro-stage img { width: 30px; height: 30px; border-radius: 8px; }
-  .intro-stage .facts, .intro-stage .order { font-size: 10px; }
+  .intro-stage .facts, .intro-stage .order { font-size: 11px; }
 
-  .panel { width: min(280px, 34vw); left: 8px; bottom: 8px; padding: 0; max-height: calc(100% - 92px); }
+  /* 선택·사다리 카드는 화면 가운데 아래 (채팅은 오른쪽) */
+  .panel { width: min(460px, max(300px, calc(100% - 2 * (min(250px, 30vw) + 14px)))); left: 50%; transform: translateX(-50%); bottom: 8px; padding: 0; max-height: calc(100% - 92px); }
   .panel .box { padding: 8px; border-radius: 14px; }
-  .panel h3 { font-size: 12px; margin-bottom: 2px; }
-  .panel p { font-size: 11px; margin: 2px 0; }
+  .panel h3 { font-size: 13px; margin-bottom: 2px; }
+  .panel p { font-size: 12px; margin: 2px 0; }
   .grid { grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 4px; }
-  .pcard { padding: 2px; border-radius: 8px; border-width: 1.5px; font-size: 10px; line-height: 1.3; }
+  .pcard { padding: 2px; border-radius: 8px; border-width: 1.5px; font-size: 11px; line-height: 1.3; }
   .pcard img { border-radius: 6px; }
   .pcard .tag { font-size: 8px; padding: 1px 3px; }
   .panel .btn, .row .btn { min-height: 30px; padding: 5px 8px; font-size: 12px; border-radius: 10px; }
@@ -238,7 +239,7 @@ ol.rank { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
   .chat { width: min(250px, 30vw); height: 104px; right: 8px; bottom: 8px; padding: 4px 8px 6px; border-radius: 14px; }
   .chat-tabs button { font-size: 10px; padding: 2px 7px; }
   .chat-toggle { font-size: 10px; padding: 2px 4px; }
-  .chat-log { font-size: 11px; line-height: 1.35; }
+  .chat-log { font-size: 12px; line-height: 1.35; }
   .chat-form { gap: 4px; }
   .chat-form input { padding: 4px 8px; font-size: 16px; border-radius: 9px; height: 28px; }
   .chat-form .btn { min-height: 28px; padding: 3px 8px; font-size: 11px; }
@@ -741,3 +742,23 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .bcap-tag { align-self: flex-start; margin: 0 0 2px 2px; padding: 3px 12px 4px; border-radius: 999px; background: #ff5fa0; color: #fff; font-style: normal; font-size: clamp(12px, 1.6vw, 16px); font-weight: 800; letter-spacing: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); }
 @keyframes bcap-in { 0% { opacity: 0; transform: translateX(-50%) scale(.86); } 60% { opacity: 1; transform: translateX(-50%) scale(1.04); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 @media (max-width: 760px) { .bcap-in span { -webkit-text-stroke-width: 4px; } .bcap-in .l1 { -webkit-text-stroke-width: 3.5px; } }
+/* 게임 끝 안내 (n초 뒤 대기실로) */
+.end-popup { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(20, 14, 30, .35); animation: endIn .35s ease-out; }
+.end-popup[hidden] { display: none; }
+.end-card { width: min(360px, 86vw); background: #fffaf2; border-radius: 22px; padding: 18px 18px 16px; text-align: center; box-shadow: 0 12px 40px rgba(40, 20, 30, .35); }
+.end-title { font-size: 19px; font-weight: 800; color: var(--ink); }
+.end-sub { margin: 6px 0 2px; font-size: 13px; color: var(--muted); word-break: break-all; }
+.end-count { margin: 10px 0 12px; font-size: 14px; }
+.end-count b { font-size: 22px; color: var(--accent); margin-right: 2px; }
+.end-card .btn { width: 100%; }
+@keyframes endIn { from { opacity: 0; } to { opacity: 1; } }
+@media (orientation: landscape) and (max-height: 560px) {
+  .end-card { padding: 12px 14px; }
+  .end-title { font-size: 16px; }
+  .end-count { margin: 6px 0 8px; }
+}
+/* 선택·사다리 카드(가운데 아래)가 떠 있을 때는 방송 자막을 위쪽으로 올려 버튼을 가리지 않게 */
+#screen-game:has(#panel:not(:empty)) .bcap { bottom: auto; top: calc(18% + var(--safe-t, 0px)); }
+@media (orientation: landscape) and (max-height: 560px) {
+  #screen-game:has(#panel:not(:empty)) .bcap { top: calc(64px + var(--safe-t, 0px)); }
+}

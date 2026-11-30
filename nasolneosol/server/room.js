@@ -877,7 +877,7 @@ export class Room {
     if (this.phase === 'selfIntro') return this.intro?.speakerId === pid ? 'stage' : 'lounge';
     if (this.phase === 'minigame') return this.minigame?.players.includes(pid) ? 'lounge' : `dorm_${p.gender}`;
     if (this.phase === 'freeRoam') return 'free';
-    if (this.phase === 'ended') return `dorm_${p.gender}`;
+    if (this.phase === 'ended') return 'lounge'; // 엔딩 장면(마당) 그대로 끝낸다
     return 'lounge';
   }
 

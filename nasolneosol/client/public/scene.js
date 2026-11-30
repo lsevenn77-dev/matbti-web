@@ -195,15 +195,44 @@ export class GameScene {
   // ───────── 월드 ─────────
   buildWorld() {
     const s = this.scene;
-    // 하늘 그라데이션
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 12), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false,
-      uniforms: { top: { value: new THREE.Color('#5aa7ec') }, bottom: { value: new THREE.Color('#d9eefc') } },
-      vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying float h; void main(){ gl_FragColor = vec4(mix(bottom, top, clamp(h*2.2,0.0,1.0)),1.0); }',
+    // 하늘 그라데이션 + 노을빛 지평선 띠(마을 뒤쪽) + 밤하늘 별
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(160, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: {
+        top: { value: new THREE.Color('#5aa7ec') }, bottom: { value: new THREE.Color('#d9eefc') },
+        glow: { value: new THREE.Color('#ff9a5a') }, glowI: { value: 0 }, stars: { value: 0 }, time: { value: 0 },
+      },
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform vec3 glow; uniform float glowI; uniform float stars; uniform float time; varying vec3 vDir;
+        float hash(vec3 p){ p = fract(p*0.3183099+0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+        void main(){
+          float h = vDir.y;
+          vec3 col = mix(bottom, top, clamp(h*2.2, 0.0, 1.0));
+          // 노을: 지평선 근처가 해 지는 쪽(마을 뒤, -z)으로 갈수록 진하게
+          float toward = max(dot(normalize(vec3(vDir.x, 0.0, vDir.z) + 1e-5), normalize(vec3(0.35, 0.0, -1.0))), 0.0);
+          float band = exp(-max(h, 0.0) * 5.5) * smoothstep(-0.15, 0.02, h);
+          col += glow * glowI * band * (0.3 + 0.7 * pow(toward, 2.5));
+          // 별: 방향을 격자로 나눠 일부 칸에만 작은 점, 천천히 반짝임
+          if (stars > 0.01) {
+            vec3 p = vDir * 140.0;
+            vec3 cell = floor(p);
+            float r = hash(cell);
+            float d = length(fract(p) - 0.5);
+            float tw = 0.65 + 0.35 * sin(time * (1.5 + r * 3.0) + r * 40.0);
+            float s = step(0.992, r) * smoothstep(0.16, 0.0, d) * tw * smoothstep(0.04, 0.3, h);
+            col += vec3(1.0, 0.96, 0.88) * s * stars * 1.6;
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }`,
     }));
     s.add(sky);
     this.sky = sky;
+    // 달 (밤에만)
+    const moonTex = radialTexture('rgba(255,255,248,1)', 'rgba(220,230,255,0.35)');
+    this.moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTex, color: '#f4f2ff', transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false }));
+    this.moon.position.set(-45, 62, -110);
+    this.moon.scale.setScalar(16);
+    s.add(this.moon);
     s.fog = new THREE.Fog('#d9eefc', 60, 140);
 
     this.hemi = new THREE.HemisphereLight('#fff6e8', '#7f9a62', 1.6);
@@ -233,7 +262,9 @@ export class GameScene {
     this.buildHouse(14, -2.2, '#d9665a', '여자 숙소', { kind: 'dorm', accent: '#eab0bd' });
     this.buildHouse(0, -9.2, '#4f8a5b', '공용 라운지', { kind: 'lounge', W: 12, D: 6.6, backDoor: true });
     this.buildPlaza();
+    this.buildFestoon();
     this.buildStream();
+    this.buildFireflies();
     DATE_SPOTS.forEach((d) => this.buildDateSpot(d));
     this.buildNature();
   }
@@ -484,6 +515,78 @@ export class GameScene {
     for (const [x, z] of [[-5.5, -3], [5.5, 2.5], [-5.5, 2.5], [-5.2, -12.2], [5.2, -12.2], [-2, -19], [2, -19], [-9, 1.2], [9, 1.2]]) this.lampPost(x, z);
   }
 
+  /** 자기소개 마당 둘레 전구줄: 해가 지면 따뜻한 색 전구가 켜진다 (실제 조명 대신 가산 합성 번짐) */
+  buildFestoon() {
+    const poles = [[-6.4, -3.6], [6.4, -3.6], [6.6, 4.2], [-6.6, 4.2]];
+    for (const [x, z] of poles) {
+      const p = mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.0, 6), '#4a3a30');
+      p.position.set(x, 1.5, z);
+      this.scene.add(p);
+    }
+    // 전구줄 아래 마당을 비추는 따뜻한 불빛 (밤에만 켜짐, 장면 전체에 하나)
+    this.plazaLight = new THREE.PointLight('#ffbb77', 0, 15, 1.4);
+    this.plazaLight.position.set(0, 3.6, 0.4);
+    this.scene.add(this.plazaLight);
+    // 엔딩 커플 스포트라이트 (조명 개수가 바뀌면 셰이더를 다시 만들어 끊기므로 처음부터 두고 꺼 둔다)
+    this.stageSpot = new THREE.SpotLight('#fff0d8', 0, 18, 0.5, 0.55, 1.2);
+    this.stageSpot.position.set(0, 10, 4);
+    this.stageSpot.target.position.set(0, 0, 2);
+    this.scene.add(this.stageSpot, this.stageSpot.target);
+    const halo = radialTexture('rgba(255,240,200,1)', 'rgba(255,190,120,0.5)');
+    const colors = ['#ffe6a8', '#ffc27a', '#ffb3c4', '#ffe6a8', '#fff2cf'];
+    this.festoon = [];
+    const wireMat = new THREE.LineBasicMaterial({ color: '#3b302a' });
+    const bulbGeo = new THREE.SphereGeometry(0.07, 8, 6);
+    // 뒤쪽 · 왼쪽 · 오른쪽 세 줄 (앞쪽은 카메라 시야를 가리지 않게 비움)
+    for (const [a, b] of [[0, 1], [0, 3], [1, 2]]) {
+      const [x1, z1] = poles[a];
+      const [x2, z2] = poles[b];
+      const pts = [];
+      const N = 28;
+      for (let i = 0; i <= N; i++) {
+        const f = i / N;
+        pts.push(new THREE.Vector3(x1 + (x2 - x1) * f, 2.95 - Math.sin(Math.PI * f) * 0.55, z1 + (z2 - z1) * f));
+      }
+      this.scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
+      for (let i = 2; i < N; i += 2) {
+        const c = colors[(i / 2) % colors.length];
+        const bulb = new THREE.Mesh(bulbGeo, new THREE.MeshBasicMaterial({ color: '#6e6050', toneMapped: false }));
+        bulb.position.copy(pts[i]).y -= 0.08;
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: c, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+        glow.position.copy(bulb.position);
+        glow.scale.setScalar(0.75);
+        glow.renderOrder = 6;
+        glow.visible = false;
+        this.scene.add(bulb, glow);
+        this.festoon.push({ bulb, glow, on: new THREE.Color(c), off: new THREE.Color('#6e6050'), k: this.festoon.length });
+      }
+    }
+  }
+
+  /** 개울가·정원 반딧불: 밤에만 천천히 떠다닌다 */
+  buildFireflies() {
+    const N = this.mobile ? 36 : 60;
+    const rng = mulberry(29);
+    const pos = new Float32Array(N * 3);
+    this.flies = [];
+    for (let i = 0; i < N; i++) {
+      // 개울(z≈-15) 둘레와 데이트 장소 쪽에 모이게
+      const x = -26 + rng() * 52;
+      const z = -24 + rng() * 14;
+      this.flies.push({ x, z, y: 0.4 + rng() * 1.6, p: rng() * 10, s: 0.3 + rng() * 0.5 });
+      pos.set([x, 1, z], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.fireflies = new THREE.Points(geo, new THREE.PointsMaterial({
+      map: radialTexture('rgba(255,255,210,1)', 'rgba(210,255,140,0.55)'), color: '#d8ff9a', size: 0.32, transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
+    }));
+    this.fireflies.visible = false;
+    this.fireflies.renderOrder = 7;
+    this.scene.add(this.fireflies);
+  }
+
   lampPost(x, z) {
     const p = mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.8, 6), '#3c3530');
     p.position.set(x, 0.9, z);
@@ -562,6 +665,31 @@ export class GameScene {
       l.halo.material.opacity = on * 0.8 * flick;
       l.pool.material.opacity = on * 0.95 * flick;
     }
+    // 전구줄: 가로등보다 조금 먼저, 한 알씩 차례로 켜지고 은은하게 숨 쉬듯
+    for (const f of this.festoon ?? []) {
+      const on = Math.max(0, Math.min(1, (level - 0.6 - (f.k % 7) * 0.05) / 1.1));
+      const pulse = 0.85 + 0.15 * Math.sin(t * 1.6 + f.k * 0.9);
+      f.bulb.material.color.lerpColors(f.off, f.on, on);
+      f.glow.visible = on > 0.01;
+      f.glow.material.opacity = on * 0.9 * pulse;
+    }
+    if (this.plazaLight) this.plazaLight.intensity = Math.max(0, Math.min(1, (level - 0.6) / 1.6)) * 20;
+    // 반딧불
+    const night = this.nightLevel ?? 0;
+    if (this.fireflies) {
+      this.fireflies.visible = night > 0.05;
+      if (this.fireflies.visible) {
+        this.fireflies.material.opacity = Math.min(1, night * 1.2) * (0.75 + 0.25 * Math.sin(t * 0.7));
+        const arr = this.fireflies.geometry.attributes.position.array;
+        this.flies.forEach((f, i) => {
+          arr[i * 3] = f.x + Math.sin(t * f.s + f.p) * 1.2;
+          arr[i * 3 + 1] = f.y + Math.sin(t * f.s * 1.7 + f.p * 2) * 0.35;
+          arr[i * 3 + 2] = f.z + Math.cos(t * f.s * 0.8 + f.p) * 1.2;
+        });
+        this.fireflies.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+    this.sky.material.uniforms.time.value = t;
   }
 
   buildStream() {
@@ -725,7 +853,8 @@ export class GameScene {
     for (let i = 0; i < 6; i++) {
       const cl = new THREE.Group();
       for (let k = 0; k < 4; k++) {
-        const p = mesh(new THREE.IcosahedronGeometry(1.4 + rng(), 0), '#ffffff', { cast: false, emissive: '#ffffff', emissiveIntensity: 0.35 });
+        this.cloudMat ??= new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0, flatShading: true, emissive: '#ffffff', emissiveIntensity: 0.35 });
+        const p = mesh(new THREE.IcosahedronGeometry(1.4 + rng(), 0), this.cloudMat, { cast: false });
         p.position.set(k * 1.6 - 2.4, rng() * 0.6, rng());
         p.scale.y = 0.6;
         cl.add(p);
@@ -1463,6 +1592,241 @@ export class GameScene {
       this.camTarget.set(f.x, 0, f.z);
     }
     this.closeUp = /^date\d$/.test(view.phase) && !!view.myDate;
+    // 엔딩 (결과 발표 ~ 끝): 화살표 → 커플 스포트라이트 → 박수
+    if (['result', 'contact', 'ended'].includes(view.phase)) {
+      const r = view.result ?? {};
+      if (!this.ending) this.startEnding(view.phase === 'result' ? 0 : 30); // 중간에 들어왔으면 연출은 건너뛰고 결과 장면부터
+      const E = this.ending;
+      E.me = view.me.id;
+      E.couples = r.couples ?? (r.matchedWith ? [[view.me.id, r.matchedWith]] : []);
+      E.myChoice = r.myChoice ?? null;
+      E.gender = Object.fromEntries(view.participants.map((p) => [p.id, p.gender]));
+    } else if (this.ending) this.stopEnding();
+  }
+
+  // ───────── 엔딩 연출 ─────────
+  startEnding(skip = 0) {
+    this.ending = { t0: performance.now() - skip * 1000, couples: [], arrows: null, fx: new THREE.Group(), hearts: [], confetti: null, lights: [] };
+    this.scene.add(this.ending.fx);
+  }
+
+  stopEnding() {
+    const E = this.ending;
+    this.ending = null;
+    this.endingCam = false;
+    E.fx.traverse((o) => {
+      o.geometry?.dispose?.();
+      if (o.material?.map && o.material.map !== this.heartTex && o.material.map !== this._beamTex) o.material.map.dispose();
+      o.material?.dispose?.();
+    });
+    this.scene.remove(E.fx);
+    for (const c of this.chars.values()) c.clap = c.cheer = false;
+    this.stageSpot.intensity = 0;
+    this._lastTod = null; // 어둡게 했던 조명 되돌리기
+  }
+
+  /** 엔딩 자리: 커플은 마당 앞 가운데(남자 왼쪽), 나머지는 뒤쪽 반원에 서서 커플을 본다 */
+  coupleSpots() {
+    const E = this.ending;
+    const n = E.couples.length;
+    return E.couples.map((pair, i) => {
+      const [m, f] = E.gender[pair[0]] === 'male' ? pair : [pair[1], pair[0]];
+      const cx = (i - (n - 1) / 2) * 2.7;
+      return { m, f, x: cx, z: 2.0 };
+    });
+  }
+
+  /** 머리 위로 휘어지는 화살표 (from → to). 그려지는 길이는 grow(0~1) 로 늘린다 */
+  makeArrow(from, to, color) {
+    const a = new THREE.Vector3(from.x, 2.15, from.z);
+    const b = new THREE.Vector3(to.x, 2.15, to.z);
+    const mid = a.clone().lerp(b, 0.5);
+    mid.y += 1.2 + a.distanceTo(b) * 0.12;
+    const curve = new THREE.QuadraticBezierCurve3(a, mid, b.clone().lerp(a, 0.08));
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, toneMapped: false, depthTest: false });
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.06, 6, false), mat);
+    tube.renderOrder = 12;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.4, 10), mat);
+    head.renderOrder = 12;
+    const end = curve.getPoint(1);
+    const dir = curve.getTangent(1).normalize();
+    head.position.copy(end);
+    head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    const g = new THREE.Group();
+    g.add(tube, head);
+    return { g, tube, head, total: tube.geometry.index.count, mat };
+  }
+
+  heartSprite() {
+    if (!this.heartTex) {
+      const { c, ctx } = textCanvas(64, 64);
+      ctx.font = '52px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('💗', 32, 35);
+      this.heartTex = textTexture(c);
+    }
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.heartTex, transparent: true, depthWrite: false, toneMapped: false }));
+    s.renderOrder = 13;
+    return s;
+  }
+
+  endingTick(t, dt) {
+    const E = this.ending;
+    if (!E) return;
+    const el = (performance.now() - E.t0) / 1000;
+    const spots = this.coupleSpots();
+    const inCouple = new Set(E.couples.flat());
+    const REVEAL = 4.6; // 화살표를 보여 준 뒤 커플이 앞으로 나오는 시각
+    // 1) 화살표: 커플끼리 서로 (분홍), 커플이 아니면 내가 고른 사람에게 (하늘색, 나에게만 보임)
+    if (!E.arrows && el > 0.8 && el < REVEAL) {
+      E.arrows = [];
+      const pos = (id) => this.chars.get(id)?.group.position;
+      for (const [a, b] of E.couples) {
+        if (!pos(a) || !pos(b)) continue;
+        E.arrows.push(this.makeArrow(pos(a), pos(b), '#ff5f8f'), this.makeArrow(pos(b), pos(a), '#ff5f8f'));
+      }
+      if (E.myChoice && !inCouple.has(E.me) && pos(E.me) && pos(E.myChoice)) E.arrows.push(this.makeArrow(pos(E.me), pos(E.myChoice), '#7fb2ff'));
+      for (const ar of E.arrows) E.fx.add(ar.g);
+    }
+    if (E.arrows) {
+      const grow = Math.min(1, (el - 0.8) / 0.9);
+      const fade = el > REVEAL - 0.6 ? Math.max(0, (REVEAL - el) / 0.6) : 1;
+      for (const ar of E.arrows) {
+        ar.tube.geometry.setDrawRange(0, Math.floor((ar.total * grow) / 3) * 3);
+        ar.head.visible = grow >= 1;
+        ar.mat.opacity = 0.95 * fade;
+      }
+      if (fade <= 0) {
+        for (const ar of E.arrows) {
+          E.fx.remove(ar.g);
+          ar.tube.geometry.dispose();
+          ar.head.geometry.dispose();
+          ar.mat.dispose();
+        }
+        E.arrows = [];
+      }
+    }
+    // 2) 커플이 앞으로: 스포트라이트 · 하트 · 꽃가루, 나머지는 박수
+    const revealed = el > REVEAL;
+    for (const s of spots) {
+      for (const [id, dx] of [[s.m, -0.5], [s.f, 0.5]]) {
+        const c = this.chars.get(id);
+        if (!c || !revealed) continue;
+        c.target.set(s.x + dx, 0, s.z);
+        c.lookAt = el > REVEAL + 2.2 ? new THREE.Vector3(s.x, 0, s.z + 20) : new THREE.Vector3(s.x - dx * 4, 0, s.z); // 서로 마주 봤다가 카메라 쪽으로
+        c.cheer = el > REVEAL + 1.6;
+      }
+    }
+    const center = spots.length ? new THREE.Vector3(0, 0, 2.0) : new THREE.Vector3(0, 0, 1.5);
+    for (const [id, c] of this.chars) {
+      if (inCouple.has(id)) continue;
+      if (revealed) c.lookAt = center;
+      c.clap = revealed && el < REVEAL + (spots.length ? 9 : 4);
+    }
+    if (revealed && !E.lights.length && spots.length) {
+      for (const s of spots) {
+        const beam = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.35, 1.7, 9, 32, 1, true),
+          new THREE.MeshBasicMaterial({ map: this.beamTex(), color: '#fff1d6', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }),
+        );
+        beam.position.set(s.x, 4.5, s.z);
+        beam.renderOrder = 8;
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(1.8, 48), new THREE.MeshBasicMaterial({ map: radialTexture('rgba(255,250,235,1)', 'rgba(255,230,190,0.6)'), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+        pool.rotation.x = -Math.PI / 2;
+        pool.position.set(s.x, 0.05, s.z);
+        pool.renderOrder = 3;
+        E.fx.add(beam, pool);
+        E.lights.push({ beam, pool, s });
+      }
+      // 꽃가루
+      const N = 140;
+      const pos = new Float32Array(N * 3);
+      const col = new Float32Array(N * 3);
+      const pal = ['#ff7aa2', '#ffd166', '#8ecae6', '#b5e48c', '#f4acb7', '#ffffff'].map((h) => new THREE.Color(h));
+      E.conf = [];
+      for (let i = 0; i < N; i++) {
+        const s = spots[i % spots.length];
+        E.conf.push({ x: s.x + (Math.random() - 0.5) * 4, y: 5 + Math.random() * 3, z: s.z + (Math.random() - 0.5) * 3, vy: 0.9 + Math.random() * 0.8, p: Math.random() * 6 });
+        const cc = pal[i % pal.length];
+        col.set([cc.r, cc.g, cc.b], i * 3);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      E.confetti = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.13, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }));
+      E.fx.add(E.confetti);
+    }
+    for (const L of E.lights) {
+      const on = Math.min(1, (el - REVEAL) / 0.8);
+      L.beam.material.opacity = 0.34 * on;
+      L.pool.material.opacity = 0.9 * on;
+    }
+    if (E.lights.length) {
+      const on = Math.min(1, (el - REVEAL) / 0.8);
+      const xs = spots.map((s) => s.x);
+      const spread = Math.max(...xs) - Math.min(...xs);
+      this.stageSpot.angle = Math.min(1.0, 0.35 + spread * 0.06);
+      this.stageSpot.intensity = 70 * on;
+    }
+    if (E.confetti) {
+      const arr = E.confetti.geometry.attributes.position.array;
+      E.conf.forEach((p, i) => {
+        p.y -= p.vy * dt;
+        if (p.y < 0.05) p.y = 0.05;
+        arr.set([p.x + Math.sin(t * 2 + p.p) * 0.25, p.y, p.z + Math.cos(t * 1.7 + p.p) * 0.2], i * 3);
+      });
+      E.confetti.geometry.attributes.position.needsUpdate = true;
+      E.confetti.material.opacity = Math.max(0, Math.min(1, (REVEAL + 14 - el) / 3));
+    }
+    // 커플 머리 위로 하트가 계속 떠오른다
+    if (revealed && spots.length) {
+      E.heartT = (E.heartT ?? 0) - dt;
+      if (E.heartT <= 0) {
+        E.heartT = 0.35;
+        const s = spots[Math.floor(Math.random() * spots.length)];
+        const h = this.heartSprite();
+        h.position.set(s.x + (Math.random() - 0.5) * 1.2, 2.2, s.z + (Math.random() - 0.5) * 0.6);
+        h.userData = { born: el, sway: Math.random() * 6 };
+        E.fx.add(h);
+        E.hearts.push(h);
+      }
+      for (const h of [...E.hearts]) {
+        const age = el - h.userData.born;
+        h.position.y += dt * 0.7;
+        h.position.x += Math.sin(t * 2 + h.userData.sway) * dt * 0.2;
+        h.scale.setScalar(0.28 + Math.min(age, 0.3));
+        h.material.opacity = Math.max(0, 1 - age / 2.6);
+        if (age > 2.6) {
+          E.fx.remove(h);
+          h.material.dispose();
+          E.hearts.splice(E.hearts.indexOf(h), 1);
+        }
+      }
+    }
+    // 카메라: 커플이 나오면 앞으로 다가간다
+    // 커플·스포트라이트·뒤에서 박수 치는 사람들이 한 화면에 들어오게
+    this.endingCam = revealed && spots.length > 0;
+    if (this.endingCam) this.camTarget.set(0, 0, 0.6);
+    E.dim = revealed && spots.length ? Math.min(1, (el - REVEAL) / 1.2) : 0;
+  }
+
+  /** 스포트라이트 빛기둥: 위는 진하고 아래로 갈수록 옅게 */
+  beamTex() {
+    if (!this._beamTex) {
+      const c = document.createElement('canvas');
+      c.width = 4;
+      c.height = 128;
+      const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 128);
+      gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+      gr.addColorStop(0.7, 'rgba(255,255,255,0.35)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 4, 128);
+      this._beamTex = new THREE.CanvasTexture(c);
+    }
+    return this._beamTex;
   }
 
   // ── 보물찾기: 땅 위에 희미하게 반짝이는 빛 ──
@@ -1601,19 +1965,31 @@ export class GameScene {
     if (this._lastTod != null && Math.abs(this._lastTod - t) < 0.0005) return;
     this._lastTod = t;
     const k = sampleTod(t);
-    this.sky.material.uniforms.top.value.copy(k.top);
-    this.sky.material.uniforms.bottom.value.copy(k.bottom);
-    this.scene.fog.color.copy(k.bottom);
+    const su = this.sky.material.uniforms;
+    su.top.value.copy(k.top);
+    su.bottom.value.copy(k.bottom);
+    su.glow.value.copy(k.glow);
+    su.glowI.value = k.glowI;
+    su.stars.value = k.stars;
+    this.moon.material.opacity = Math.min(1, k.stars * 1.1);
+    this.moon.visible = k.stars > 0.02;
+    this.nightLevel = k.stars;
+    // 안개는 지평선 색에 노을 띠를 조금 섞어 먼 언덕까지 노을빛이 번지게
+    this.scene.fog.color.copy(k.bottom).lerp(k.glow, Math.min(0.5, k.glowI * 0.45));
     this.hemi.color.copy(k.hemiSky);
     this.hemi.groundColor.copy(k.hemiGround);
-    this.hemi.intensity = k.hemi;
+    this.hemi.intensity = this.hemiBase = k.hemi;
     this.sun.color.copy(k.sun);
-    this.sun.intensity = k.sunI;
+    this.sun.intensity = this.sunBase = k.sunI;
     this.sunAngle = k.sunAngle;
     for (const m of this.lampMats ?? []) m.emissiveIntensity = k.lamp;
     this.lampLevel = k.lamp;
     for (const m of this.windowMats ?? []) m.emissiveIntensity = k.window;
-    for (const cl of this.clouds ?? []) cl.children.forEach((c) => (c.material.emissiveIntensity = 0.35 * k.cloud));
+    if (this.cloudMat) {
+      this.cloudMat.emissiveIntensity = 0.35 * k.cloud;
+      this.cloudMat.emissive.copy(k.cloudC);
+      this.cloudMat.color.copy(k.cloudC);
+    }
   }
 
   /** 앉기·눕기 가능한 자리 (자유 구경용) */
@@ -1733,6 +2109,7 @@ export class GameScene {
       const me = this.chars.get(this.meId).group.position;
       this.camTarget.set(me.x, 0, me.z);
     }
+    this.endingTick(t, dt);
     for (const [id, c] of this.chars) {
       const g = c.group;
       if (c.freePose) {
@@ -1777,6 +2154,14 @@ export class GameScene {
       const tilt = lying ? -Math.PI / 2 : 0;
       g.rotation.x += (tilt - g.rotation.x) * Math.min(1, dt * 8);
       c.ring.visible = c.voiceRing.visible = !lying;
+      // 엔딩 커플: 신나서 가끔 폴짝
+      if (c.cheer && !moving) {
+        c.cheerT = (c.cheerT ?? Math.random()) - dt;
+        if (c.cheerT <= 0 && !c.jumpT) {
+          c.jumpT = 0.6;
+          c.cheerT = 1.3 + Math.random() * 1.2;
+        }
+      }
       // 점프
       let jumpY = 0;
       if (c.jumpT > 0) {
@@ -1805,9 +2190,11 @@ export class GameScene {
           const a = seated ? 1.45 : moving ? Math.max(0, Math.sin(w + i * Math.PI + 0.6)) * 0.5 : 0;
           b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, a));
         });
+        const clapping = c.clap && !moving && !seated;
         c.boneArms?.forEach(({ b, rest }, i) => {
-          const a = moving ? Math.sin(w + (1 - i) * Math.PI) * 0.5 : 0;
+          const a = moving ? Math.sin(w + (1 - i) * Math.PI) * 0.5 : clapping ? -1.05 : 0;
           b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, a));
+          if (clapping) b.quaternion.multiply(q.setFromAxisAngle(Z_AXIS, (i === 0 ? 1 : -1) * (0.2 + 0.35 * Math.abs(Math.sin(t * 13 + c.phase)))));
         });
         if (c.mBadges) {
           const mb = c.mBadges;
@@ -1826,6 +2213,13 @@ export class GameScene {
       c.body.position.y = seated ? -0.12 : moving ? Math.abs(Math.sin(w)) * 0.07 : Math.sin(t * 2 + c.phase) * 0.012 + (sp ? Math.abs(Math.sin(t * 7)) * 0.03 : 0);
       if (sp && !moving) c.arms[1].rotation.z = -0.18 - Math.abs(Math.sin(t * 2.4)) * 0.6; // 말할 때 손짓
       else c.arms[1].rotation.z = -0.18;
+      if (c.clap && !moving) {
+        // 박수: 두 팔을 앞으로 모아 빠르게 맞부딪친다
+        c.arms.forEach((arm, i) => {
+          arm.rotation.x = -1.25;
+          arm.rotation.z = (i === 0 ? 1 : -1) * (0.12 + 0.32 * Math.abs(Math.sin(t * 13 + c.phase)));
+        });
+      }
       c.voiceRing.material.opacity = sp ? 0.45 + Math.sin(t * 6) * 0.35 : 0;
       c.group.visible = true;
       // 말풍선 표시 시간
@@ -1891,6 +2285,10 @@ export class GameScene {
     this.tod ??= this.todTarget ?? 0.4;
     this.tod += ((this.todTarget ?? 0.4) - this.tod) * Math.min(1, dt * 0.8);
     this.applyTimeOfDay(this.tod);
+    // 엔딩 스포트라이트가 켜지면 주변을 살짝 어둡게
+    const dim = 1 - 0.45 * (this.ending?.dim ?? 0);
+    this.hemi.intensity = this.hemiBase * dim;
+    this.sun.intensity = this.sunBase * dim;
     this.updateLamps(this.lampLevel ?? 0, t);
     for (const cl of this.clouds) {
       cl.position.x += dt * 0.6;
@@ -1899,7 +2297,7 @@ export class GameScene {
     // 카메라
     this.camLook.lerp(this.camTarget, Math.min(1, dt * 3));
     const portrait = this.camera.aspect < 0.8;
-    let dist = this.freeRoam ? 10.5 : this.closeUp ? 7 : this.phase === 'selfIntro' ? 11 : 11;
+    let dist = this.freeRoam ? 10.5 : this.ending && this.endingCam ? 10 : this.closeUp ? 7 : this.phase === 'selfIntro' ? 11 : 11;
     if (portrait) dist *= 1.35;
     this.camera.position.set(this.camLook.x, dist * 0.62, this.camLook.z + dist);
     this.camera.lookAt(this.camLook.x, 0.8, this.camLook.z - 0.5);
@@ -1978,9 +2376,12 @@ export class GameScene {
 }
 
 // ───────── 시간대 (게임 단계 → 하루 중 시각, 연출 전용) ─────────
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const TOD_COLORS = ['top', 'bottom', 'sun', 'hemiSky', 'hemiGround', 'glow', 'cloudC'];
+// 오후 → 노을(보물찾기·3차 데이트 무렵 가장 진함) → 해 진 직후 보랏빛 → 밤(최종 선택·결과)
 const PHASE_TOD = {
-  waiting: 0.3, intro: 0.22, firstVote: 0.28, date1: 0.34, freeRoam: 0.42, selfIntro: 0.52, date2: 0.6, minigame: 0.66,
-  date3Pick: 0.7, date3: 0.75, randomAssign: 0.8, date4: 0.85, finalChoice: 0.9, result: 0.93, contact: 0.95, ended: 0.97,
+  waiting: 0.3, intro: 0.22, firstVote: 0.28, date1: 0.34, freeRoam: 0.42, selfIntro: 0.5, date2: 0.57, minigame: 0.64,
+  date3Pick: 0.68, date3: 0.72, randomAssign: 0.77, date4: 0.82, finalChoice: 0.9, result: 0.94, contact: 0.95, ended: 0.96,
 };
 export function timeOfPhase(phase) {
   return PHASE_TOD[phase] ?? 0.4;
@@ -1988,18 +2389,25 @@ export function timeOfPhase(phase) {
 export function timeLabel(t) {
   if (t < 0.33) return '🌅 아침';
   if (t < 0.52) return '☀️ 낮';
-  if (t < 0.7) return '🌤 오후';
-  if (t < 0.84) return '🌇 저녁';
+  if (t < 0.62) return '🌤 오후';
+  if (t < 0.8) return '🌇 노을';
+  if (t < 0.86) return '🌆 저녁';
   return '🌙 밤';
 }
+// glow: 지평선 노을 띠, cloudC: 구름 빛깔, stars: 별·달, string: 광장 전구줄 · 반딧불
 const TOD_KEYS = [
-  { t: 0.2, top: '#86bdf0', bottom: '#fde3c8', sun: '#ffdcae', sunI: 2.0, hemiSky: '#fff0e0', hemiGround: '#86a06a', hemi: 1.4, lamp: 0.2, window: 0, cloud: 1, sunAngle: 0.5 },
-  { t: 0.45, top: '#5aa7ec', bottom: '#d9eefc', sun: '#fff3dd', sunI: 2.4, hemiSky: '#fff6e8', hemiGround: '#7f9a62', hemi: 1.6, lamp: 0.2, window: 0, cloud: 1, sunAngle: 1.45 },
-  { t: 0.64, top: '#6f86cc', bottom: '#f6b17c', sun: '#ffb377', sunI: 1.8, hemiSky: '#ffd9bd', hemiGround: '#7a8a5a', hemi: 1.15, lamp: 0.9, window: 0.3, cloud: 0.9, sunAngle: 2.45 },
-  { t: 0.8, top: '#3a4a8a', bottom: '#c4849f', sun: '#e0a6d6', sunI: 1.05, hemiSky: '#b4a6e0', hemiGround: '#5a665c', hemi: 1.0, lamp: 2.2, window: 1.0, cloud: 0.5, sunAngle: 2.9 },
-  { t: 0.95, top: '#121c42', bottom: '#33427a', sun: '#b3c4ff', sunI: 0.7, hemiSky: '#97a8ff', hemiGround: '#38434e', hemi: 0.75, lamp: 2.8, window: 1.4, cloud: 0.25, sunAngle: 1.9 },
-].map((k) => ({ ...k, top: new THREE.Color(k.top), bottom: new THREE.Color(k.bottom), sun: new THREE.Color(k.sun), hemiSky: new THREE.Color(k.hemiSky), hemiGround: new THREE.Color(k.hemiGround) }));
-const _tod = { top: new THREE.Color(), bottom: new THREE.Color(), sun: new THREE.Color(), hemiSky: new THREE.Color(), hemiGround: new THREE.Color() };
+  { t: 0.2, top: '#86bdf0', bottom: '#fde3c8', sun: '#ffdcae', sunI: 2.0, hemiSky: '#fff0e0', hemiGround: '#86a06a', hemi: 1.4, lamp: 0.2, window: 0, cloud: 1, sunAngle: 0.5, glow: '#ffc79a', glowI: 0.15, cloudC: '#ffffff', stars: 0 },
+  { t: 0.45, top: '#5aa7ec', bottom: '#d9eefc', sun: '#fff3dd', sunI: 2.4, hemiSky: '#fff6e8', hemiGround: '#7f9a62', hemi: 1.6, lamp: 0.2, window: 0, cloud: 1, sunAngle: 1.45, glow: '#ffffff', glowI: 0, cloudC: '#ffffff', stars: 0 },
+  // 늦은 오후: 햇빛이 금빛으로
+  { t: 0.58, top: '#6d9fe0', bottom: '#ffe0b0', sun: '#ffcf8a', sunI: 2.3, hemiSky: '#ffe6c8', hemiGround: '#82995c', hemi: 1.45, lamp: 0.3, window: 0.1, cloud: 1, sunAngle: 2.2, glow: '#ffb067', glowI: 0.35, cloudC: '#ffe3c0', stars: 0 },
+  // 노을 절정: 주황·분홍 하늘, 낮게 깔린 주황 햇빛, 분홍 구름
+  { t: 0.7, top: '#5a5cb4', bottom: '#ff946a', sun: '#ff8a48', sunI: 2.3, hemiSky: '#ffb48e', hemiGround: '#8a6e58', hemi: 1.2, lamp: 0.9, window: 0.5, cloud: 1, sunAngle: 2.75, glow: '#ff6f48', glowI: 0.75, cloudC: '#ffa184', stars: 0 },
+  // 해 진 직후(매직 아워): 보랏빛 하늘에 분홍 띠, 가로등이 하나둘
+  { t: 0.8, top: '#2c2f72', bottom: '#d96f86', sun: '#f08aa6', sunI: 1.0, hemiSky: '#a98ad6', hemiGround: '#4e4f5c', hemi: 0.95, lamp: 2.3, window: 1.2, cloud: 0.8, sunAngle: 3.0, glow: '#ff6a7a', glowI: 0.55, cloudC: '#c78ab0', stars: 0.25 },
+  // 밤: 짙은 남색, 달빛은 푸르게, 불빛은 따뜻하게
+  { t: 0.93, top: '#0a1030', bottom: '#2a2c5e', sun: '#a9bbff', sunI: 0.7, hemiSky: '#8090e0', hemiGround: '#2e3446', hemi: 0.85, lamp: 3.2, window: 1.8, cloud: 0.2, sunAngle: 1.9, glow: '#5a4a9a', glowI: 0.25, cloudC: '#5a6290', stars: 1 },
+].map((k) => ({ ...k, ...Object.fromEntries(TOD_COLORS.map((c) => [c, new THREE.Color(k[c])])) }));
+const _tod = Object.fromEntries(TOD_COLORS.map((c) => [c, new THREE.Color()]));
 function sampleTod(t) {
   let i = 0;
   while (i < TOD_KEYS.length - 2 && t > TOD_KEYS[i + 1].t) i++;
@@ -2007,8 +2415,8 @@ function sampleTod(t) {
   const b = TOD_KEYS[i + 1];
   const f = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
   const out = {};
-  for (const c of ['top', 'bottom', 'sun', 'hemiSky', 'hemiGround']) out[c] = _tod[c].lerpColors(a[c], b[c], f);
-  for (const n of ['sunI', 'hemi', 'lamp', 'window', 'cloud', 'sunAngle']) out[n] = a[n] + (b[n] - a[n]) * f;
+  for (const c of TOD_COLORS) out[c] = _tod[c].lerpColors(a[c], b[c], f);
+  for (const n of ['sunI', 'hemi', 'lamp', 'window', 'cloud', 'sunAngle', 'glowI', 'stars']) out[n] = a[n] + (b[n] - a[n]) * f;
   return out;
 }
 
@@ -2025,26 +2433,39 @@ function mulberry(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function labelTexture(text, { size = 40, bg, color, pad = 16, radius = 999 }) {
+// 글씨 텍스처는 2.5배 해상도로 그린다 (폰 고해상도 화면에서 이름표·말풍선이 뭉개지지 않게). 크기 계산은 비율만 쓰므로 그대로
+const TEXT_RES = 2.5;
+function textCanvas(w, h) {
   const c = document.createElement('canvas');
+  c.width = Math.ceil(w * TEXT_RES);
+  c.height = Math.ceil(h * TEXT_RES);
   const ctx = c.getContext('2d');
+  ctx.scale(c.width / w, c.height / h);
+  return { c, ctx };
+}
+function textTexture(c) {
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+function labelTexture(text, { size = 40, bg, color, pad = 16, radius = 999 }) {
   const font = `800 ${size}px "Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif`;
-  ctx.font = font;
-  c.width = Math.ceil(ctx.measureText(text).width) + pad * 2;
-  c.height = Math.ceil(size * 1.5);
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = font;
+  const w = Math.ceil(m.measureText(text).width) + pad * 2;
+  const h = Math.ceil(size * 1.5);
+  const { c, ctx } = textCanvas(w, h);
   ctx.font = font;
   ctx.fillStyle = bg;
   ctx.beginPath();
-  ctx.roundRect(0, 0, c.width, c.height, Math.min(radius, c.height / 2));
+  ctx.roundRect(0, 0, w, h, Math.min(radius, h / 2));
   ctx.fill();
   ctx.fillStyle = color;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.fillText(text, c.width / 2, c.height / 2 + size * 0.05);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
+  ctx.fillText(text, w / 2, h / 2 + size * 0.05);
+  return textTexture(c);
 }
 /**
  * AI 생성 모델(Meshy 등)은 텍스처 조각(UV 섬)이 여백 없이 촘촘히 붙어 있어,
@@ -2069,9 +2490,9 @@ export function disableMipmaps(gltf) {
 
 function makeBadges(alias, gender) {
   const tex = labelTexture(alias, { size: 56, bg: '#fffaf2', color: gender === 'male' ? '#2f4f7f' : '#9a3f55', pad: 18, radius: 14 });
-  const w = Math.min(0.62, 0.17 * alias.length + 0.18);
+  const w = Math.min(0.72, 0.195 * alias.length + 0.2); // 폰에서도 읽히게 조금 크게
   const h = (w * tex.image.height) / tex.image.width;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false });
   const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   back.rotation.y = Math.PI;
@@ -2085,38 +2506,38 @@ function bubbleSprite(text) {
   for (let i = 0; i < t.length && lines.length < 2; i += 14) lines.push(t.slice(i, i + 14));
   if (t.length > 28) lines[1] = lines[1].slice(0, 13) + '…';
   const size = 40;
-  const c = document.createElement('canvas');
-  const ctx = c.getContext('2d');
   const font = `700 ${size}px "Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif`;
-  ctx.font = font;
-  const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + 44;
+  const meas = document.createElement('canvas').getContext('2d');
+  meas.font = font;
+  const w = Math.ceil(Math.max(...lines.map((l) => meas.measureText(l).width))) + 44;
   const lh = size * 1.3;
   const bh = Math.ceil(lh * lines.length + 26);
-  c.width = Math.max(w, 90);
-  c.height = bh + 22;
+  // 크기 계산은 논리 크기(cw×ch)로, 실제 캔버스는 TEXT_RES 배
+  const cw = Math.max(w, 90);
+  const ch = bh + 22;
+  const { c, ctx } = textCanvas(cw, ch);
   ctx.font = font;
   ctx.fillStyle = 'rgba(255,255,255,0.97)';
   ctx.strokeStyle = 'rgba(58,46,37,0.25)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(2, 2, c.width - 4, bh - 2, 22);
+  ctx.roundRect(2, 2, cw - 4, bh - 2, 22);
   ctx.fill();
   ctx.stroke();
   ctx.beginPath(); // 꼬리
-  ctx.moveTo(c.width / 2 - 14, bh - 2);
-  ctx.lineTo(c.width / 2, bh + 18);
-  ctx.lineTo(c.width / 2 + 14, bh - 2);
+  ctx.moveTo(cw / 2 - 14, bh - 2);
+  ctx.lineTo(cw / 2, bh + 18);
+  ctx.lineTo(cw / 2 + 14, bh - 2);
   ctx.closePath();
   ctx.fill();
   ctx.fillStyle = '#3a2e25';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  lines.forEach((l, i) => ctx.fillText(l, c.width / 2, 13 + lh * i + lh / 2));
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  const H = 0.26 * (c.height / 60);
-  sp.scale.set((H * c.width) / c.height, H, 1);
+  lines.forEach((l, i) => ctx.fillText(l, cw / 2, 13 + lh * i + lh / 2));
+  const tex = textTexture(c);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
+  const H = 0.26 * (ch / 60);
+  sp.scale.set((H * cw) / ch, H, 1);
   sp.center.set(0.5, 0);
   sp.renderOrder = 11;
   return sp;
@@ -2124,7 +2545,7 @@ function bubbleSprite(text) {
 
 function labelSprite(text) {
   const tex = labelTexture(text, { size: 44, bg: 'rgba(255,252,246,0.95)', color: '#3a2e25', pad: 22 });
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
   const h = 0.34;
   sp.scale.set((h * tex.image.width) / tex.image.height, h, 1);
   sp.renderOrder = 10;

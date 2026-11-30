@@ -115,7 +115,7 @@ export const DEFAULT_CONFIG = {
   // 최종 선택 (결정 대기 8번)
   finalChoice: {
     allowAbstain: true, //     [임시]
-    revealScope: 'self', //    [임시] 'self'(본인 결과만) | 'couples'(성사 커플 전체 공개)
+    revealScope: 'couples', // 'couples'(성사 커플 전체 공개: 엔딩 스포트라이트·박수) | 'self'(본인 결과만). 누가 누구를 골랐는지(짝사랑)는 어느 쪽이든 본인만 안다
   },
 
   // 연락처 교환 (결정 대기 9번) — 미채택. 켜면 양쪽 별도 동의 시에만 공개하는 추천안으로 동작

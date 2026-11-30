@@ -6,6 +6,25 @@
 
 const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const LEVEL_ON = 0.035; // 말하는 중으로 볼 음량 (0~1)
+const VOICE_BITRATE = 64000; // Opus 64kbps 모노 (브라우저 기본 약 32kbps 보다 또렷하게)
+const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000 };
+
+/** SDP 의 Opus 설정을 고음질 음성용으로: 비트레이트↑, 손실 보정(FEC) 켜기, 무음 압축(DTX) 끄기 */
+export function tuneOpus(sdp) {
+  const m = /a=rtpmap:(\d+) opus\/48000(?:\/2)?/i.exec(sdp);
+  if (!m) return sdp;
+  const pt = m[1];
+  const want = { maxaveragebitrate: String(VOICE_BITRATE), maxplaybackrate: '48000', useinbandfec: '1', usedtx: '0', stereo: '0', 'sprop-stereo': '0' };
+  const re = new RegExp(`a=fmtp:${pt} ([^\\r\\n]*)`);
+  const line = (params) => `a=fmtp:${pt} ${Object.entries(params).map(([k, v]) => `${k}=${v}`).join(';')}`;
+  if (re.test(sdp)) {
+    return sdp.replace(re, (_, p) => {
+      const kv = Object.fromEntries(p.split(';').map((s) => s.trim()).filter(Boolean).map((s) => [s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)]));
+      return line({ ...kv, ...want });
+    });
+  }
+  return sdp.replace(m[0], `${m[0]}\r\n${line(want)}`);
+}
 
 export class VoiceClient {
   /**
@@ -74,7 +93,7 @@ export class VoiceClient {
   async startTest(onLevel) {
     let s;
     try {
-      s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      s = await navigator.mediaDevices.getUserMedia({ audio: MIC });
     } catch (e) {
       this.micDenied = true;
       throw e;
@@ -149,7 +168,7 @@ export class VoiceClient {
   async startPublish() {
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
     } catch (e) {
       this.micDenied = true; // 다시 묻지 않는다 (배지에서 안내)
       this.onChange();
@@ -161,9 +180,9 @@ export class VoiceClient {
     const pc = this.ensurePc();
     // 송출할 때마다 새 송출 칸 (예전 칸을 다시 쓰면 SFU 가 빈 트랙으로 본다)
     this.retireTx();
-    this.tx = pc.addTransceiver(this.mic, { direction: 'sendonly' });
+    this.tx = pc.addTransceiver(this.mic, { direction: 'sendonly', sendEncodings: [{ maxBitrate: VOICE_BITRATE, priority: 'high', networkPriority: 'high' }] });
     const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
+    await pc.setLocalDescription({ type: 'offer', sdp: tuneOpus(offer.sdp) });
     const answer = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('음성 서버 응답 없음')), 12000);
       this.pendingAnswer = {
@@ -185,7 +204,8 @@ export class VoiceClient {
       throw e;
     }
     this.pendingAnswer = null;
-    await pc.setRemoteDescription({ type: 'answer', sdp });
+    // 상대(SFU) answer 의 Opus 설정이 내 인코더 비트레이트를 정한다
+    await pc.setRemoteDescription({ type: 'answer', sdp: tuneOpus(sdp) });
     this.publishing = true;
     this.error = null;
     this.onChange();
@@ -222,9 +242,9 @@ export class VoiceClient {
     } else if (m.op === 'offer') {
       this.run(async () => {
         const pc = this.ensurePc();
-        await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+        await pc.setRemoteDescription({ type: 'offer', sdp: tuneOpus(m.sdp) });
         const ans = await pc.createAnswer();
-        await pc.setLocalDescription(ans);
+        await pc.setLocalDescription({ type: 'answer', sdp: tuneOpus(ans.sdp) });
         this.send({ op: 'answer', sdp: pc.localDescription.sdp });
       });
     } else if (m.op === 'map') {
