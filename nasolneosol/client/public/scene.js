@@ -2424,10 +2424,11 @@ export class GameScene {
           b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, a));
         });
         const clapping = c.clap && !moving && !seated;
+        const CL = this.clapTune ?? CLAP;
         c.boneArms?.forEach(({ b, rest }, i) => {
-          const a = moving ? Math.sin(w + (1 - i) * Math.PI) * 0.5 : clapping ? -1.05 : 0;
+          const a = moving ? Math.sin(w + (1 - i) * Math.PI) * 0.5 : clapping ? CL.x : 0;
           b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, a));
-          if (clapping) b.quaternion.multiply(q.setFromAxisAngle(Z_AXIS, (i === 0 ? 1 : -1) * (0.2 + 0.35 * Math.abs(Math.sin(t * 13 + c.phase)))));
+          if (clapping) b.quaternion.multiply(q.setFromAxisAngle(CL.axis === 'y' ? Y_AXIS : Z_AXIS, (i === 0 ? 1 : -1) * CL.side * (CL.z0 + CL.z1 * Math.abs(Math.sin(t * 13 + c.phase)))));
         });
         if (c.mBadges) {
           const mb = c.mBadges;
@@ -2612,6 +2613,9 @@ export class GameScene {
 
 // ───────── 시간대 (게임 단계 → 하루 중 시각, 연출 전용) ─────────
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+// 3D 모델 박수 자세 (팔 뼈 회전): x 앞으로 드는 각, axis·side 안쪽으로 모으는 축·방향, z0+z1·|sin| 손뼉 폭
+const CLAP = { x: 1.35, axis: 'z', side: -1, z0: 0.45, z1: 0.35 }; // 가슴 앞에서 두 손이 모였다 벌어진다 (예전엔 -X 라 팔이 뒤로 젖혀졌다)
 const TOD_COLORS = ['top', 'bottom', 'sun', 'hemiSky', 'hemiGround', 'glow', 'cloudC'];
 // 오후 → 노을(보물찾기·3차 데이트 무렵 가장 진함) → 해 진 직후 보랏빛 → 밤(최종 선택·결과)
 const PHASE_TOD = {
