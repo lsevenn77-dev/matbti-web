@@ -2160,7 +2160,11 @@ export class GameScene {
       }
     }
     const c = this.chars.get(this.meId);
-    if (c) c.target.set(this.localPos.x, 0, this.localPos.z);
+    if (c) {
+      c.target.set(this.localPos.x, 0, this.localPos.z);
+      // 내 캐릭터는 조이스틱 방향을 본다 (멈춘 뒤에도 마지막 방향 유지. 위치를 따라잡는 동안 엉뚱한 쪽을 보지 않게)
+      if (Math.abs(dx) + Math.abs(dz) > 0.15) c.joyFace = Math.atan2(dx, dz);
+    }
     return this.localPos;
   }
 
@@ -2368,7 +2372,9 @@ export class GameScene {
             c.stuckT = 0;
           }
         }
-        c.face = Math.atan2(d.x, d.z);
+        c.face = id === this.meId && this.freeRoam && c.joyFace != null ? c.joyFace : Math.atan2(d.x, d.z);
+      } else if (id === this.meId && this.freeRoam && c.joyFace != null) {
+        c.face = c.joyFace;
       } else if (c.lookAt) {
         c.face = Math.atan2(c.lookAt.x - g.position.x, c.lookAt.z - g.position.z);
       } else if (c.faceFixed != null && !moving) {

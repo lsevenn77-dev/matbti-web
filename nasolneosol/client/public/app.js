@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=37';
+import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=38';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
