@@ -1,0 +1,11 @@
+{
+  "_comment": "DAY 4 연출(상상 장면): '보물찾기에서 다들 순간이동 버그를 쓴다면?' 봇 11명이 보물찾기 중 사람 참가자 주변으로 점프하며 순간이동한다. 앞 단계는 빠르게 넘긴다. VOTER=male, record-scenario.mjs --desktop",
+  "votes": {
+    "태양": "이슬", "우주": "장미", "강산": "보라", "하늘": "나래", "바다": "미소", "노을": "여름",
+    "이슬": "태양", "장미": "우주", "보라": "강산", "나래": "하늘", "미소": "바다", "여름": "노을"
+  },
+  "introSec": { "default": 0.3 },
+  "speed": { "selfIntro": 20 },
+  "hold": { "intro": 1.5, "firstVote": 2.5, "date1": 1.5, "freeRoam": 1.5, "date2": 1.5, "minigame": 28 },
+  "chaos": { "phase": "minigame", "startSec": 2, "everySec": 0.55, "radius": 11 }
+}

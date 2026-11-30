@@ -13,6 +13,7 @@
 //   "hold": { "intro": 6, ... },                 단계를 넘기기 전 머무는 실제 초 (없으면 원래 시간)
 //   "speed": { "selfIntro": 10 },                단계별 배속
 //   "revealCouples": true,                       결과에서 성사 커플 전체 공개 (자막에 커플 이름)
+//   "chaos": { "phase": "minigame", "everySec": 0.5, "radius": 10 },  연출: 봇들이 사람 주변으로 점프하며 순간이동
 //   "log": "path.json"                           단계·자막 시각 기록 파일 (편집용)
 // }
 
@@ -62,7 +63,7 @@ export class ScenarioDriver {
       this.timeline.phases.push({ phase: r.phase, at: this.phaseAt });
       if (s.speed?.[r.phase]) r.devSetSpeed(s.speed[r.phase]);
       else if (r.timeScale !== 1) r.devSetSpeed(1);
-      if (r.phase === 'ended') this.save();
+      this.save(); // 단계가 바뀔 때마다 기록 (중간에 녹화를 멈춰도 편집할 수 있게)
     }
     for (const c of r.captions) {
       if (c.id > this.seenCaption) {
@@ -109,6 +110,24 @@ export class ScenarioDriver {
         const d = Math.hypot(dx, dz);
         const step = Math.min(d, 1.5);
         r.handle(id, { type: 'move', x: pos.x + (d ? (dx / d) * step : 0), z: pos.z + (d ? (dz / d) * step : 0) });
+      }
+    }
+
+    // 연출 "다들 순간이동 버그를 쓴다면?": 지정 단계에서 봇들이 사람 참가자 주변 먼 곳으로 점프하며 순간이동한다
+    if (s.chaos && r.phase === s.chaos.phase && this.after(s.chaos.startSec ?? 1)) {
+      const every = (s.chaos.everySec ?? 0.5) * 1000;
+      const R = s.chaos.radius ?? 10;
+      const human = [...r.participants.values()].find((p) => !p.isBot);
+      const c = human ? r.hunterPos(human.id) : { x: 0, z: 0 };
+      for (const b of r.participants.values()) {
+        if (!b.isBot) continue;
+        const last = (this.chaosAt ??= new Map()).get(b.id) ?? 0;
+        if (Date.now() - last < every * (0.7 + Math.random() * 0.6)) continue;
+        this.chaosAt.set(b.id, Date.now());
+        const a = Math.random() * Math.PI * 2;
+        const d = R * (0.4 + Math.random() * 0.6);
+        r.handle(b.id, { type: 'emote', kind: 'jump' });
+        r.handle(b.id, { type: 'move', x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d });
       }
     }
 

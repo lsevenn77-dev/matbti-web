@@ -19,10 +19,14 @@ const out = path.resolve(arg('out', 'rec'));
 const logFile = arg('log');
 const headless = !process.argv.includes('--headed');
 const maxMin = Number(arg('max-min', 15));
+const seconds = Number(arg('seconds', 0)); // 0 이 아니면 대본 기록 대신 게임 입장 후 이 시간만 찍는다 (게임 시작 장면 등)
 const CHROME = arg('chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe');
 const port = 9333;
-if (!logFile) throw new Error('--log 필요 (서버의 SCENARIO_LOG 와 같은 파일)');
-if (existsSync(logFile)) rmSync(logFile);
+// --desktop: PC 가로 화면(1920×1040, 배율 1)으로 녹화. 기본은 휴대폰 세로(360×640 ×3 = 1080×1920)
+const desktop = process.argv.includes('--desktop');
+const VIEW = desktop ? { w: 1920, h: 1040, dpr: 1, mobile: false } : { w: 360, h: 640, dpr: 3, mobile: true };
+if (!logFile && !seconds) throw new Error('--log 필요 (서버의 SCENARIO_LOG 와 같은 파일), 또는 --seconds 로 시간만큼 녹화');
+if (logFile && existsSync(logFile)) rmSync(logFile);
 rmSync(path.join(out, 'frames'), { recursive: true, force: true });
 mkdirSync(path.join(out, 'frames'), { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,7 +48,7 @@ const proc = spawn(CHROME, [
   '--ignore-gpu-blocklist', '--enable-gpu-rasterization',
   '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
   // 화면 배율 3 을 강제해야 녹화 프레임이 CSS 360×640 이 아닌 실제 1080×1920 으로 나온다
-  '--force-device-scale-factor=3', '--window-size=360,640', ...(headless ? ['--headless=new'] : []), 'about:blank',
+  `--force-device-scale-factor=${VIEW.dpr}`, `--window-size=${VIEW.w},${VIEW.h}`, ...(headless ? ['--headless=new'] : []), 'about:blank',
 ], { stdio: 'ignore' });
 let target;
 for (let i = 0; i < 50 && !target; i++) {
@@ -76,8 +80,8 @@ const evaluate = async (expression) => {
 };
 
 await send('Page.enable');
-await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 3, mobile: true });
-await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+await send('Emulation.setDeviceMetricsOverride', { width: VIEW.w, height: VIEW.h, deviceScaleFactor: VIEW.dpr, mobile: VIEW.mobile });
+if (VIEW.mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await send('Page.navigate', { url: `${base}/` });
 await sleep(1500);
 await evaluate(`localStorage.setItem('nsns_token', ${JSON.stringify(token)}); location.reload(); 1`);
@@ -96,7 +100,7 @@ handlers['Page.screencastFrame'] = ({ data, metadata, sessionId }) => {
   frames.push({ n, t: metadata.timestamp * 1000 });
   send('Page.screencastFrameAck', { sessionId }).catch(() => {});
 };
-await send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: 1080, maxHeight: 1920, everyNthFrame: 1 });
+await send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: VIEW.w * VIEW.dpr, maxHeight: VIEW.h * VIEW.dpr, everyNthFrame: 1 });
 await evaluate(`document.getElementById('btn-bots').click(), 1`);
 console.log('[rec] 입장 + 봇 채우기');
 
@@ -131,7 +135,9 @@ if (process.argv.includes('--tour')) {
 
 // 4) 대본이 끝나면(서버가 SCENARIO_LOG 를 쓰면) 몇 초 더 찍고 멈춘다
 const t0 = Date.now();
-while (!existsSync(logFile) && Date.now() - t0 < maxMin * 60000) {
+// 서버는 단계가 바뀔 때마다 기록을 쓰므로, 'ended' 단계가 기록되면 끝난 것으로 본다
+const scenarioDone = () => existsSync(logFile) && readFileSync(logFile, 'utf8').includes('"ended"');
+while ((seconds ? Date.now() - t0 < seconds * 1000 : !scenarioDone()) && Date.now() - t0 < maxMin * 60000) {
   await sleep(1000);
   if ((Date.now() - t0) % 30000 < 1000) console.log(`[rec] ${Math.round((Date.now() - t0) / 1000)}초, 프레임 ${frames.length}`);
 }
@@ -143,12 +149,13 @@ proc.kill();
 writeFileSync(path.join(out, 'frames.json'), JSON.stringify(frames));
 console.log(`[rec] 프레임 ${frames.length}장, ${Math.round((frames.at(-1).t - frames[0].t) / 1000)}초`);
 
-// 5) 프레임 시각 그대로 30fps 영상으로
+// 5) 프레임 시각 그대로 30fps 영상으로 (프레임이 가끔 시각 순서와 다르게 도착하므로 시각순으로 정렬)
+frames.sort((a, b) => a.t - b.t);
 const list = frames.map((f, i) => {
   const next = frames[i + 1]?.t ?? f.t + 33;
   return `file 'frames/${String(f.n).padStart(6, '0')}.jpg'\nduration ${((next - f.t) / 1000).toFixed(4)}`;
 }).join('\n') + `\nfile 'frames/${String(frames.at(-1).n).padStart(6, '0')}.jpg'\n`;
 writeFileSync(path.join(out, 'frames.txt'), list);
-execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', 'frames.txt', '-vf', 'fps=30,scale=1080:1920:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', 'raw.mp4'], { cwd: out, stdio: 'inherit' });
+execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', 'frames.txt', '-vf', `fps=30,scale=${VIEW.w * VIEW.dpr}:${VIEW.h * VIEW.dpr}:flags=lanczos,format=yuv420p`, '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', 'raw.mp4'], { cwd: out, stdio: 'inherit' });
 console.log(`[rec] 완료: ${path.join(out, 'raw.mp4')}  (영상 0초 = ${new Date(frames[0].t).toISOString()})`);
 process.exit(0);
