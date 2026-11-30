@@ -542,7 +542,10 @@ export class GameScene {
     this.stageSpot = new THREE.SpotLight('#fff0d8', 0, 18, 0.5, 0.55, 1.2);
     this.stageSpot.position.set(0, 10, 4);
     this.stageSpot.target.position.set(0, 0, 2);
-    this.scene.add(this.stageSpot, this.stageSpot.target);
+    // 커플 얼굴을 앞에서 부드럽게 채우는 빛 (위 스포트라이트만 있으면 얼굴이 하얗게 뜨고 평평해 보인다)
+    this.stageFill = new THREE.PointLight('#ffe9d6', 0, 9, 1.5);
+    this.stageFill.position.set(0, 2.2, 5.5);
+    this.scene.add(this.stageSpot, this.stageSpot.target, this.stageFill);
     const halo = radialTexture('rgba(255,240,200,1)', 'rgba(255,190,120,0.5)');
     const colors = ['#ffe6a8', '#ffc27a', '#ffb3c4', '#ffe6a8', '#fff2cf'];
     this.festoon = [];
@@ -1839,6 +1842,7 @@ export class GameScene {
     this.scene.remove(E.fx);
     for (const c of this.chars.values()) c.clap = c.cheer = false;
     this.stageSpot.intensity = 0;
+    this.stageFill.intensity = 0;
     this._lastTod = null; // 어둡게 했던 조명 되돌리기
   }
 
@@ -1984,7 +1988,9 @@ export class GameScene {
       const xs = spots.map((s) => s.x);
       const spread = Math.max(...xs) - Math.min(...xs);
       this.stageSpot.angle = Math.min(1.0, 0.35 + spread * 0.06);
-      this.stageSpot.intensity = 70 * on;
+      this.stageSpot.intensity = 45 * on;
+      this.stageFill.position.set(0, 2.2, spots[0].z + 4.5);
+      this.stageFill.intensity = 9 * on;
     }
     if (E.confetti) {
       const arr = E.confetti.geometry.attributes.position.array;
@@ -2003,7 +2009,7 @@ export class GameScene {
         E.heartT = 0.35;
         const s = spots[Math.floor(Math.random() * spots.length)];
         const h = this.heartSprite();
-        h.position.set(s.x + (Math.random() - 0.5) * 1.2, 2.2, s.z + (Math.random() - 0.5) * 0.6);
+        h.position.set(s.x + (Math.random() - 0.5) * 1.6, 2.7, s.z - 0.2 + (Math.random() - 0.5) * 0.4); // 머리 위에서 (얼굴을 가리지 않게)
         h.userData = { born: el, sway: Math.random() * 6 };
         E.fx.add(h);
         E.hearts.push(h);
@@ -2024,7 +2030,7 @@ export class GameScene {
     // 카메라: 커플이 나오면 앞으로 다가간다
     // 커플·스포트라이트·뒤에서 박수 치는 사람들이 한 화면에 들어오게
     this.endingCam = revealed && spots.length > 0;
-    if (this.endingCam) this.camTarget.set(0, 0, 0.6);
+    if (this.endingCam) this.camTarget.set(0, 0, 1.0);
     E.dim = revealed && spots.length ? Math.min(1, (el - REVEAL) / 1.2) : 0;
   }
 
@@ -2513,7 +2519,7 @@ export class GameScene {
     this.tod += ((this.todTarget ?? 0.4) - this.tod) * Math.min(1, dt * 0.8);
     this.applyTimeOfDay(this.tod);
     // 엔딩 스포트라이트가 켜지면 주변을 살짝 어둡게
-    const dim = 1 - 0.45 * (this.ending?.dim ?? 0);
+    const dim = 1 - 0.3 * (this.ending?.dim ?? 0);
     this.hemi.intensity = this.hemiBase * dim;
     this.sun.intensity = this.sunBase * dim;
     this.updateLamps(this.lampLevel ?? 0, t);
@@ -2524,7 +2530,7 @@ export class GameScene {
     // 카메라
     this.camLook.lerp(this.camTarget, Math.min(1, dt * 3));
     const portrait = this.camera.aspect < 0.8;
-    let dist = this.freeRoam ? 10.5 : this.ending && this.endingCam ? 10 : this.closeUp ? 7 : this.phase === 'selfIntro' ? 11 : 11;
+    let dist = this.freeRoam ? 10.5 : this.ending && this.endingCam ? 8.5 : this.closeUp ? 7 : this.phase === 'selfIntro' ? 11 : 11;
     if (portrait) dist *= 1.35;
     this.camera.position.set(this.camLook.x, dist * 0.62, this.camLook.z + dist);
     this.camera.lookAt(this.camLook.x, 0.8, this.camLook.z - 0.5);
