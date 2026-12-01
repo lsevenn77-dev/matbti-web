@@ -33,8 +33,9 @@ export class BotDriver {
    * @param {number|null} [o.introSec]  봇 자기소개 길이(실제 초). null 이면 실제 사람처럼 정해진 시간의 60~95% 를 쓴다
    * @param {boolean} [o.realistic]  true 면 투표·지목·최종 선택을 단계 시간 안에 사람처럼 천천히 한다
    */
-  constructor(room, { introSec = 8, realistic = false, rng = Math.random, scripted = null } = {}) {
+  constructor(room, { introSec = 8, realistic = false, rng = Math.random, scripted = null, quiet = false } = {}) {
     this.room = room;
+    this.quiet = quiet; // 상황극 대사가 있으면 무작위 잡담을 하지 않는다
     this.rng = rng;
     this.introSec = introSec;
     this.realistic = realistic;
@@ -158,7 +159,7 @@ export class BotDriver {
         const [x, z] = this.pickRandom(ROAM_SPOTS);
         r.handle(b.id, { type: 'move', x: x + (this.rng() - 0.5) * 2, z: z + (this.rng() - 0.5) * 2 });
       }
-      if (this.rng() < 0.15) {
+      if (!this.quiet && this.rng() < 0.15) {
         const ch = r.channelsFor(b.id);
         if (ch.length) r.handle(b.id, { type: 'chat', channel: this.pickRandom(ch), text: this.pickRandom(LINES) });
       }

@@ -414,7 +414,7 @@ export function createServer(opts = {}) {
     const realistic = timeScale === 1 && env.BOT_PACE !== 'fast';
     // 개발용 상황극: SCENARIO=대본.json 이면 대본대로 진행 (홍보 영상 녹화용)
     const scenario = devTools && env.SCENARIO ? new ScenarioDriver(room, JSON.parse(fs.readFileSync(env.SCENARIO, 'utf8'))) : null;
-    const bots = new BotDriver(room, { introSec: env.BOT_INTRO_SEC ? Number(env.BOT_INTRO_SEC) : realistic ? null : 8, realistic, scripted: scenario ? SCRIPTED_PHASES : null });
+    const bots = new BotDriver(room, { introSec: env.BOT_INTRO_SEC ? Number(env.BOT_INTRO_SEC) : realistic ? null : 8, realistic, scripted: scenario ? SCRIPTED_PHASES : null, quiet: !!scenario?.s.lines?.length });
     room.listeners.add((ev) => {
       if (ev.type === 'emote') {
         const msg = { t: 'emote', id: ev.id, kind: ev.kind, x: ev.x, z: ev.z, face: ev.face, y: ev.y };
