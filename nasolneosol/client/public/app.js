@@ -1316,19 +1316,64 @@ function renderStylePicker() {
 }
 
 // ── 꾸미기 상점 창 ──
-const SHOP_TABS = [['hair', '머리색'], ['outfit', '옷 색'], ['name', '명찰'], ['chat', '채팅 글씨'], ['dance', '춤']];
-var shop = { tab: 'hair', sel: null, preview: null, charIdx: 0 }; // var: closeModals() 가 이 줄보다 먼저 불려도 오류 나지 않게
+// 왼쪽: 분류 메뉴 + 3D 미리보기 + 구매·장착 / 오른쪽: '전체'는 분류별 묶음, 분류를 고르면 그 분류의 상품 전부
+var shop = { view: 'all', tab: 'hair', sel: null, preview: null, charIdx: 0 }; // var: closeModals() 가 이 줄보다 먼저 불려도 오류 나지 않게
 const shopChars = () => (st.me?.profile?.gender === 'female' ? ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'] : ['c01', 'c02', 'c03', 'c04', 'c05', 'c06']);
 const SHOP_ALIAS = { male: ['태양', '우주', '강산', '하늘', '바다', '노을'], female: ['이슬', '장미', '보라', '나래', '미소', '여름'] };
+const SHOP_SECTIONS = [
+  { id: 'avatar', title: '아바타 / 의상', desc: '게임마다 정해지는 내 캐릭터의 머리색과 옷 색을 바꿔 보세요.', icon: 'outfit', kinds: [['hair', '머리색 변경'], ['outfit', '옷 색 변경']] },
+  { id: 'badge', title: '명찰 / 채팅', desc: '이름표와 채팅 글씨를 더 개성 있게 꾸며 보세요.', icon: 'name', kinds: [['name', '명찰 색 변경'], ['chat', '채팅 색 변경']] },
+  { id: 'dance', title: '춤 동작', desc: '자유 이동 중 "춤" 버튼으로 마음을 표현해 보세요.', icon: 'dance', kinds: [['dance', '춤']] },
+];
+const sectionOf = (kind) => SHOP_SECTIONS.find((s) => s.kinds.some(([k]) => k === kind));
+const NAV_ICON = { all: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor"/><rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor" opacity=".6"/><rect x="3" y="13" width="8" height="8" rx="2" fill="currentColor" opacity=".6"/><rect x="13" y="13" width="8" height="8" rx="2" fill="currentColor"/></svg>' };
+// 상품 그림 (색을 받아 그린다)
+const hairArt = (c = '#8a5434') => `<svg viewBox="0 0 48 48"><path d="M8 42c0-20 6-33 16-33s16 13 16 33h-7V26H15v16z" fill="${c}"/><circle cx="24" cy="26" r="11" fill="#f6c7a1"/><path d="M13 23c1.5-9 6.5-12.5 11-12.5S33.5 14 35 23c-5 0-9.5-2-11.5-6C22 21 18 23 13 23z" fill="${c}"/><circle cx="19.5" cy="27.5" r="1.4" fill="#3a2a22"/><circle cx="28.5" cy="27.5" r="1.4" fill="#3a2a22"/><path d="M22 32q2 1.4 4 0" stroke="#d0606a" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="17" cy="31" r="2" fill="#ffb3c1" opacity=".6"/><circle cx="31" cy="31" r="2" fill="#ffb3c1" opacity=".6"/></svg>`;
+const teeArt = (c = '#ff9fc0') => `<svg viewBox="0 0 48 48"><path d="M17 7L5 14l4.5 9 5.5-3v22h18V20l5.5 3 4.5-9L31 7c-1.5 3.5-4.5 5-7 5s-5.5-1.5-7-5z" fill="${c}" stroke="rgba(0,0,0,.18)" stroke-width="1.5" stroke-linejoin="round"/><path d="M17 7c1.5 3.5 4.5 5 7 5s5.5-1.5 7-5" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2"/></svg>`;
+const nameArt = (s) => `<span class="art-name" style="background:${s.bg ?? '#fffaf2'};color:${s.fg ?? '#3a2e25'}${s.border ? `;border-color:${s.border}` : ''}">명찰</span>`;
+const chatArt = (s) => `<span class="art-chat" style="color:${s.color ?? '#3a2e25'}">Aa</span>`;
+const DANCE_ACCENT = {
+  dance1: '<path d="M6 16q3-3 6 0M36 16q3-3 6 0" stroke="#f08ab0" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+  dance2: '<path d="M8 12a6 6 0 1 1 3 9" stroke="#5bb3f0" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M8 18l3 3 2-4" fill="none" stroke="#5bb3f0" stroke-width="2.2" stroke-linecap="round"/>',
+  dance3: '<path d="M38 10c-3-4-8 0-4 4l4 4 4-4c4-4-1-8-4-4z" fill="#ff6f9f"/>',
+  dance4: '<path d="M9 22V11l8-2v11" fill="none" stroke="#b49cff" stroke-width="2.2"/><circle cx="7" cy="22" r="2.6" fill="#b49cff"/><circle cx="15" cy="20" r="2.6" fill="#b49cff"/><path d="M38 9v9" stroke="#b49cff" stroke-width="2.2"/><circle cx="36" cy="18" r="2.6" fill="#b49cff"/>',
+};
+const danceArt = (id) => `<svg viewBox="0 0 48 48">${DANCE_ACCENT[id] ?? ''}<circle cx="24" cy="11" r="5.5" fill="#9b7cf6"/><path d="M24 17v13M24 20l-9-6M24 20l8 5 3-8M24 30l-7 12M24 30l6 11" stroke="#9b7cf6" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+function itemArt(kind, id) {
+  const s = st.info.shop[kind][id] ?? {};
+  if (kind === 'hair') return hairArt(s.color);
+  if (kind === 'outfit') return teeArt(s.color);
+  if (kind === 'name') return nameArt(s);
+  if (kind === 'chat') return chatArt(s);
+  return danceArt(id);
+}
+/** 분류 대표 그림 ('전체' 화면의 묶음 카드) */
+function kindArt(kind) {
+  if (kind === 'hair') return hairArt('#8a5434');
+  if (kind === 'outfit') return teeArt('#ffb3cc');
+  if (kind === 'name') return nameArt(st.info.shop.name.gold);
+  if (kind === 'chat') return `<span class="art-chat grad">Aa</span>`;
+  return danceArt('dance4');
+}
+const priceRange = (kind) => {
+  const ps = Object.values(st.info.shop[kind]).filter((s) => s.krw).map((s) => s.krw);
+  const lo = Math.min(...ps);
+  return lo === Math.max(...ps) ? won(lo) : `${won(lo)}~`;
+};
 
-function openShop(tab) {
+function openShop(kind) {
   if (!st.info?.shop || !st.me) return toastLobby('로그인한 뒤 열 수 있어');
   openModal('#modal-shop');
   for (const b of document.querySelectorAll('#tb-nav button')) b.classList.toggle('on', b.dataset.tab === 'shop');
-  if (tab) shop.tab = tab;
+  if (kind) {
+    shop.tab = kind;
+    shop.view = sectionOf(kind)?.id ?? 'all';
+  } else shop.view = 'all';
   shop.sel = null;
   $('#shop-msg').textContent = st.info.pay?.mock ? '개발 모드: 실제 돈이 나가지 않는 모의 결제야.' : '';
+  if (!$('#shop-head-art').innerHTML) $('#shop-head-art').innerHTML = SHOP_ART;
   renderShop();
+  $('#shop-main').scrollTop = 0;
   try {
     shop.preview ??= new CharacterPreview($('#shop-canvas'), { styles: st.info.styles });
   } catch (e) {
@@ -1363,37 +1408,92 @@ function updateShopPreview() {
   shop.preview?.setLook({ alias: SHOP_ALIAS[g][shop.charIdx % 6], gender: g, style: s });
   const chat = st.info.shop.chat[s.chat] ?? {};
   const sample = $('#shop-chat-sample');
-  sample.hidden = shop.tab !== 'chat';
+  sample.hidden = !(shop.sel?.kind === 'chat' || (shop.view === 'badge' && shop.tab === 'chat'));
   sample.innerHTML = `<b>${SHOP_ALIAS[g][shop.charIdx % 6]}</b> <span style="color:${chat.color ?? '#3a2e25'}">안녕하세요! 반가워요 😊</span>`;
 }
 
-function renderShop() {
-  const cat = st.info.shop;
+/** 상품 고르기: 미리보기에 입히고(춤은 춰 보이고) 왼쪽 아래에 사기·장착 버튼 */
+function pickItem(kind, id) {
+  shop.sel = { kind, id };
+  shop.tab = kind;
+  renderShop();
+  if (kind === 'dance') shop.preview?.dance(id);
+}
+
+function shopItemCard(kind, id) {
+  const s = st.info.shop[kind][id];
   const cur = myStyle();
-  $('#shop-tabs').innerHTML = SHOP_TABS.map(([k, lab]) => `<button type="button" data-k="${k}" class="${shop.tab === k ? 'on' : ''}">${lab}</button>`).join('');
-  for (const b of $('#shop-tabs').querySelectorAll('button')) {
+  const owned = ownsItem(kind, id);
+  const on = kind !== 'dance' && cur[kind] === id;
+  const tag = on ? '<em class="eq">장착 중</em>' : s.free ? '<em class="free">무료</em>' : owned ? '<em class="own">보유</em>' : `<em class="price">${won(s.krw)}</em>`;
+  const sel = shop.sel?.kind === kind && shop.sel.id === id;
+  return `<button type="button" class="si-card ${sel ? 'sel' : ''}" data-kind="${kind}" data-id="${id}">${s.best ? '<i class="best">추천</i>' : ''}<span class="si-art">${itemArt(kind, id)}</span><span class="si-txt"><b>${esc(s.label)}</b>${tag}</span></button>`;
+}
+
+function renderShop() {
+  const views = [['all', '전체', NAV_ICON.all], ...SHOP_SECTIONS.map((x) => [x.id, x.title, SHOP_ICONS[x.icon]])];
+  $('#shop-nav').innerHTML = views.map(([id, lab, ico]) => `<button type="button" data-v="${id}" class="${shop.view === id ? 'on' : ''}"><span class="sn-ico">${ico}</span>${lab}</button>`).join('');
+  for (const b of $('#shop-nav').querySelectorAll('button')) {
     b.onclick = () => {
-      shop.tab = b.dataset.k;
-      shop.sel = null;
-      $('#shop-msg').textContent = st.info.pay?.mock ? '개발 모드: 실제 돈이 나가지 않는 모의 결제야.' : '';
+      shop.view = b.dataset.v;
+      const sec = SHOP_SECTIONS.find((x) => x.id === shop.view);
+      if (sec && !sec.kinds.some(([k]) => k === shop.tab)) shop.tab = sec.kinds[0][0];
       renderShop();
+      $('#shop-main').scrollTop = 0;
     };
   }
-  const kind = shop.tab;
-  $('#shop-grid').innerHTML = Object.entries(cat[kind]).map(([id, s]) => {
-    const owned = ownsItem(kind, id);
-    const on = kind !== 'dance' && cur[kind] === id;
-    const tag = on ? '<em class="eq">장착 중</em>' : s.free ? '<em>무료</em>' : owned ? '<em class="own">보유</em>' : `<em class="price">${won(s.krw)}</em>`;
-    const sel = shop.sel?.kind === kind && shop.sel.id === id;
-    return `<button type="button" class="shop-item ${sel ? 'sel' : ''} ${on ? 'on' : ''}" data-id="${id}">${s.best ? '<i class="best">추천</i>' : ''}${styleSwatch(kind, id, s)}<span class="nm">${esc(s.label)}</span>${tag}</button>`;
-  }).join('');
-  for (const b of $('#shop-grid').querySelectorAll('.shop-item')) {
+  const main = $('#shop-main');
+  if (shop.view === 'all') {
+    const d4 = st.info.shop.dance.dance4;
+    const head = (x, extra = '') => `<div class="ss-head"><span class="ss-ico">${SHOP_ICONS[x.icon]}</span><b>${x.title}</b><span class="ss-desc">${x.desc}</span>${extra}<button type="button" class="ss-more" data-v="${x.id}">전체 보기 ›</button></div>`;
+    main.innerHTML = `
+      <div class="shop-banner">
+        <div class="sb-l"><span class="sb-tag">추천 춤</span><b>러브유 팝으로 분위기 UP!</b><span class="sb-d">녹화된 동작이라 움직임이 자연스러워요 · 10초</span></div>
+        <span class="sb-art">${danceArt('dance4')}</span>
+        <div class="sb-r"><span class="sb-price">${ownsItem('dance', 'dance4') ? '보유 중' : won(d4.krw)}</span><button type="button" class="sb-btn" data-pick="dance:dance4">미리보기 ›</button></div>
+      </div>
+      ${SHOP_SECTIONS.map((x) => {
+        if (x.id === 'dance') {
+          const ids = Object.keys(st.info.shop.dance);
+          return `<section class="shop-sec">${head(x, `<span class="ss-count">춤 ${ids.length}종</span>`)}<div class="si-row">${ids.map((id) => shopItemCard('dance', id)).join('')}</div></section>`;
+        }
+        return `<section class="shop-sec">${head(x)}<div class="si-row">${x.kinds.map(([k, lab]) => {
+          const n = Object.values(st.info.shop[k]).filter((s) => s.krw).length;
+          return `<button type="button" class="si-card kind" data-kind-open="${k}"><span class="si-art">${kindArt(k)}</span><span class="si-txt"><b>${lab}</b><em class="price">${priceRange(k)}</em><small>${n}가지</small></span></button>`;
+        }).join('')}</div></section>`;
+      }).join('')}`;
+  } else {
+    const x = SHOP_SECTIONS.find((y) => y.id === shop.view);
+    const tabs = x.kinds.length > 1 ? `<div class="seg-tabs ss-tabs">${x.kinds.map(([k, lab]) => `<button type="button" data-k="${k}" class="${shop.tab === k ? 'on' : ''}">${lab.replace(' 변경', '')}</button>`).join('')}</div>` : '';
+    const kind = x.kinds.length > 1 ? shop.tab : x.kinds[0][0];
+    main.innerHTML = `<section class="shop-sec detail"><div class="ss-head"><button type="button" class="ss-back" data-v="all">‹ 전체</button><span class="ss-ico">${SHOP_ICONS[x.icon]}</span><b>${x.title}</b><span class="ss-desc">${x.desc}</span></div>${tabs}<div class="si-grid">${Object.keys(st.info.shop[kind]).map((id) => shopItemCard(kind, id)).join('')}</div></section>`;
+    for (const b of main.querySelectorAll('.ss-tabs button')) {
+      b.onclick = () => {
+        shop.tab = b.dataset.k;
+        shop.sel = null;
+        renderShop();
+      };
+    }
+  }
+  for (const b of main.querySelectorAll('[data-v]')) {
     b.onclick = () => {
-      shop.sel = { kind, id: b.dataset.id };
+      shop.view = b.dataset.v;
+      const sec = SHOP_SECTIONS.find((y) => y.id === shop.view);
+      if (sec && !sec.kinds.some(([k]) => k === shop.tab)) shop.tab = sec.kinds[0][0];
       renderShop();
-      if (kind === 'dance') shop.preview?.dance(b.dataset.id);
+      main.scrollTop = 0;
     };
   }
+  for (const b of main.querySelectorAll('[data-kind-open]')) {
+    b.onclick = () => {
+      shop.tab = b.dataset.kindOpen;
+      shop.view = sectionOf(shop.tab).id;
+      renderShop();
+      main.scrollTop = 0;
+    };
+  }
+  for (const b of main.querySelectorAll('.si-card[data-id]')) b.onclick = () => pickItem(b.dataset.kind, b.dataset.id);
+  main.querySelector('[data-pick]')?.addEventListener('click', () => pickItem('dance', 'dance4'));
   renderShopAction();
   updateShopPreview();
 }
@@ -1402,15 +1502,15 @@ function renderShopAction() {
   const box = $('#shop-action');
   const sel = shop.sel;
   if (!sel) {
-    box.innerHTML = `<p class="tiny muted">${shop.tab === 'dance' ? '춤을 누르면 미리 춰 봐.' : '상품을 누르면 캐릭터에 입혀 봐.'} 캐릭터를 끌면 돌려 볼 수 있어.</p>`;
+    box.innerHTML = `<p class="sa-hint">상품을 누르면 캐릭터에 입혀 보고, 춤은 미리 춰 봐요. 캐릭터를 끌면 돌려 볼 수 있어요.</p>`;
     return;
   }
   const s = st.info.shop[sel.kind][sel.id];
   const owned = ownsItem(sel.kind, sel.id);
   const on = sel.kind !== 'dance' && myStyle()[sel.kind] === sel.id;
-  let html = `<div class="sa-name">${styleSwatch(sel.kind, sel.id, s)}<b>${esc(s.label)}</b>${s.krw && !owned ? `<span class="sa-price">${won(s.krw)}</span>` : ''}</div><div class="sa-btns">`;
+  let html = `<div class="sa-name"><span class="sa-art">${itemArt(sel.kind, sel.id)}</span><b>${esc(s.label)}</b>${s.krw && !owned ? `<span class="sa-price">${won(s.krw)}</span>` : ''}</div><div class="sa-btns">`;
   if (sel.kind === 'dance') html += `<button type="button" class="pill-btn" data-act="replay">▶ 다시 보기</button>`;
-  if (!owned) html += `<button type="button" class="pill-btn pk" data-act="buy">${won(s.krw)} 구매</button>`;
+  if (!owned) html += `<button type="button" class="pill-btn pk" data-act="buy">${won(s.krw)} 구매하기</button>`;
   else if (sel.kind === 'dance') html += `<span class="tiny muted">보유 중 · 게임에서 "춤" 버튼으로 출 수 있어</span>`;
   else if (on) html += `<button type="button" class="pill-btn" disabled>장착 중</button>`;
   else html += `<button type="button" class="pill-btn pk" data-act="equip">장착하기</button>`;

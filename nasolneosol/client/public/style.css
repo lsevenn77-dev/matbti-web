@@ -847,37 +847,104 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .sw-dance { font-size: 19px; line-height: 22px; }
 
 /* ── 꾸미기 상점 창 ── */
-.shop-modal { width: min(820px, 100%); }
-.shop-wrap { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; }
-.shop-stage { position: relative; border-radius: 20px; background: radial-gradient(circle at 50% 35%, #fff 0, #fdeef4 55%, #f7dce7 100%); min-height: 340px; overflow: hidden; }
-.shop-stage canvas { display: block; width: 100%; height: 100%; min-height: 340px; touch-action: pan-y; cursor: grab; }
+.shop-modal { width: min(1060px, 100%); max-height: 92vh; display: flex; flex-direction: column; padding: 18px 20px 14px; background: linear-gradient(170deg, #fffafd 0%, #fdf1f8 60%, #f6ecff 100%); border: 2px solid #fff; }
+.shop-head { display: flex; align-items: center; gap: 14px; margin: 0 40px 12px 2px; }
+.shop-head-art svg { display: block; width: 84px; height: auto; }
+.shop-head h2 { margin: 0; font-size: 30px; font-weight: 900; color: var(--plum); letter-spacing: -.03em; }
+.shop-head p { margin: 2px 0 0; font-size: 14px; color: var(--plum-2); font-weight: 600; }
+.shop-modal .modal-x { top: 16px; right: 16px; width: 40px; height: 40px; background: #fff; box-shadow: 0 3px 10px rgba(186, 72, 120, .2); font-size: 17px; font-weight: 900; }
+.shop-wrap { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; min-height: 0; flex: 1; }
+.shop-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.shop-nav { display: flex; flex-direction: column; gap: 4px; }
+.shop-nav button { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; border-radius: 14px; background: transparent; font: inherit; font-size: 16px; font-weight: 800; color: var(--plum); cursor: pointer; text-align: left; }
+.shop-nav button:hover { background: rgba(255, 255, 255, .7); }
+.shop-nav button.on { color: #fff; background: linear-gradient(180deg, #ff7aa6, #ec3f7b); box-shadow: 0 6px 14px rgba(236, 63, 123, .3); }
+.sn-ico { display: grid; place-items: center; width: 28px; height: 28px; color: #c25a86; }
+.sn-ico svg { width: 26px; height: 26px; }
+.shop-nav button.on .sn-ico { color: #fff; background: rgba(255, 255, 255, .9); border-radius: 8px; padding: 2px; }
+.shop-stage { position: relative; border-radius: 22px; background: radial-gradient(circle at 50% 30%, #fff 0, #fde8f1 55%, #f3dcf2 100%); border: 2px solid #fff; box-shadow: 0 6px 18px rgba(186, 72, 120, .14); height: 300px; overflow: hidden; }
+.shop-stage canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
 .shop-stage-msg { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 13px; color: var(--plum-2); font-weight: 700; }
 .shop-stage-msg:empty { display: none; }
 .shop-chat-sample { position: absolute; left: 10px; right: 10px; top: 10px; background: rgba(255, 255, 255, .92); border-radius: 12px; padding: 7px 10px; font-size: 13px; box-shadow: 0 2px 8px rgba(186, 72, 120, .12); }
 .shop-chat-sample[hidden] { display: none; }
 .shop-chars { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; color: var(--plum-2); }
 .shop-chars button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: #fff; color: var(--pk); font-size: 18px; font-weight: 900; cursor: pointer; box-shadow: 0 2px 6px rgba(186, 72, 120, .18); }
-.shop-side { min-width: 0; display: flex; flex-direction: column; }
-.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
-.shop-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 14px; border: 1.5px solid #f0dbe4; background: #fff; font: inherit; color: var(--plum); cursor: pointer; }
-.shop-item .nm { font-size: 13px; font-weight: 800; }
-.shop-item em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--plum-2); }
-.shop-item em.price { color: var(--pk); }
-.shop-item em.own { color: #2b8a3e; }
-.shop-item em.eq { color: #fff; background: var(--pk); border-radius: 999px; padding: 0 6px; }
-.shop-item.sel { border-color: var(--pk); box-shadow: 0 0 0 3px rgba(240, 98, 143, .2); }
-.shop-item .best { position: absolute; top: -7px; right: -4px; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; background: #f08a3c; border-radius: 999px; padding: 1px 6px; }
-.shop-action { margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: #fff; border: 1px solid #f3dde6; min-height: 52px; }
-.shop-action p { margin: 0; }
+.shop-action { padding: 10px 12px; border-radius: 16px; background: #fff; border: 1px solid #f3dde6; }
+.sa-hint { margin: 0; font-size: 12px; color: var(--plum-2); line-height: 1.5; }
 .sa-name { display: flex; align-items: center; gap: 8px; }
+.sa-art { display: grid; place-items: center; width: 34px; height: 34px; flex: none; }
+.sa-art svg { width: 34px; height: 34px; }
+.sa-art .art-name { font-size: 10px; padding: 2px 5px; }
+.sa-art .art-chat { font-size: 20px; }
 .sa-name b { font-size: 15px; }
 .sa-price { margin-left: auto; font-weight: 900; color: var(--pk); }
 .sa-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.shop-msg { min-height: 1.3em; margin: 8px 2px 0; color: var(--plum); font-weight: 700; }
-.shop-foot { margin: 12px 2px 0; }
-@media (max-width: 640px) {
-  .shop-wrap { grid-template-columns: 1fr; }
-  .shop-stage, .shop-stage canvas { min-height: 260px; height: 260px; }
+.sa-btns .pill-btn.pk { flex: 1; font-size: 14px; padding: 9px 12px; }
+.shop-msg { min-height: 1.2em; margin: 0 2px; color: var(--plum); font-weight: 700; }
+/* 오른쪽 상품 목록 */
+.shop-main { min-width: 0; overflow-y: auto; max-height: calc(92vh - 170px); padding: 2px 4px 4px 2px; display: flex; flex-direction: column; gap: 12px; }
+.shop-banner { position: relative; display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 20px; color: #fff; overflow: hidden;
+  background: radial-gradient(circle at 70% 30%, rgba(255, 255, 255, .18), transparent 40%), linear-gradient(110deg, #6d3fd6 0%, #9b4fd8 55%, #e0569a 100%); box-shadow: 0 8px 20px rgba(109, 63, 214, .25); }
+.sb-l { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.sb-tag { align-self: flex-start; padding: 3px 12px; border-radius: 999px; background: linear-gradient(180deg, #ff7aa6, #ec3f7b); font-size: 13px; font-weight: 900; }
+.sb-l b { font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
+.sb-d { font-size: 13px; opacity: .92; }
+.sb-art svg { width: 84px; height: 84px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)); }
+.sb-art path, .sb-art circle { stroke: #fff; fill: #fff; }
+.sb-art svg > circle:not(:first-child), .sb-art svg > path:first-child { fill: none; }
+.sb-r { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 16px; background: #fff; color: var(--plum); flex: none; }
+.sb-price { font-size: 20px; font-weight: 900; color: #6d3fd6; }
+.sb-btn { border: 0; border-radius: 999px; padding: 7px 16px; font: inherit; font-size: 14px; font-weight: 900; color: #fff; cursor: pointer; background: linear-gradient(180deg, #ff7aa6, #ec3f7b); }
+.shop-sec { background: rgba(255, 255, 255, .75); border: 1px solid #f6e0ea; border-radius: 18px; padding: 12px 14px; }
+.ss-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
+.ss-ico svg { display: block; width: 24px; height: 24px; }
+.ss-head b { font-size: 18px; font-weight: 900; color: var(--plum); white-space: nowrap; }
+.ss-desc { font-size: 12.5px; color: var(--plum-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ss-count { margin-left: auto; padding: 3px 10px; border-radius: 999px; background: linear-gradient(180deg, #9b7cf6, #7a55e6); color: #fff; font-size: 12px; font-weight: 900; white-space: nowrap; }
+.ss-more { margin-left: auto; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 800; color: var(--plum); cursor: pointer; white-space: nowrap; }
+.ss-count + .ss-more { margin-left: 6px; }
+.ss-back { border: 1px solid #f3cfdc; background: #fff; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; font-weight: 800; color: var(--pk); cursor: pointer; white-space: nowrap; }
+.ss-tabs { max-width: 320px; }
+.si-row, .si-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.si-card { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 16px; border: 1.5px solid #f3dde6; background: #fff; font: inherit; color: var(--plum); cursor: pointer; text-align: left; box-shadow: 0 2px 8px rgba(186, 72, 120, .08); transition: transform .12s, box-shadow .12s; }
+.si-card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(186, 72, 120, .16); }
+.si-card.sel { border-color: var(--pk); box-shadow: 0 0 0 3px rgba(240, 98, 143, .22); }
+.si-art { display: grid; place-items: center; width: 58px; height: 58px; flex: none; border-radius: 12px; background: linear-gradient(160deg, #fff3f8, #f6e8ff); }
+.si-art svg { width: 48px; height: 48px; }
+.si-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.si-txt b { font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.si-txt em { align-self: flex-start; font-style: normal; font-size: 13px; font-weight: 800; color: var(--plum-2); }
+.si-txt em.price { color: var(--pk); font-size: 15px; font-weight: 900; }
+.si-txt em.own { color: #2b8a3e; }
+.si-txt em.eq { color: #fff; background: var(--pk); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.si-txt small { font-size: 11px; color: var(--plum-2); }
+.si-card .best { position: absolute; top: -7px; right: 8px; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; background: #f08a3c; border-radius: 999px; padding: 1px 7px; }
+.art-name { display: inline-block; border: 1.5px solid transparent; border-radius: 8px; padding: 4px 8px; font-size: 13px; font-weight: 900; box-shadow: 0 1px 0 rgba(0, 0, 0, .1); }
+.art-chat { font-size: 28px; font-weight: 900; letter-spacing: -.02em; }
+.art-chat.grad { background: linear-gradient(90deg, #7048e8, #ec3f7b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.shop-foot { margin: 10px 2px 0; }
+@media (max-width: 760px) {
+  .shop-modal { max-height: 94vh; overflow-y: auto; padding: 14px 12px 12px; }
+  .shop-head { margin-right: 44px; gap: 10px; }
+  .shop-head-art svg { width: 58px; }
+  .shop-head h2 { font-size: 22px; }
+  .shop-head p { font-size: 12px; }
+  .shop-wrap { grid-template-columns: 1fr; flex: none; }
+  .shop-nav { flex-direction: row; overflow-x: auto; gap: 4px; }
+  .shop-nav button { flex: none; padding: 7px 10px; font-size: 13px; gap: 6px; }
+  .sn-ico, .sn-ico svg { width: 20px; height: 20px; }
+  .shop-stage { height: 250px; }
+  .shop-main { max-height: none; overflow: visible; }
+  .ss-desc { display: none; }
+  .shop-banner { flex-wrap: wrap; padding: 12px 14px; }
+  .sb-l b { font-size: 18px; }
+  .sb-art { display: none; }
+  .sb-r { flex-direction: row; width: 100%; justify-content: space-between; padding: 8px 12px; }
+  .si-row, .si-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .si-art { width: 46px; height: 46px; }
+  .si-art svg { width: 38px; height: 38px; }
+  .si-txt b { font-size: 13px; white-space: normal; word-break: keep-all; }
 }
 
 /* ── 아이템 상점 카드 (대기실 왼쪽) ── */
