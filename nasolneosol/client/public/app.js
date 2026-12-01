@@ -1271,6 +1271,30 @@ function styleSwatch(kind, id, s) {
   if (kind === 'dance') return `<span class="sw-dance">${s.icon ?? '💃'}</span>`;
   return `<span class="sw-dot ${id === 'default' ? 'orig' : ''}" style="${s.color ? `background:${s.color}` : ''}"></span>`;
 }
+// 아이콘은 이모지 대신 SVG (Windows 에서 이모지가 흑백·작게 보이는 문제)
+const SHOP_ICONS = {
+  name: '<svg viewBox="0 0 32 32"><rect x="4" y="7" width="24" height="19" rx="3.5" fill="#e3ecff" stroke="#5b7fd6" stroke-width="2"/><rect x="12" y="4" width="8" height="5" rx="1.5" fill="#5b7fd6"/><rect x="8" y="12" width="7" height="8" rx="1.5" fill="#f4a3c0"/><path d="M18 14h6M18 18h5" stroke="#5b7fd6" stroke-width="2" stroke-linecap="round"/></svg>',
+  chat: '<svg viewBox="0 0 32 32"><path d="M6 6h20a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H14l-6 5v-5H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z" fill="#ff8fb3" stroke="#e0507f" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="14.5" r="1.8" fill="#fff"/><circle cx="16" cy="14.5" r="1.8" fill="#fff"/><circle cx="21" cy="14.5" r="1.8" fill="#fff"/></svg>',
+  hair: '<svg viewBox="0 0 32 32"><path d="M5 27c0-13 4-22 11-22s11 9 11 22h-5V17H10v10z" fill="#8a5434"/><circle cx="16" cy="17" r="7.5" fill="#f6c7a1"/><path d="M8.5 15c1-6 4.5-8.5 7.5-8.5s6.5 2.5 7.5 8.5c-3.5 0-6.5-1.5-8-4-1 2.5-3.5 4-7 4z" fill="#8a5434"/><circle cx="13" cy="18" r="1" fill="#3a2a22"/><circle cx="19" cy="18" r="1" fill="#3a2a22"/><path d="M14.5 21q1.5 1 3 0" stroke="#d0606a" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>',
+  outfit: '<svg viewBox="0 0 32 32"><path d="M11 4l-8 5 3 6 4-2v15h12V13l4 2 3-6-8-5c-1 2.5-3 3.5-5 3.5S12 6.5 11 4z" fill="#ff8fb3" stroke="#e0507f" stroke-width="2" stroke-linejoin="round"/></svg>',
+  dance: '<svg viewBox="0 0 32 32"><path d="M12 23V8l14-3v15" fill="none" stroke="#8b6cf0" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="8.5" cy="23.5" rx="4.5" ry="3.5" fill="#8b6cf0"/><ellipse cx="22.5" cy="20.5" rx="4.5" ry="3.5" fill="#8b6cf0"/></svg>',
+};
+// 카드 오른쪽 위 가게 그림
+const SHOP_ART = `<svg class="shop-art" viewBox="0 0 120 92" aria-hidden="true">
+  <path d="M104 14l2.5 5 5 2.5-5 2.5-2.5 5-2.5-5-5-2.5 5-2.5z" fill="#ffd36b"/>
+  <rect x="16" y="34" width="80" height="50" rx="5" fill="#fff4f8" stroke="#f3b4cb" stroke-width="2"/>
+  <rect x="26" y="48" width="26" height="22" rx="3" fill="#cfe6ff" stroke="#f3b4cb" stroke-width="2"/>
+  <rect x="60" y="48" width="24" height="36" rx="3" fill="#ffd0df" stroke="#f3b4cb" stroke-width="2"/>
+  <circle cx="79" cy="66" r="1.6" fill="#e0507f"/>
+  <path d="M12 22h88l6 14H6z" fill="#ff8fb3"/>
+  <path d="M6 36h100v4a8 8 0 0 1-16 0 8 8 0 0 1-17 0 8 8 0 0 1-17 0 8 8 0 0 1-17 0 8 8 0 0 1-17 0 8 8 0 0 1-16 0z" fill="#ff6f9f"/>
+  <path d="M28 22l-6 14M45 22l-4 14M62 22v14M79 22l4 14M96 22l6 14" stroke="#fff" stroke-width="5" opacity=".75"/>
+  <rect x="34" y="12" width="44" height="12" rx="6" fill="#fff" stroke="#f3b4cb" stroke-width="2"/>
+  <path d="M50 18h12" stroke="#ff6f9f" stroke-width="3" stroke-linecap="round"/>
+  <path d="M86 58h22l-2 26H88z" fill="#ff8fb3" stroke="#e0507f" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M92 58v-4a5 5 0 0 1 10 0v4" fill="none" stroke="#e0507f" stroke-width="2"/>
+  <path d="M97 68c-2.5-3-6 0-3 3l3 3 3-3c3-3-.5-6-3-3z" fill="#fff"/>
+</svg>`;
 function renderStylePicker() {
   const cat = st.info?.shop;
   if (!cat || !st.me) return;
@@ -1281,16 +1305,14 @@ function renderStylePicker() {
     box.className = 'pcard-lg style-box';
     $('#wallet-box').after(box);
   }
-  const cur = myStyle();
-  const row = (kind, lab) => {
-    const s = cat[kind][cur[kind]] ?? cat[kind].default;
-    return `<span class="eq-item">${styleSwatch(kind, cur[kind], s)}<small>${lab}</small><b>${esc(s.label)}</b></span>`;
-  };
-  const dances = Object.keys(cat.dance).filter((d) => ownsItem('dance', d)).length;
-  box.innerHTML = `<div class="sty-head"><strong>🎨 꾸미기</strong><button type="button" class="chip-pk" id="btn-shop-open">🛍 상점</button></div>
-    <div class="eq-list">${row('name', '명찰')}${row('chat', '채팅')}${row('hair', '머리')}${row('outfit', '옷')}<span class="eq-item"><span class="sw-dance">💃</span><small>춤</small><b>${dances}/${Object.keys(cat.dance).length}개</b></span></div>
-    <p class="tiny muted">게임 결과에는 영향 없어. 다음 게임부터 다른 사람에게도 보여.</p>`;
+  const icons = [['name', '명찰'], ['chat', '채팅색'], ['hair', '머리'], ['outfit', '옷'], ['dance', '춤']];
+  box.innerHTML = `${SHOP_ART}
+    <div class="sb-title"><span class="sb-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9l2-5h14l2 5" fill="#ff8fb3" stroke="#e0507f" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" fill="#ff6f9f" stroke="#e0507f" stroke-width="1.6"/><path d="M5 12v8h14v-8" fill="#fff4f8" stroke="#e0507f" stroke-width="1.6"/><rect x="10" y="15" width="4" height="5" fill="#ffd0df" stroke="#e0507f" stroke-width="1.2"/></svg></span><strong>아이템 상점</strong><i class="sb-spark" aria-hidden="true">✦</i></div>
+    <p class="sb-sub">${icons.map(([, l]) => l).join(' · ')}</p>
+    <div class="sb-icons">${icons.map(([k, l]) => `<button type="button" data-k="${k}" aria-label="${l} 보기" title="${l}">${SHOP_ICONS[k]}</button>`).join('')}</div>
+    <button type="button" class="sb-go" id="btn-shop-open">상점 바로가기 <i aria-hidden="true">›</i></button>`;
   box.querySelector('#btn-shop-open').onclick = () => openShop();
+  for (const b of box.querySelectorAll('.sb-icons button')) b.onclick = () => openShop(b.dataset.k);
 }
 
 // ── 꾸미기 상점 창 ──

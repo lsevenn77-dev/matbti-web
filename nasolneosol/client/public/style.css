@@ -879,3 +879,21 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
   .shop-wrap { grid-template-columns: 1fr; }
   .shop-stage, .shop-stage canvas { min-height: 260px; height: 260px; }
 }
+
+/* ── 아이템 상점 카드 (대기실 왼쪽) ── */
+.pcard-lg.style-box { position: relative; overflow: hidden; border: 2px solid #f7b6cc; background: linear-gradient(160deg, #fff 0%, #fff4f8 55%, #ffe6ef 100%); padding: 16px 16px 14px; }
+.style-box .shop-art { position: absolute; top: 4px; right: 4px; width: 88px; height: auto; pointer-events: none; }
+.sb-title, .sb-sub { position: relative; padding-right: 72px; }
+.sb-title { display: flex; align-items: center; gap: 6px; }
+.sb-title strong { font-size: 21px; font-weight: 900; color: #e0447a; letter-spacing: -.02em; }
+.sb-ico svg { display: block; width: 26px; height: 26px; }
+.sb-spark { font-style: normal; color: #ffc94d; font-size: 15px; margin-top: -10px; }
+.sb-sub { margin: 4px 0 10px; font-size: 12.5px; font-weight: 700; color: var(--plum); white-space: nowrap; }
+.sb-icons { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
+.sb-icons button { flex: 1; max-width: 48px; aspect-ratio: 1; display: grid; place-items: center; padding: 0; border: 1px solid #f6d6e2; border-radius: 12px; background: #fff; cursor: pointer; box-shadow: 0 2px 6px rgba(186, 72, 120, .1); transition: transform .12s; }
+.sb-icons button:hover { transform: translateY(-2px); }
+.sb-icons svg { width: 26px; height: 26px; }
+.sb-go { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; padding: 11px 14px; border: 0; border-radius: 999px; font: inherit; font-size: 17px; font-weight: 900; color: #fff; cursor: pointer;
+  background: linear-gradient(180deg, #ff7aa6, #ec3f7b); box-shadow: 0 6px 14px rgba(236, 63, 123, .35), inset 0 1px 0 rgba(255, 255, 255, .4); }
+.sb-go i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #ec3f7b; font-style: normal; font-size: 17px; line-height: 1; }
+@media (max-width: 760px) { .style-box { order: 3; align-self: stretch; } }
