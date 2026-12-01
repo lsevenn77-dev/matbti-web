@@ -133,3 +133,18 @@ test('HTTP: 프리미엄 이용권 모의 구매 → 지갑에 무제한 표시'
     app.close();
   }
 });
+
+test('애드센스: /ads.txt 는 글자 파일로, 첫 화면에는 소유권 확인 태그', async () => {
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0' } });
+  const port = await app.listen(0);
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/ads.txt`);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /^text\/plain/);
+    assert.equal((await r.text()).trim(), 'google.com, pub-5910265378731607, DIRECT, f08c47fec0942fa0');
+    const html = await fetch(`http://127.0.0.1:${port}/`).then((x) => x.text());
+    assert.match(html, /<meta name="google-adsense-account" content="ca-pub-5910265378731607"/);
+  } finally {
+    app.close();
+  }
+});
