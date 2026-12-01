@@ -1386,7 +1386,13 @@ function openShop(kind) {
   renderShop();
   $('#shop-main').scrollTop = 0;
   try {
-    shop.preview ??= new CharacterPreview($('#shop-canvas'), { styles: st.info.styles });
+    if (!shop.preview) {
+      // 닫을 때 3D 화면을 정리하며 캔버스의 그래픽 연결도 끊으므로, 열 때마다 새 캔버스를 쓴다 (같은 캔버스면 두 번째부터 안 보임)
+      const old = $('#shop-canvas');
+      const fresh = old.cloneNode(false);
+      old.replaceWith(fresh);
+      shop.preview = new CharacterPreview(fresh, { styles: st.info.styles });
+    }
   } catch (e) {
     console.warn('shop preview failed', e);
     $('#shop-stage-msg').textContent = '이 기기에서는 3D 미리보기를 열 수 없어';
