@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=43" />
+  <link rel="stylesheet" href="/style.css?v=44" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body>
@@ -27,6 +27,7 @@
       <button type="button" data-tab="friends"><span aria-hidden="true">👥</span> 친구<i class="badge" id="badge-friends" hidden></i></button>
       <button type="button" data-tab="matches"><span aria-hidden="true">💗</span> <span class="lg">나의 </span>인연</button>
       <button type="button" data-tab="messages"><span aria-hidden="true">💬</span> 메시지<i class="badge" id="badge-msgs" hidden></i></button>
+      <button type="button" data-tab="shop"><span aria-hidden="true">🛍</span> 상점</button>
     </nav>
     <div class="tb-right">
       <button type="button" class="icon-btn" id="btn-sound-lobby" aria-label="소리 끄기">🔊</button>
@@ -273,6 +274,33 @@
       <button type="button" class="pill-btn" id="pi-no">거절</button>
     </div>
   </div>
+  <!-- 꾸미기 상점: 왼쪽 3D 미리보기, 오른쪽 상품 목록 -->
+  <div class="modal" id="modal-shop" hidden>
+    <div class="modal-card shop-modal">
+      <button type="button" class="modal-x" data-close aria-label="닫기">✕</button>
+      <h2>🛍 꾸미기 상점</h2>
+      <div class="shop-wrap">
+        <div class="shop-stage">
+          <canvas id="shop-canvas" aria-label="캐릭터 미리보기"></canvas>
+          <div class="shop-stage-msg" id="shop-stage-msg"></div>
+          <div class="shop-chat-sample" id="shop-chat-sample" hidden></div>
+          <div class="shop-chars">
+            <button type="button" id="shop-prev" aria-label="이전 캐릭터">‹</button>
+            <span id="shop-char-label">캐릭터 1/6</span>
+            <button type="button" id="shop-next" aria-label="다음 캐릭터">›</button>
+          </div>
+        </div>
+        <div class="shop-side">
+          <div class="seg-tabs" id="shop-tabs"></div>
+          <div class="shop-grid" id="shop-grid"></div>
+          <div class="shop-action" id="shop-action"></div>
+          <p class="tiny shop-msg" id="shop-msg"></p>
+        </div>
+      </div>
+      <p class="tiny muted shop-foot">꾸미기는 게임 결과에 영향이 없어요. 캐릭터는 게임마다 정해지고, 고른 머리색·옷 색이 그 캐릭터에 입혀져요. 장착한 꾸미기는 다음 게임부터 다른 사람에게도 보여요. 산 뒤 장착하지 않았다면 7일 안에 환불돼요. 장착했거나 게임에서 쓴 꾸미기는 환불이 제한돼요. <a href="/refund.html">환불정책</a></p>
+    </div>
+  </div>
+
   <div class="modal" id="modal-settings" hidden>
     <div class="modal-card narrow-modal">
       <button type="button" class="modal-x" data-close aria-label="닫기">✕</button>
@@ -358,7 +386,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=55"></script>
+  <script type="module" src="/app.js?v=56"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
 </body>
 </html>

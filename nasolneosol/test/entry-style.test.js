@@ -56,7 +56,7 @@ test('HTTP: 모의 광고는 끝까지(설정 초) 봐야 입장 1회, 입장권
     // 꾸미기
     const ok = await call('/api/me/style', { name: 'pink', chat: 'blue' });
     assert.equal(ok.status, 200);
-    assert.deepEqual(ok.body.profile.style, { name: 'pink', chat: 'blue' });
+    assert.deepEqual(ok.body.profile.style, { name: 'pink', chat: 'blue', hair: 'default', outfit: 'default' });
     const locked = await call('/api/me/style', { name: 'gold' });
     assert.equal(locked.status, 402);
     assert.equal(locked.body.locked, true);

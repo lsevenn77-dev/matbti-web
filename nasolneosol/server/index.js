@@ -30,7 +30,7 @@ import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
 import { toWebp } from './photo.js';
 import { formGroup, needFor } from './matcher.js';
 import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct, earnAdEntry, AD_PER_DAY } from './wallet.js';
-import { NAME_STYLES, CHAT_STYLES, checkStyle } from './cosmetics.js';
+import { NAME_STYLES, CHAT_STYLES, HAIR_COLORS, OUTFIT_COLORS, DEFAULT_STYLE, STYLE_KINDS, checkStyle, shopItem, owns, grantItem, markUsed, danceList, shopStatus, styleForRoom, catalog } from './cosmetics.js';
 import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthorizeUrl, SocialAuthError } from './social.js';
 import { payConfig, newOrderId, niceApprove } from './payments.js';
 import { Relations, RelationError } from './relations.js';
@@ -412,7 +412,10 @@ export function createServer(opts = {}) {
     });
     const members = chosen.map((c) => {
       const u = store.get(c.userId);
-      return { userId: u.id, profile: u.profile, isBot: u.isBot };
+      // 꾸미기는 산 것만 방에 넘긴다. 게임에 들어간 순간 갖고 있는 춤은 쓴 것으로 본다 (환불 기준)
+      const dances = danceList(u);
+      if (!u.isBot) for (const d of dances) markUsed(u, `dance:${d}`);
+      return { userId: u.id, profile: u.profile, isBot: u.isBot, style: styleForRoom(u), dances };
     });
     const room = new Room({ id, config, members, timeScale, voice });
     // 봇(개발·시험용)의 프로필 사진: 방에서 맡은 자리(성별 순서)마다 정해진 인물 사진 (첫인상·자기소개·결과 화면에서 보임)
@@ -864,8 +867,15 @@ export function createServer(opts = {}) {
       leave: leaveState(u),
       inRoom: userRoom.has(u.id),
       wallet: entryStatus(u),
+      shop: shopStatus(u),
       linked: (u.identities ?? []).map((k) => k.split(':')[0]),
     };
+  }
+
+  /** 결제된 주문의 상품 지급: 꾸미기 상품이면 계정에 넣고, 아니면 입장권 */
+  function grantOrder(u, o) {
+    if (shopItem(o.product)) grantItem(u, o.product, o.orderId);
+    else grantProduct(u, o.product);
   }
 
   function readForm(req) {
@@ -1049,13 +1059,14 @@ export function createServer(opts = {}) {
         const u = authUser(req);
         if (!u) return json(res, 401, { error: '로그인이 필요하다' });
         const body = await readBody(req, 1024);
-        const next = { ...(u.profile.style ?? { name: 'default', chat: 'default' }) };
-        for (const kind of ['name', 'chat']) {
+        const next = { ...DEFAULT_STYLE, ...(u.profile.style ?? {}) };
+        for (const kind of STYLE_KINDS) {
           if (body[kind] == null) continue;
-          const c = checkStyle(kind, body[kind]);
+          const c = checkStyle(kind, body[kind], u);
           if (c.locked) metrics.interest(u.id, `${kind}:${body[kind]}`);
           if (!c.ok) return json(res, c.locked ? 402 : 400, { error: c.error, locked: !!c.locked });
           next[kind] = String(body[kind]);
+          markUsed(u, `${kind}:${next[kind]}`); // 산 상품을 처음 장착한 때 (환불 기준)
         }
         store.updateProfile(u.id, { style: next });
         return json(res, 200, meResponse(u));
@@ -1258,9 +1269,12 @@ export function createServer(opts = {}) {
         const u = authUser(req);
         if (!u) return json(res, 401, { error: '로그인이 필요하다' });
         const body = await readBody(req, 4096);
-        const prod = PRODUCTS[body.product];
+        // 상품: 꾸미기 상점('hair:pink' 등) 또는 (판매 종료) 입장권
+        const item = shopItem(body.product);
+        const prod = item ?? PRODUCTS[body.product];
         if (!prod) return json(res, 400, { error: '알 수 없는 상품' });
-        if (!prod.onSale) return json(res, 410, { error: '입장권 판매는 끝났어. 하루 무료 입장과 광고 입장을 이용해 줘' });
+        if (!item && !prod.onSale) return json(res, 410, { error: '입장권 판매는 끝났어. 하루 무료 입장과 광고 입장을 이용해 줘' });
+        if (item && owns(u, item.kind, item.key)) return json(res, 409, { error: '이미 갖고 있어' });
         const realPay = !!(pay.clientKey && pay.secretKey);
         if (!realPay && !devTools) return json(res, 503, { error: '결제 준비 중이야' });
         // 결제한 입장권이 사라지지 않도록, 실제 결제는 간편 로그인 계정이 연결된 사람만
@@ -1281,7 +1295,7 @@ export function createServer(opts = {}) {
         const o = store.orders.get(String(body.orderId ?? ''));
         if (!u || !o || o.userId !== u.id || o.mode !== 'mock') return json(res, 404, { error: '주문을 찾을 수 없어' });
         if (o.status !== 'paid') {
-          grantProduct(u, o.product);
+          grantOrder(u, o);
           metrics.paid(u.id, o.product);
           o.status = 'paid';
           o.paidAt = Date.now();
@@ -1306,7 +1320,7 @@ export function createServer(opts = {}) {
             if (Number(f.amount) !== o.amount) throw new Error('금액 불일치');
             const r = await niceApprove(pay, String(f.tid), o.amount);
             const u = store.get(o.userId);
-            grantProduct(u, o.product);
+            grantOrder(u, o);
             metrics.paid(u.id, o.product);
             Object.assign(o, { status: 'paid', paidAt: Date.now(), tid: String(f.tid), receiptUrl: r.receiptUrl ?? null });
             store.saveOrder(o);
@@ -1341,7 +1355,8 @@ export function createServer(opts = {}) {
             apple: social.appleAudiences[0] ?? null,
           },
           pay: { nice: !!(pay.clientKey && pay.secretKey), mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
-          styles: { name: NAME_STYLES, chat: CHAT_STYLES },
+          styles: { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS },
+          shop: catalog(),
           // 자동 업데이트가 게임 중에는 재시작하지 않도록: 사람이 들어 있는 진행 중인 방 수
           managedCapacity:managed,
           activeRooms: [...rooms.values()].filter(({room})=>room.phase!=='ended' &&

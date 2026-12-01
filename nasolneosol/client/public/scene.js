@@ -124,8 +124,9 @@ function mesh(geo, color, { cast = true, receive = false, ...opts } = {}) {
 }
 
 export class GameScene {
-  constructor(canvas, { onTapCharacter, onTapFloor }) {
+  constructor(canvas, { onTapCharacter, onTapFloor, styles = null }) {
     this.canvas = canvas;
+    this.styles = styles; // 꾸미기 색표 (서버 /api/info styles: 머리색·옷 색 아이디 → 색)
     this.onTapCharacter = onTapCharacter;
     this.onTapFloor = onTapFloor;
     // 폰(터치 기기)은 발열·배터리를 위해 해상도·그림자·프레임을 낮춘다
@@ -998,7 +999,15 @@ export class GameScene {
 
   // ───────── 캐릭터 ─────────
   makeCharacter(p) {
-    const L = LOOKS[p.characterId] ?? LOOKS.c01;
+    const L = { ...(LOOKS[p.characterId] ?? LOOKS.c01) };
+    // 상점 꾸미기: 코드 캐릭터(모델을 못 받았을 때)도 머리색·윗옷 색을 바꿔 보인다
+    const hairHex = this.styles?.hair?.[p.style?.hair]?.color;
+    const topHex = this.styles?.outfit?.[p.style?.outfit]?.color;
+    if (hairHex) L.hairC = hairHex;
+    if (topHex) {
+      L.topC = topHex;
+      if (L.bottom === 'dress') L.botC = topHex;
+    }
     const root = new THREE.Group();
     const body = new THREE.Group(); // 앉기·통통 효과용
     root.add(body);
@@ -1171,7 +1180,7 @@ export class GameScene {
     root.traverse((o) => (o.userData.pid = p.id));
     root.scale.setScalar(1.05);
     void female;
-    return { group: root, body, legs, arms, head, target: new THREE.Vector3(), face: 0, voiceRing, ring, label, badges, alias: p.alias, gender: p.gender, nameStyle: p.style?.name, sit: false, phase: Math.random() * 6 };
+    return { group: root, body, legs, arms, head, target: new THREE.Vector3(), face: 0, voiceRing, ring, label, badges, alias: p.alias, gender: p.gender, nameStyle: p.style?.name, style: p.style ?? null, sit: false, phase: Math.random() * 6 };
   }
 
   addHair(head, L) {
@@ -1728,7 +1737,18 @@ export class GameScene {
       c.mixer = new THREE.AnimationMixer(model);
       c.clips = gltf.animations;
     }
+    this.applyLook(c);
     console.info('model attached', c.characterId, 'bones', bones.length, 'legs', legs.map((b) => b.name), 'arms', arms.map((b) => b.name), 'clips', gltf.animations.map((a) => a.name));
+  }
+
+  /** 상점 꾸미기(머리색·윗옷 색)를 3D 모델에 입힌다 */
+  applyLook(c) {
+    const gltf = this.models[c.characterId];
+    if (!gltf || !c.modelRoot) return;
+    const hair = this.styles?.hair?.[c.style?.hair]?.color ?? null;
+    const top = this.styles?.outfit?.[c.style?.outfit]?.color ?? null;
+    if (!hair && !top && !c.tint) return;
+    tintModel(c, gltf, this.renderer, LOOKS[c.characterId] ?? LOOKS.c01, hair, top);
   }
 
   // ───────── 서버 상태 반영 ─────────
@@ -3009,4 +3029,390 @@ function starTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// ───────── 상점 꾸미기: 머리색·윗옷 색 바꾸기 ─────────
+// 생성 모델은 메시 1개 + 텍스처 1장이라 머리카락·옷이 따로 나뉘어 있지 않다. 그래서
+//  1) 뼈 가중치로 영역을 나눈다: 머리 뼈 → 머리카락 후보(얼굴 앞쪽은 뺌), 몸통·어깨·팔·골반·허벅지 뼈 → 윗옷 후보
+//  2) 텍스처를 작은 화면에 한 번 그려 색을 읽고, 영역 안에서 넓게 쓰인 색 중 시안 색(LOOKS)과 가까운 색을 '원래 색'으로 정한다
+//  3) 셰이더에서 영역 안 + 원래 색과 가까운 픽셀만 새 색으로 바꾼다 (밝기 차이는 남겨 음영·결이 보이게)
+// 모델(gltf)마다 한 번만 계산해 기억한다. 같은 모델을 쓰는 캐릭터는 영역 정보를 같이 쓰고 재질만 따로 갖는다.
+const TINT_TEX = 256;
+
+function readTexturePixels(renderer, tex) {
+  const rt = new THREE.WebGLRenderTarget(TINT_TEX, TINT_TEX);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    // 텍스처는 sRGB 로 읽혀 선형 값이 되므로 다시 sRGB 로 바꿔 저장 (8비트에서 어두운 색이 뭉개지지 않게)
+    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { vec3 c = texture2D(map, vUv).rgb; gl_FragColor = vec4(pow(max(c, vec3(0.0)), vec3(1.0 / 2.2)), 1.0); }',
+    depthTest: false,
+    depthWrite: false,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+  const sc = new THREE.Scene();
+  sc.add(quad);
+  const prev = renderer.getRenderTarget();
+  const px = new Uint8Array(TINT_TEX * TINT_TEX * 4);
+  try {
+    renderer.setRenderTarget(rt);
+    renderer.render(sc, new THREE.Camera());
+    renderer.readRenderTargetPixels(rt, 0, 0, TINT_TEX, TINT_TEX, px);
+  } finally {
+    renderer.setRenderTarget(prev);
+    rt.dispose();
+    mat.dispose();
+    quad.geometry.dispose();
+  }
+  return px;
+}
+
+const hexRgb = (hex) => {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+};
+const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** 후보 픽셀 색들에서 '원래 색' 찾기: 16단계로 묶어 넓게 쓰인 묶음 중 시안 색과 가장 가까운 것 → 그 근처 평균 */
+function pickRefColor(cols, hint) {
+  if (cols.length < 20) return null;
+  const bins = new Map();
+  for (const c of cols) {
+    const k = ((c[0] * 15.99) | 0) * 256 + ((c[1] * 15.99) | 0) * 16 + ((c[2] * 15.99) | 0);
+    bins.set(k, (bins.get(k) ?? 0) + 1);
+  }
+  const top = [...bins.entries()].sort((a, b) => b[1] - a[1]).filter(([, n], i) => i === 0 || n >= cols.length * 0.06).slice(0, 5);
+  const center = (k) => [((k >> 8) + 0.5) / 16, (((k >> 4) & 15) + 0.5) / 16, ((k & 15) + 0.5) / 16];
+  const h = hint ? hexRgb(hint) : null;
+  let best = top[0][0];
+  if (h) best = top.reduce((a, [k]) => (dist3(center(k), h) < dist3(center(a), h) ? k : a), best);
+  // 묶음 경계에 걸친 색까지 포함해 평균
+  let ref = center(best);
+  for (let it = 0; it < 2; it++) {
+    const near = cols.filter((c) => dist3(c, ref) < 0.12);
+    if (!near.length) break;
+    ref = [0, 1, 2].map((i) => near.reduce((s, c) => s + c[i], 0) / near.length);
+  }
+  // 원래 색 근처 픽셀이 퍼진 정도로 허용 폭을 정한다 (결·음영이 많은 머리는 넓게)
+  const ds = cols.map((c) => dist3(c, ref)).filter((d) => d < 0.3).sort((a, b) => a - b);
+  const tol = Math.min(0.26, Math.max(0.14, (ds[Math.floor(ds.length * 0.7)] ?? 0.1) * 1.6));
+  return { ref, tol, share: ds.length / cols.length };
+}
+
+function buildTintInfo(gltf, renderer, look) {
+  if (gltf.userData.tint !== undefined) return gltf.userData.tint;
+  gltf.userData.tint = null;
+  let mesh = null;
+  gltf.scene.traverse((o) => o.isSkinnedMesh && !mesh && (mesh = o));
+  const g = mesh?.geometry;
+  const A = g?.attributes;
+  if (!mesh?.material?.map || !A?.uv || !A.skinIndex || !A.skinWeight || !A.normal) return null;
+  let px;
+  try {
+    px = readTexturePixels(renderer, mesh.material.map);
+  } catch (e) {
+    console.warn('tint: texture read failed', e);
+    return null;
+  }
+  const names = mesh.skeleton.bones.map((b) => b.name);
+  // 윗옷 아랫단은 골반·허벅지 뼈에 붙어 있어서 함께 넣는다 (바지·치마는 색이 달라 원래 색 비교에서 빠진다)
+  const grp = names.map((n) => {
+    if (/^(head|head_end|headfront)$/i.test(n)) return 'head';
+    if (/spine|shoulder|^(left|right)arm$|forearm|hips/i.test(n)) return 'top';
+    if (/upleg/i.test(n)) return 'leg';
+    return null;
+  });
+  const n = A.position.count;
+  const dom = new Int8Array(n); // 0 없음, 1 머리, 2 윗옷, 3 허벅지
+  const v = new THREE.Vector3();
+  const hb = new THREE.Box3();
+  for (let i = 0; i < n; i++) {
+    let bi = 0;
+    let bw = -1;
+    for (let k = 0; k < 4; k++) {
+      const w = A.skinWeight.getComponent(i, k);
+      if (w > bw) {
+        bw = w;
+        bi = A.skinIndex.getComponent(i, k);
+      }
+    }
+    const gname = grp[bi];
+    dom[i] = gname === 'head' ? 1 : gname === 'top' ? 2 : gname === 'leg' ? 3 : 0;
+    if (dom[i] === 1) hb.expandByPoint(v.fromBufferAttribute(A.position, i));
+  }
+  // 얼굴 앞쪽(눈·눈썹·입)은 머리카락 후보에서 뺀다: 머리 상자의 앞쪽 가운데, 이마 아래
+  const hs = hb.getSize(new THREE.Vector3());
+  const hc = hb.getCenter(new THREE.Vector3());
+  const nv = new THREE.Vector3();
+  const sample = (i) => {
+    const u = A.uv.getX(i);
+    const w = A.uv.getY(i);
+    const x = Math.min(TINT_TEX - 1, Math.max(0, Math.floor((u - Math.floor(u)) * TINT_TEX)));
+    const y = Math.min(TINT_TEX - 1, Math.max(0, Math.floor((w - Math.floor(w)) * TINT_TEX)));
+    const o = (y * TINT_TEX + x) * 4;
+    return [px[o] / 255, px[o + 1] / 255, px[o + 2] / 255];
+  };
+  // 허벅지 뼈: 원피스가 아니면 윗옷 아랫단이 닿는 위쪽만 (아래는 맨다리·치마)
+  const legBox = new THREE.Box3();
+  for (let i = 0; i < n; i++) if (dom[i] === 3) legBox.expandByPoint(v.fromBufferAttribute(A.position, i));
+  const legCut = look?.bottom === 'dress' ? -Infinity : legBox.min.y + (legBox.max.y - legBox.min.y) * 0.6;
+  const region = new Float32Array(n * 2);
+  const hairCols = [];
+  const topCols = [];
+  const skinCols = [];
+  const topIdx = [];
+  for (let i = 0; i < n; i++) {
+    if (dom[i] === 1) {
+      v.fromBufferAttribute(A.position, i);
+      nv.fromBufferAttribute(A.normal, i);
+      const ry = (v.y - hb.min.y) / Math.max(hs.y, 1e-4);
+      // 앞머리는 이마 위라 남기고, 눈썹 아래 얼굴만 뺀다
+      const face = nv.z > 0.2 && v.z > hc.z + hs.z * 0.1 && ry < 0.5 && Math.abs(v.x - hc.x) < hs.x * 0.3;
+      if (face) {
+        skinCols.push(sample(i));
+        continue;
+      }
+      region[i * 2] = 1;
+      hairCols.push(sample(i));
+      // 목 둘레(후드·옷깃)는 머리 뼈에 붙어 있어도 윗옷 후보
+      if (ry < 0.2) region[i * 2 + 1] = 1;
+    } else if (dom[i] === 2 || (dom[i] === 3 && v.fromBufferAttribute(A.position, i).y > legCut)) {
+      topIdx.push(i);
+    }
+  }
+  const hair = pickRefColor(hairCols, look?.hairC);
+  // 어깨·등으로 내려온 긴 머리는 몸통 뼈에 붙어 있다: 머리색에 훨씬 가까운 점은 머리카락으로
+  // (짧은 머리 캐릭터는 하지 않는다: 어두운 재킷 그늘이 검은 머리로 잘못 잡힘)
+  const topHint = look?.topC ? hexRgb(look.topC) : null;
+  const longHair = ['long', 'ponytail', 'bob', 'short', 'curly'].includes(look?.hair);
+  for (const i of topIdx) {
+    const col = sample(i);
+    const dh = hair ? dist3(col, hair.ref) : 9;
+    if (longHair && hair && topHint && dh < hair.tol && dh < dist3(col, topHint) * 0.6) {
+      region[i * 2] = 1;
+      continue;
+    }
+    region[i * 2 + 1] = 1;
+    topCols.push(col);
+  }
+  const top = pickRefColor(topCols, look?.topC);
+  const skin = pickRefColor(skinCols, SKIN);
+  g.setAttribute('tintRegion', new THREE.BufferAttribute(region, 2));
+  const info = { hair, top, skin: skin?.ref ?? hexRgb(SKIN) };
+  console.info('tint info', look?.hair, JSON.stringify({ hair: hair && { ref: hair.ref.map((x) => +x.toFixed(3)), tol: +hair.tol.toFixed(3) }, top: top && { ref: top.ref.map((x) => +x.toFixed(3)), tol: +top.tol.toFixed(3) } }));
+  gltf.userData.tint = info;
+  return info;
+}
+
+const TINT_GLSL = /* glsl */ `
+uniform vec3 tHairRef; uniform vec3 tHairTo; uniform float tHairOn; uniform float tHairTol;
+uniform vec3 tTopRef; uniform vec3 tTopTo; uniform float tTopOn; uniform float tTopTol;
+uniform vec3 tSkin;
+varying vec2 vTintRegion;
+vec4 nsnsTint(vec3 c, float region, vec3 refS, vec3 toS, float tol) {
+  vec3 cs = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+  float d = distance(cs, refS);
+  float m = region * (1.0 - smoothstep(tol, tol * 1.7, d));
+  m *= smoothstep(-0.01, 0.04, distance(cs, tSkin) - d); // 피부색에 더 가까운 픽셀(팔·다리·목)은 그대로
+  float lc = dot(cs, vec3(0.299, 0.587, 0.114));
+  float lr = dot(refS, vec3(0.299, 0.587, 0.114));
+  vec3 ns = clamp(toS + (lc - lr) * 0.85, 0.0, 1.0);
+  return vec4(pow(ns, vec3(2.2)), m);
+}
+`;
+
+/** 캐릭터 c 의 모델에 머리색(hairHex)·윗옷 색(topHex)을 입힌다. null 이면 원래 색 */
+export function tintModel(c, gltf, renderer, look, hairHex, topHex) {
+  const info = buildTintInfo(gltf, renderer, look);
+  if (!info || !c.modelRoot) return;
+  let mesh = null;
+  c.modelRoot.traverse((o) => o.isSkinnedMesh && !mesh && (mesh = o));
+  if (!mesh) return;
+  if (!c.tint) {
+    const V = (a) => new THREE.Vector3(...(a ?? [0, 0, 0]));
+    const u = {
+      tHairRef: { value: V(info.hair?.ref) }, tHairTo: { value: V() }, tHairOn: { value: 0 }, tHairTol: { value: info.hair?.tol ?? 0.15 },
+      tTopRef: { value: V(info.top?.ref) }, tTopTo: { value: V() }, tTopOn: { value: 0 }, tTopTol: { value: info.top?.tol ?? 0.15 },
+      tSkin: { value: V(info.skin) },
+    };
+    const m = mesh.material.clone();
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = 'attribute vec2 tintRegion;\nvarying vec2 vTintRegion;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTintRegion = tintRegion;');
+      sh.fragmentShader = TINT_GLSL + sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        // 두 색 모두 원래 텍스처 색으로 판단한다 (바꾼 머리색이 옷의 원래 색과 비슷해 한 번 더 바뀌지 않게)
+        `#include <map_fragment>
+  vec3 tint0 = diffuseColor.rgb;
+  if (tHairOn > 0.5) { vec4 h = nsnsTint(tint0, vTintRegion.x, tHairRef, tHairTo, tHairTol); diffuseColor.rgb = mix(diffuseColor.rgb, h.rgb, h.a); }
+  if (tTopOn > 0.5) { vec4 o = nsnsTint(tint0, vTintRegion.y, tTopRef, tTopTo, tTopTol); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a); }`,
+      );
+    };
+    m.customProgramCacheKey = () => 'nsns-tint';
+    mesh.material = m;
+    c.tint = u;
+  }
+  const set = (on, to, hex, ok) => {
+    on.value = hex && ok ? 1 : 0;
+    if (hex) to.value.set(...hexRgb(hex));
+  };
+  set(c.tint.tHairOn, c.tint.tHairTo, hairHex, !!info.hair);
+  set(c.tint.tTopOn, c.tint.tTopTo, topHex, !!info.top);
+}
+
+/** 캐릭터 모델 하나만 받아 해석 (상점 미리보기용). 받아 둔 파일이 기기에 있으면 그것을 쓴다 */
+async function loadOneModel(cid, loader) {
+  const manifest = await fetch('/models/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {}));
+  const entry = manifest[cid];
+  if (!entry) throw new Error(`모델 없음 ${cid}`);
+  const spec = typeof entry === 'string' ? { url: entry } : entry;
+  const data = await modelFile(spec.url, await openModelCache());
+  const gltf = await loader.parseAsync(data, '');
+  gltf.spec = spec;
+  if (spec.mipmaps === false) disableMipmaps(gltf);
+  return gltf;
+}
+
+// ───────── 상점 미리보기: 캐릭터 한 명을 띄워 명찰·머리색·옷 색·춤을 바로 보여준다 ─────────
+export class CharacterPreview {
+  constructor(canvas, { styles }) {
+    this.canvas = canvas;
+    this.styles = styles;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight('#fff6e8', '#b59f86', 1.7));
+    const sun = new THREE.DirectionalLight('#fff3dd', 2.2);
+    sun.position.set(2.5, 5, 4);
+    this.scene.add(sun);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1.25, 40), new THREE.MeshBasicMaterial({ color: '#f1dcc4', transparent: true, opacity: 0.8 }));
+    floor.rotation.x = -Math.PI / 2;
+    this.scene.add(floor);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    this.camera.position.set(0, 1.55, 6.4);
+    this.camera.lookAt(0, 1.2, 0);
+    this.models = {};
+    this.clock = new THREE.Clock();
+    this.turn = 0;
+    this.look = { alias: '나', gender: 'male', style: {} };
+    // 끌어서 돌려 보기
+    let drag = null;
+    canvas.addEventListener('pointerdown', (e) => (drag = { x: e.clientX, t: this.turn }));
+    this.onUp = () => (drag = null);
+    addEventListener('pointerup', this.onUp);
+    canvas.addEventListener('pointermove', (e) => drag && (this.turn = drag.t + (e.clientX - drag.x) * 0.012));
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  resize() {
+    const w = this.canvas.clientWidth || 300;
+    const h = this.canvas.clientHeight || 300;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** 캐릭터 바꾸기 (게임에서는 캐릭터가 판마다 정해진다) */
+  async show(cid) {
+    this.cid = cid;
+    this.onState?.('loading');
+    try {
+      this.models[cid] ??= await loadOneModel(cid, this.gltfLoader());
+    } catch (e) {
+      console.warn('preview model failed', cid, e);
+      if (this.cid === cid) this.onState?.('failed');
+      return;
+    }
+    if (this.cid !== cid || this.disposed) return;
+    if (this.c) this.scene.remove(this.c.group);
+    const c = { characterId: cid, group: new THREE.Group(), body: new THREE.Group(), alias: this.look.alias, gender: this.look.gender, nameStyle: this.look.style.name, style: this.look.style, phase: 0 };
+    this.scene.add(c.group);
+    this.c = c;
+    this.attachModel(c);
+    this.onState?.('ready');
+  }
+
+  /** 미리볼 꾸미기 (명찰·머리색·옷 색) */
+  setLook({ alias, gender, style }) {
+    this.look = { alias: alias ?? this.look.alias, gender: gender ?? this.look.gender, style: { ...style } };
+    const c = this.c;
+    if (!c) return;
+    c.style = this.look.style;
+    this.applyLook(c);
+    if (c.nameStyle !== this.look.style.name || c.alias !== this.look.alias) {
+      c.nameStyle = this.look.style.name;
+      c.alias = this.look.alias;
+      const mb = c.mBadges;
+      if (mb) {
+        const old = mb.nb;
+        const nb = makeBadges(c.alias, c.gender, c.nameStyle);
+        nb.front.position.copy(old.front.position);
+        nb.back.position.copy(old.back.position);
+        c.model.remove(old.front, old.back);
+        old.front.material.map?.dispose();
+        old.front.material.dispose();
+        c.model.add(nb.front, nb.back);
+        mb.nb = nb;
+      }
+    }
+  }
+
+  dance(kind) {
+    const c = this.c;
+    if (!c || !DANCES[kind]) return;
+    this.turn = 0;
+    if (DANCES[kind].clip) return this.startClipDance(c, kind);
+    this.stopClipDance(c);
+    c.dance = { kind, t: 0, dur: DANCES[kind].dur };
+    if (kind === 'dance3') this.showHearts(c);
+  }
+
+  frame() {
+    const dt = Math.min(0.05, this.clock.getDelta());
+    const t = this.clock.elapsedTime;
+    const c = this.c;
+    if (c?.model) {
+      c.group.rotation.y += (this.turn - c.group.rotation.y) * Math.min(1, dt * 10);
+      const q = new THREE.Quaternion();
+      const X = new THREE.Vector3(1, 0, 0);
+      const dn = c.dance && !c.dance.clip ? dancePose(c.dance.kind, c.dance.t, null) : null;
+      if (c.dance) {
+        c.dance.t += dt;
+        if (c.dance.t >= c.dance.dur) {
+          if (c.dance.clip) this.stopClipDance(c);
+          c.dance = null;
+        }
+      }
+      c.boneLegs?.forEach(({ b, rest }, i) => b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, dn?.legs[i] ?? 0)));
+      c.boneKnees?.forEach(({ b, rest }, i) => b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, dn?.knees[i] ?? 0)));
+      c.boneArms?.forEach(({ b, rest }, i) => {
+        b.quaternion.copy(rest);
+        if (!dn) return;
+        b.quaternion.multiply(q.setFromAxisAngle(X, dn.armX[i]));
+        b.quaternion.multiply(q.setFromAxisAngle(Z_AXIS, (i === 0 ? 1 : -1) * -CLAP.side * dn.armOut[i]));
+      });
+      c.model.rotation.z = dn ? dn.sway : 0;
+      c.model.rotation.y = dn ? dn.spin : 0;
+      c.model.position.y = dn ? dn.bounce : Math.sin(t * 2) * 0.012;
+      this.updateHearts(c, dt, t);
+      c.mixer?.update(dt);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose() {
+    this.disposed = true;
+    removeEventListener('pointerup', this.onUp);
+    this.renderer.setAnimationLoop(null);
+    this.renderer.dispose();
+    this.renderer.forceContextLoss?.();
+    this.ktx2?.dispose();
+  }
+}
+// 게임 화면과 같은 방법으로 모델을 붙이고 꾸미기·춤을 보여준다
+for (const k of ['gltfLoader', 'attachModel', 'applyLook', 'loadDanceClip', 'startClipDance', 'stopClipDance', 'heartSprite', 'showHearts', 'updateHearts']) {
+  CharacterPreview.prototype[k] = GameScene.prototype[k];
 }

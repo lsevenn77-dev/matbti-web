@@ -56,7 +56,9 @@ export class Room {
         alias: ALIASES[g][idx],
         characterId: CHARACTERS[slot % CHARACTERS.length].id,
         profile: m.profile, // 비공개 필드 포함 — viewFor 에서만 걸러서 내보낸다
-        style: m.profile.style ? { name: m.profile.style.name, chat: m.profile.style.chat } : null,
+        // 꾸미기: 서버(index.js)가 산 것만 걸러서 넘긴다 (styleForRoom). 시험 등에서 직접 만들면 프로필 값 그대로
+        style: m.style ?? (m.profile.style ? { name: m.profile.style.name, chat: m.profile.style.chat } : null),
+        dances: m.dances ?? null, // 쓸 수 있는 춤 (null 이면 제한 없음: 봇·시험)
         connected: false,
         revealed: false,
         pos: null,
@@ -770,6 +772,7 @@ export class Room {
   act_emote(p, { kind, x, z, face, y }) {
     if (!this.canRoam(p.id)) return fail('지금은 할 수 없다');
     if (!['sit', 'lie', 'stand', 'jump', 'dance1', 'dance2', 'dance3', 'dance4'].includes(kind)) return fail('알 수 없는 동작');
+    if (kind.startsWith('dance') && p.dances && !p.dances.includes(kind)) return fail('상점에서 산 춤만 출 수 있어');
     const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
     const ev = { type: 'emote', id: p.id, kind, x: clamp(num(x), WORLD.minX, WORLD.maxX), z: clamp(num(z), WORLD.minZ, WORLD.maxZ), face: num(face), y: clamp(num(y), 0, 1) };
     if (kind === 'sit' || kind === 'lie') p.pos = { x: ev.x, z: ev.z };
@@ -928,7 +931,7 @@ export class Room {
       phaseEndsAt: this.phaseEndsAt,
       voterGender: this.voterGender, // 1차 데이트 = 이 성별의 첫인상 선택
       secondGender: this.secondGender, // 2차 데이트 = 이 성별의 첫인상 선택
-      me: { ...this.publicProfile(pid), private: { age: me.profile.age, job: me.profile.job, region: me.profile.region } },
+      me: { ...this.publicProfile(pid), private: { age: me.profile.age, job: me.profile.job, region: me.profile.region }, dances: me.dances },
       participants: [...this.participants.keys()].map((id) => this.publicProfile(id)),
       zones: Object.fromEntries([...this.participants.keys()].map((id) => [id, this.zoneOf(id)])),
       roaming: [...this.participants.keys()].filter((id) => this.canRoam(id)),

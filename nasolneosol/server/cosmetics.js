@@ -1,28 +1,120 @@
-// 꾸미기: 명찰(이름표) 색, 채팅 글씨 색. 게임 결과에는 영향이 없다.
-// free: 누구나 바로 쓸 수 있음 / free:false 는 유료 예정 — 지금은 고르면 "준비 중" 안내와 함께 관심 수만 센다
+// 꾸미기: 명찰(이름표) 색, 채팅 글씨 색, 머리색, 옷 색, 춤. 게임 결과에는 영향이 없다.
+// free: 누구나 바로 쓸 수 있음 / krw: 상점에서 파는 값 (산 것만 쓸 수 있다)
+// 산 것은 user.shop.owned['종류:아이디'] = { at, orderId, usedAt } 로 계정에 남는다.
+export const SHOP_PRICE = 1000;
+
 export const NAME_STYLES = {
   default: { label: '기본', free: true },
   pink: { label: '분홍', bg: '#ffd6e5', fg: '#9a2f5a', free: true },
   sky: { label: '하늘', bg: '#d6ecff', fg: '#1f4f86', free: true },
-  gold: { label: '골드', bg: '#ffe08a', fg: '#6b4a00', border: '#d9a400', free: false },
-  lavender: { label: '라벤더', bg: '#e5d9ff', fg: '#4b2f8f', free: false },
-  mint: { label: '민트', bg: '#c9f2e3', fg: '#1d6b52', free: false },
-  coral: { label: '코랄', bg: '#ffc9b8', fg: '#8a3218', free: false },
+  gold: { label: '골드', bg: '#ffe08a', fg: '#6b4a00', border: '#d9a400', krw: SHOP_PRICE },
+  lavender: { label: '라벤더', bg: '#e5d9ff', fg: '#4b2f8f', krw: SHOP_PRICE },
+  mint: { label: '민트', bg: '#c9f2e3', fg: '#1d6b52', krw: SHOP_PRICE },
+  coral: { label: '코랄', bg: '#ffc9b8', fg: '#8a3218', krw: SHOP_PRICE },
 };
 // 채팅창(밝은 배경)에서도 읽히는 진한 색만
 export const CHAT_STYLES = {
   default: { label: '기본', free: true },
   pink: { label: '분홍', color: '#d6336c', free: true },
   blue: { label: '파랑', color: '#1c7ed6', free: true },
-  purple: { label: '보라', color: '#7048e8', free: false },
-  green: { label: '초록', color: '#2b8a3e', free: false },
-  orange: { label: '주황', color: '#e8590c', free: false },
+  purple: { label: '보라', color: '#7048e8', krw: SHOP_PRICE },
+  green: { label: '초록', color: '#2b8a3e', krw: SHOP_PRICE },
+  orange: { label: '주황', color: '#e8590c', krw: SHOP_PRICE },
+};
+// 3D 캐릭터 머리카락 색 (캐릭터는 게임마다 정해지고, 고른 색을 그 캐릭터 머리에 입힌다)
+export const HAIR_COLORS = {
+  default: { label: '원래 색', free: true },
+  blonde: { label: '금발', color: '#e9c46a', krw: SHOP_PRICE },
+  pink: { label: '핑크', color: '#f4a3c0', krw: SHOP_PRICE },
+  ash: { label: '애쉬블루', color: '#8fa8c8', krw: SHOP_PRICE },
+  wine: { label: '와인', color: '#9b3550', krw: SHOP_PRICE },
+  silver: { label: '은발', color: '#dcdde3', krw: SHOP_PRICE },
+};
+// 3D 캐릭터 윗옷 색 (원피스 캐릭터는 원피스 전체)
+export const OUTFIT_COLORS = {
+  default: { label: '원래 색', free: true },
+  white: { label: '화이트', color: '#f3f0e8', krw: SHOP_PRICE },
+  black: { label: '블랙', color: '#34343c', krw: SHOP_PRICE },
+  red: { label: '레드', color: '#d8474a', krw: SHOP_PRICE },
+  navy: { label: '네이비', color: '#2f4377', krw: SHOP_PRICE },
+  mint: { label: '민트', color: '#86d3b6', krw: SHOP_PRICE },
+};
+// 춤 (게임 안 자유 이동 중 "춤" 버튼). 아이디는 room.js act_emote · scene.js DANCES 와 같다
+export const DANCE_ITEMS = {
+  dance1: { label: '흔들흔들', icon: '💃', free: true },
+  dance2: { label: '빙글빙글', icon: '🌀', krw: SHOP_PRICE },
+  dance3: { label: '하트 뿅', icon: '💗', krw: SHOP_PRICE },
+  dance4: { label: '러브유 팝', icon: '🎵', krw: 1500, best: true }, // 녹화된 동작이라 움직임이 자연스러움
 };
 
-/** 고른 꾸미기 검사. 유료(아직 준비 중) 색이면 locked */
-export function checkStyle(kind, id) {
-  const table = kind === 'name' ? NAME_STYLES : kind === 'chat' ? CHAT_STYLES : null;
-  if (!table || !Object.hasOwn(table, String(id))) return { ok: false, error: '없는 색이야' };
-  if (!table[id].free) return { ok: false, locked: true, error: '아직 준비 중인 색이야. 관심 표시 고마워!' };
+const TABLES = { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, dance: DANCE_ITEMS };
+export const STYLE_KINDS = ['name', 'chat', 'hair', 'outfit']; // 장착하는 것 (춤은 사 두면 게임에서 고른다)
+export const DEFAULT_STYLE = { name: 'default', chat: 'default', hair: 'default', outfit: 'default' };
+const KIND_LABEL = { name: '명찰', chat: '채팅 글씨', hair: '머리색', outfit: '옷 색', dance: '춤' };
+
+/** 상점 상품 하나 ('hair:pink' 같은 아이디). 없거나 무료면 null */
+export function shopItem(itemId) {
+  const [kind, id] = String(itemId ?? '').split(':');
+  const t = TABLES[kind];
+  if (!t || !Object.hasOwn(t, id ?? '') || !t[id].krw) return null;
+  return { id: `${kind}:${id}`, kind, key: id, krw: t[id].krw, name: `${KIND_LABEL[kind]} ${t[id].label}` };
+}
+
+export function shopOf(user) {
+  user.shop ??= { owned: {} };
+  user.shop.owned ??= {};
+  return user.shop;
+}
+
+export function owns(user, kind, id) {
+  const t = TABLES[kind];
+  if (!t || !Object.hasOwn(t, String(id))) return false;
+  if (t[id].free) return true;
+  if (user?.isBot) return true;
+  return !!user?.shop?.owned?.[`${kind}:${id}`];
+}
+
+/** 결제 완료 → 상품 지급 */
+export function grantItem(user, itemId, orderId = null, now = Date.now()) {
+  const it = shopItem(itemId);
+  if (!it) throw new Error('알 수 없는 상품');
+  const s = shopOf(user);
+  s.owned[it.id] ??= { at: now, orderId, usedAt: null };
+  return s;
+}
+
+/** 처음 쓴 때를 남긴다 (환불 기준: 산 뒤 7일 안, 한 번도 쓰지 않은 상품은 전액 환불) */
+export function markUsed(user, itemId, now = Date.now()) {
+  const o = user?.shop?.owned?.[itemId];
+  if (o && !o.usedAt) o.usedAt = now;
+}
+
+/** 지금 쓸 수 있는 춤 목록 (무료 + 산 것) */
+export function danceList(user) {
+  return Object.keys(DANCE_ITEMS).filter((id) => owns(user, 'dance', id));
+}
+
+/** 내 상점 상태: 산 상품 목록 */
+export function shopStatus(user) {
+  return { owned: Object.keys(user?.shop?.owned ?? {}) };
+}
+
+/** 고른 꾸미기 검사. 사지 않은 유료 상품이면 locked */
+export function checkStyle(kind, id, user = null) {
+  const table = TABLES[kind];
+  if (!STYLE_KINDS.includes(kind) || !table || !Object.hasOwn(table, String(id))) return { ok: false, error: '없는 꾸미기야' };
+  if (!owns(user, kind, id)) return { ok: false, locked: true, error: '상점에서 사면 쓸 수 있어' };
   return { ok: true };
+}
+
+/** 방에 넘길 꾸미기 (산 것만 남긴다: 환불 등으로 사라진 상품은 기본으로) */
+export function styleForRoom(user) {
+  const s = { ...DEFAULT_STYLE, ...(user?.profile?.style ?? {}) };
+  for (const k of STYLE_KINDS) if (!owns(user, k, s[k])) s[k] = 'default';
+  return { name: s.name, chat: s.chat, hair: s.hair, outfit: s.outfit };
+}
+
+/** /api/info 로 내보내는 상점 목록 */
+export function catalog() {
+  return { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, dance: DANCE_ITEMS };
 }

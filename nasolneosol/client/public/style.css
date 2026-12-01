@@ -830,3 +830,52 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .dance-menu { position: absolute; right: 0; bottom: calc(100% + 10px); display: flex; flex-direction: column; gap: 6px; background: rgba(255, 250, 246, .96); border-radius: 16px; padding: 8px; box-shadow: var(--shadow); z-index: 6; }
 .dance-menu[hidden] { display: none; }
 .dance-menu button { border: 0; border-radius: 12px; padding: 9px 14px; font: inherit; font-size: 14px; font-weight: 800; color: var(--plum); background: #fff; white-space: nowrap; box-shadow: 0 2px 0 #ecd9e2; touch-action: manipulation; }
+.dance-menu button.locked { color: #a8949d; background: #f6eef2; }
+
+/* ── 꾸미기 (대기실 카드) ── */
+.style-box .sty-head { align-items: center; }
+.style-box .sty-head .chip-pk { margin-left: auto; }
+.eq-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 6px; }
+.eq-item { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; min-width: 0; }
+.eq-item small { font-size: 11px; color: var(--plum-2); }
+.eq-item b { font-size: 11px; color: var(--plum); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+/* 견본 */
+.sw-name { display: inline-block; border: 1.5px solid transparent; border-radius: 8px; padding: 1px 7px; font-size: 11px; font-weight: 800; box-shadow: 0 1px 0 rgba(0, 0, 0, .08); }
+.sw-chat { font-size: 17px; font-weight: 900; line-height: 22px; }
+.sw-dot { display: inline-block; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #e4cfd9; }
+.sw-dot.orig { background: conic-gradient(#3a2a22 0 25%, #c88a5a 0 50%, #2f4f7f 0 75%, #e7b84d 0); }
+.sw-dance { font-size: 19px; line-height: 22px; }
+
+/* ── 꾸미기 상점 창 ── */
+.shop-modal { width: min(820px, 100%); }
+.shop-wrap { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; }
+.shop-stage { position: relative; border-radius: 20px; background: radial-gradient(circle at 50% 35%, #fff 0, #fdeef4 55%, #f7dce7 100%); min-height: 340px; overflow: hidden; }
+.shop-stage canvas { display: block; width: 100%; height: 100%; min-height: 340px; touch-action: pan-y; cursor: grab; }
+.shop-stage-msg { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 13px; color: var(--plum-2); font-weight: 700; }
+.shop-stage-msg:empty { display: none; }
+.shop-chat-sample { position: absolute; left: 10px; right: 10px; top: 10px; background: rgba(255, 255, 255, .92); border-radius: 12px; padding: 7px 10px; font-size: 13px; box-shadow: 0 2px 8px rgba(186, 72, 120, .12); }
+.shop-chat-sample[hidden] { display: none; }
+.shop-chars { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; color: var(--plum-2); }
+.shop-chars button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: #fff; color: var(--pk); font-size: 18px; font-weight: 900; cursor: pointer; box-shadow: 0 2px 6px rgba(186, 72, 120, .18); }
+.shop-side { min-width: 0; display: flex; flex-direction: column; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.shop-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 8px; border-radius: 14px; border: 1.5px solid #f0dbe4; background: #fff; font: inherit; color: var(--plum); cursor: pointer; }
+.shop-item .nm { font-size: 13px; font-weight: 800; }
+.shop-item em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--plum-2); }
+.shop-item em.price { color: var(--pk); }
+.shop-item em.own { color: #2b8a3e; }
+.shop-item em.eq { color: #fff; background: var(--pk); border-radius: 999px; padding: 0 6px; }
+.shop-item.sel { border-color: var(--pk); box-shadow: 0 0 0 3px rgba(240, 98, 143, .2); }
+.shop-item .best { position: absolute; top: -7px; right: -4px; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; background: #f08a3c; border-radius: 999px; padding: 1px 6px; }
+.shop-action { margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: #fff; border: 1px solid #f3dde6; min-height: 52px; }
+.shop-action p { margin: 0; }
+.sa-name { display: flex; align-items: center; gap: 8px; }
+.sa-name b { font-size: 15px; }
+.sa-price { margin-left: auto; font-weight: 900; color: var(--pk); }
+.sa-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.shop-msg { min-height: 1.3em; margin: 8px 2px 0; color: var(--plum); font-weight: 700; }
+.shop-foot { margin: 12px 2px 0; }
+@media (max-width: 640px) {
+  .shop-wrap { grid-template-columns: 1fr; }
+  .shop-stage, .shop-stage canvas { min-height: 260px; height: 260px; }
+}

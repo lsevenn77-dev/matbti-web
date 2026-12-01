@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=42';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=43';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -448,7 +448,7 @@ function showLobby(status) {
   if (st.payResult) {
     const r = st.payResult;
     st.payResult = null;
-    $('#shop-note').textContent = r === 'ok' ? '✅ 결제 완료! 입장권이 들어왔어.' : r === 'cancel' ? '결제를 취소했어.' : '결제에 실패했어. 잠시 뒤 다시 시도해 줘.';
+    $('#shop-note').textContent = r === 'ok' ? '✅ 결제 완료! 산 상품이 들어왔어.' : r === 'cancel' ? '결제를 취소했어.' : '결제에 실패했어. 잠시 뒤 다시 시도해 줘.';
   }
   $('#btn-bots').hidden = !st.info?.devTools;
   if (st.info) {
@@ -534,6 +534,7 @@ $('#btn-edit-2').addEventListener('click', () => showSignup(true));
 // 상단 바: 게임 안내·설정 창
 function closeModals() {
   for (const m of document.querySelectorAll('.modal')) m.hidden = true;
+  closeShop();
   for (const b of document.querySelectorAll('#tb-nav button')) b.classList.toggle('on', b.dataset.tab === 'lobby');
 }
 function openModal(id) {
@@ -553,6 +554,7 @@ for (const b of document.querySelectorAll('#tb-nav button')) {
     const tab = b.dataset.tab;
     if (tab === 'lobby') return closeModals();
     if (tab === 'guide') openModal('#modal-guide');
+    else if (tab === 'shop') return openShop();
     else openSocial(tab);
     for (const x of document.querySelectorAll('#tb-nav button')) x.classList.toggle('on', x === b);
   });
@@ -1257,10 +1259,21 @@ async function watchAd() {
   box.querySelector('#ad-close').onclick = () => { done = true; clearInterval(tick); box.remove(); };
 }
 
-// ── 꾸미기: 명찰 색 · 채팅 글씨 색 (🔒 는 유료 예정, 지금은 관심만 센다) ──
+// ── 꾸미기: 대기실 카드에는 지금 장착한 것만 보이고, 고르기·사기는 상점 창에서 ──
+const STYLE_DEFAULT = { name: 'default', chat: 'default', hair: 'default', outfit: 'default' };
+const myStyle = () => ({ ...STYLE_DEFAULT, ...(st.me?.profile?.style ?? {}) });
+const ownsItem = (kind, id) => !!st.info?.shop?.[kind]?.[id]?.free || (st.me?.shop?.owned ?? []).includes(`${kind}:${id}`);
+const won = (n) => `${Number(n).toLocaleString()}원`;
+/** 꾸미기 하나의 작은 견본 (명찰 알약, 채팅 글씨, 색 동그라미, 춤 아이콘) */
+function styleSwatch(kind, id, s) {
+  if (kind === 'name') return `<span class="sw-name" style="background:${s.bg ?? '#fffaf2'};color:${s.fg ?? '#3a2e25'}${s.border ? `;border-color:${s.border}` : ''}">명찰</span>`;
+  if (kind === 'chat') return `<span class="sw-chat" style="color:${s.color ?? '#3a2e25'}">Aa</span>`;
+  if (kind === 'dance') return `<span class="sw-dance">${s.icon ?? '💃'}</span>`;
+  return `<span class="sw-dot ${id === 'default' ? 'orig' : ''}" style="${s.color ? `background:${s.color}` : ''}"></span>`;
+}
 function renderStylePicker() {
-  const styles = st.info?.styles;
-  if (!styles || !st.me) return;
+  const cat = st.info?.shop;
+  if (!cat || !st.me) return;
   let box = $('#style-box');
   if (!box) {
     box = document.createElement('div');
@@ -1268,25 +1281,171 @@ function renderStylePicker() {
     box.className = 'pcard-lg style-box';
     $('#wallet-box').after(box);
   }
-  const cur = st.me.profile.style ?? { name: 'default', chat: 'default' };
-  const chip = (kind, id, s) => {
-    const sel = cur[kind] === id;
-    const sw = kind === 'name' ? `background:${s.bg ?? '#fffaf2'};color:${s.fg ?? '#3a2e25'}` : `color:${s.color ?? '#3a2e25'}`;
-    return `<button type="button" class="sty ${sel ? 'on' : ''} ${s.free ? '' : 'locked'}" data-kind="${kind}" data-id="${id}" style="${sw}" aria-pressed="${sel}">${s.free ? '' : '🔒'}${esc(s.label)}</button>`;
+  const cur = myStyle();
+  const row = (kind, lab) => {
+    const s = cat[kind][cur[kind]] ?? cat[kind].default;
+    return `<span class="eq-item">${styleSwatch(kind, cur[kind], s)}<small>${lab}</small><b>${esc(s.label)}</b></span>`;
   };
-  box.innerHTML = `<div class="sty-head"><strong>🎨 꾸미기</strong><span class="tiny muted">게임 결과에는 영향 없어</span></div>
-    <div class="sty-row"><span class="sty-lab">명찰 색</span>${Object.entries(styles.name).map(([id, s]) => chip('name', id, s)).join('')}</div>
-    <div class="sty-row"><span class="sty-lab">채팅 글씨</span>${Object.entries(styles.chat).map(([id, s]) => chip('chat', id, s)).join('')}</div>
-    <p class="tiny muted">🔒 색은 곧 열려. 다음 게임부터 적용돼.</p>`;
-  for (const b of box.querySelectorAll('.sty')) {
-    b.onclick = async () => {
-      try {
-        st.me = await api('/api/me/style', { [b.dataset.kind]: b.dataset.id });
-        renderStylePicker();
-      } catch (err) {
-        toastLobby(err.message);
-      }
+  const dances = Object.keys(cat.dance).filter((d) => ownsItem('dance', d)).length;
+  box.innerHTML = `<div class="sty-head"><strong>🎨 꾸미기</strong><button type="button" class="chip-pk" id="btn-shop-open">🛍 상점</button></div>
+    <div class="eq-list">${row('name', '명찰')}${row('chat', '채팅')}${row('hair', '머리')}${row('outfit', '옷')}<span class="eq-item"><span class="sw-dance">💃</span><small>춤</small><b>${dances}/${Object.keys(cat.dance).length}개</b></span></div>
+    <p class="tiny muted">게임 결과에는 영향 없어. 다음 게임부터 다른 사람에게도 보여.</p>`;
+  box.querySelector('#btn-shop-open').onclick = () => openShop();
+}
+
+// ── 꾸미기 상점 창 ──
+const SHOP_TABS = [['hair', '머리색'], ['outfit', '옷 색'], ['name', '명찰'], ['chat', '채팅 글씨'], ['dance', '춤']];
+var shop = { tab: 'hair', sel: null, preview: null, charIdx: 0 }; // var: closeModals() 가 이 줄보다 먼저 불려도 오류 나지 않게
+const shopChars = () => (st.me?.profile?.gender === 'female' ? ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'] : ['c01', 'c02', 'c03', 'c04', 'c05', 'c06']);
+const SHOP_ALIAS = { male: ['태양', '우주', '강산', '하늘', '바다', '노을'], female: ['이슬', '장미', '보라', '나래', '미소', '여름'] };
+
+function openShop(tab) {
+  if (!st.info?.shop || !st.me) return toastLobby('로그인한 뒤 열 수 있어');
+  openModal('#modal-shop');
+  for (const b of document.querySelectorAll('#tb-nav button')) b.classList.toggle('on', b.dataset.tab === 'shop');
+  if (tab) shop.tab = tab;
+  shop.sel = null;
+  $('#shop-msg').textContent = st.info.pay?.mock ? '개발 모드: 실제 돈이 나가지 않는 모의 결제야.' : '';
+  renderShop();
+  try {
+    shop.preview ??= new CharacterPreview($('#shop-canvas'), { styles: st.info.styles });
+  } catch (e) {
+    console.warn('shop preview failed', e);
+    $('#shop-stage-msg').textContent = '이 기기에서는 3D 미리보기를 열 수 없어';
+    return;
+  }
+  shop.preview.onState = (s) => ($('#shop-stage-msg').textContent = s === 'loading' ? '캐릭터 불러오는 중…' : s === 'failed' ? '캐릭터를 불러오지 못했어' : '');
+  requestAnimationFrame(() => shop.preview?.resize());
+  showShopChar();
+}
+function closeShop() {
+  if (!shop?.preview) return;
+  shop.preview.dispose();
+  shop.preview = null;
+}
+function showShopChar() {
+  const list = shopChars();
+  shop.charIdx = (shop.charIdx + list.length) % list.length;
+  $('#shop-char-label').textContent = `캐릭터 ${shop.charIdx + 1}/${list.length}`;
+  updateShopPreview();
+  shop.preview?.show(list[shop.charIdx]).then(() => updateShopPreview());
+}
+$('#shop-prev').addEventListener('click', () => { shop.charIdx--; showShopChar(); });
+$('#shop-next').addEventListener('click', () => { shop.charIdx++; showShopChar(); });
+
+/** 미리보기 = 지금 장착한 꾸미기 + 고른 상품 */
+function updateShopPreview() {
+  const s = myStyle();
+  if (shop.sel && shop.sel.kind !== 'dance') s[shop.sel.kind] = shop.sel.id;
+  const g = st.me?.profile?.gender === 'female' ? 'female' : 'male';
+  shop.preview?.setLook({ alias: SHOP_ALIAS[g][shop.charIdx % 6], gender: g, style: s });
+  const chat = st.info.shop.chat[s.chat] ?? {};
+  const sample = $('#shop-chat-sample');
+  sample.hidden = shop.tab !== 'chat';
+  sample.innerHTML = `<b>${SHOP_ALIAS[g][shop.charIdx % 6]}</b> <span style="color:${chat.color ?? '#3a2e25'}">안녕하세요! 반가워요 😊</span>`;
+}
+
+function renderShop() {
+  const cat = st.info.shop;
+  const cur = myStyle();
+  $('#shop-tabs').innerHTML = SHOP_TABS.map(([k, lab]) => `<button type="button" data-k="${k}" class="${shop.tab === k ? 'on' : ''}">${lab}</button>`).join('');
+  for (const b of $('#shop-tabs').querySelectorAll('button')) {
+    b.onclick = () => {
+      shop.tab = b.dataset.k;
+      shop.sel = null;
+      $('#shop-msg').textContent = st.info.pay?.mock ? '개발 모드: 실제 돈이 나가지 않는 모의 결제야.' : '';
+      renderShop();
     };
+  }
+  const kind = shop.tab;
+  $('#shop-grid').innerHTML = Object.entries(cat[kind]).map(([id, s]) => {
+    const owned = ownsItem(kind, id);
+    const on = kind !== 'dance' && cur[kind] === id;
+    const tag = on ? '<em class="eq">장착 중</em>' : s.free ? '<em>무료</em>' : owned ? '<em class="own">보유</em>' : `<em class="price">${won(s.krw)}</em>`;
+    const sel = shop.sel?.kind === kind && shop.sel.id === id;
+    return `<button type="button" class="shop-item ${sel ? 'sel' : ''} ${on ? 'on' : ''}" data-id="${id}">${s.best ? '<i class="best">추천</i>' : ''}${styleSwatch(kind, id, s)}<span class="nm">${esc(s.label)}</span>${tag}</button>`;
+  }).join('');
+  for (const b of $('#shop-grid').querySelectorAll('.shop-item')) {
+    b.onclick = () => {
+      shop.sel = { kind, id: b.dataset.id };
+      renderShop();
+      if (kind === 'dance') shop.preview?.dance(b.dataset.id);
+    };
+  }
+  renderShopAction();
+  updateShopPreview();
+}
+
+function renderShopAction() {
+  const box = $('#shop-action');
+  const sel = shop.sel;
+  if (!sel) {
+    box.innerHTML = `<p class="tiny muted">${shop.tab === 'dance' ? '춤을 누르면 미리 춰 봐.' : '상품을 누르면 캐릭터에 입혀 봐.'} 캐릭터를 끌면 돌려 볼 수 있어.</p>`;
+    return;
+  }
+  const s = st.info.shop[sel.kind][sel.id];
+  const owned = ownsItem(sel.kind, sel.id);
+  const on = sel.kind !== 'dance' && myStyle()[sel.kind] === sel.id;
+  let html = `<div class="sa-name">${styleSwatch(sel.kind, sel.id, s)}<b>${esc(s.label)}</b>${s.krw && !owned ? `<span class="sa-price">${won(s.krw)}</span>` : ''}</div><div class="sa-btns">`;
+  if (sel.kind === 'dance') html += `<button type="button" class="pill-btn" data-act="replay">▶ 다시 보기</button>`;
+  if (!owned) html += `<button type="button" class="pill-btn pk" data-act="buy">${won(s.krw)} 구매</button>`;
+  else if (sel.kind === 'dance') html += `<span class="tiny muted">보유 중 · 게임에서 "춤" 버튼으로 출 수 있어</span>`;
+  else if (on) html += `<button type="button" class="pill-btn" disabled>장착 중</button>`;
+  else html += `<button type="button" class="pill-btn pk" data-act="equip">장착하기</button>`;
+  box.innerHTML = html + '</div>';
+  box.querySelector('[data-act="replay"]')?.addEventListener('click', () => shop.preview?.dance(sel.id));
+  box.querySelector('[data-act="equip"]')?.addEventListener('click', () => equipStyle(sel.kind, sel.id));
+  box.querySelector('[data-act="buy"]')?.addEventListener('click', () => buyItem(sel.kind, sel.id));
+}
+
+async function equipStyle(kind, id) {
+  try {
+    st.me = await api('/api/me/style', { [kind]: id });
+    $('#shop-msg').textContent = '✅ 장착했어. 다음 게임부터 보여.';
+    renderShop();
+    renderStylePicker();
+  } catch (err) {
+    $('#shop-msg').textContent = err.message;
+  }
+}
+
+/** 상품 사기: 주문 → (개발) 모의 결제 / (실제) 결제창. 산 뒤에는 '장착하기'를 눌러야 쓴다 (쓰기 전에는 7일 안 환불 가능) */
+async function buyItem(kind, id) {
+  const msg = $('#shop-msg');
+  msg.textContent = '';
+  let o;
+  try {
+    o = await api('/api/pay/order', { product: `${kind}:${id}` });
+  } catch (err) {
+    msg.textContent = err.message;
+    return;
+  }
+  if (o.mock) {
+    if (!confirm(`[모의 결제] ${o.goodsName} ${won(o.amount)}\n실제로 돈이 나가지 않아. 결제할까?`)) return;
+    try {
+      const j = await api('/api/pay/mock', { orderId: o.orderId });
+      st.me = j.me;
+      msg.textContent = `✅ (모의) 결제 완료! ${kind === 'dance' ? '게임에서 춤 버튼으로 출 수 있어.' : '"장착하기"를 누르면 다음 게임부터 보여.'}`;
+      renderShop();
+      renderStylePicker();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+    return;
+  }
+  try {
+    await loadScript(o.nice.jsUrl);
+    window.AUTHNICE.requestPay({
+      clientId: o.nice.clientId,
+      method: 'card',
+      orderId: o.orderId,
+      amount: o.amount,
+      goodsName: o.goodsName,
+      returnUrl: o.nice.returnUrl,
+      fnError: (e) => (msg.textContent = `결제창 오류: ${e?.errorMsg ?? ''}`),
+    });
+  } catch {
+    msg.textContent = '결제창을 열지 못했어. 잠시 뒤 다시 시도해 줘.';
   }
 }
 async function buy(productId) {
@@ -1497,7 +1656,7 @@ function onState(v) {
     if (micTest.stop) stopMicTest(); // 대기실 마이크 테스트 끄기
     $('#party-invite').hidden = true;
     show('screen-game');
-    st.scene ??= new GameScene($('#scene'), { onTapCharacter: openProfile, onTapFloor: tapFloor });
+    st.scene ??= new GameScene($('#scene'), { onTapCharacter: openProfile, onTapFloor: tapFloor, styles: st.info?.styles });
     st.scene.resize();
     st.chat.clear();
   }
@@ -1743,13 +1902,22 @@ function jump() {
   sendEmote({ kind: 'jump' });
 }
 // 춤: 버튼을 누르면 고르는 칸이 열리고, 고르면 나와 같은 장소 사람들에게 보인다 (시험 중이라 지금은 무료)
+// 산 춤만 출 수 있다 (흔들흔들은 무료). 사지 않은 춤은 🔒 표시, 누르면 상점 안내
+const danceOk = (kind) => !st.view?.me?.dances || st.view.me.dances.includes(kind);
 function toggleDanceMenu() {
   if (!canRoam() || !st.scene) return;
+  for (const b of document.querySelectorAll('#dance-menu [data-dance]')) {
+    b.dataset.label ??= b.textContent;
+    const ok = danceOk(b.dataset.dance);
+    b.classList.toggle('locked', !ok);
+    b.textContent = ok ? b.dataset.label : `🔒 ${b.dataset.label}`;
+  }
   $('#dance-menu').hidden = !$('#dance-menu').hidden;
 }
 function dance(kind) {
   $('#dance-menu').hidden = true;
   if (!canRoam() || !st.scene) return;
+  if (!danceOk(kind)) return toast('🔒 대기실 상점에서 살 수 있는 춤이야');
   if (myPose()) {
     st.scene.applyPose(st.view.me.id, { kind: 'stand' });
     sendEmote({ kind: 'stand' });
