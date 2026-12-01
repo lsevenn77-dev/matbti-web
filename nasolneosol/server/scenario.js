@@ -9,6 +9,7 @@
 //   "picks":  { "태양": "이슬", ... },          3차 데이트 지목 (데이트권 가진 사람)
 //   "ladder": [["태양", "이슬"], ...],          4차 사다리 결과 짝
 //   "final":  { "이슬": "강산", "바다": null },  최종 선택 (null = 기권)
+//   "profiles": { "태양": { "age": 32, "region": "경기 성남시", "job": "연구원" } },  봇 프로필 고정 (자기소개 대사와 맞추기)
 //   "introSec": { "default": 1.5, "이슬": 7 },   자기소개 길이(실제 초). 질문 시간은 0.5초
 //   "voteEverySec": 0.35, "finalEverySec": 0.4,  첫인상·최종 선택을 한 명씩 고르는 간격(초). 다 고르면 단계가 바로 끝나므로 길게 두면 그 단계가 그만큼 이어진다
 //   "hold": { "intro": 6, ... },                 단계를 넘기기 전 머무는 실제 초 (없으면 원래 시간)
@@ -31,6 +32,11 @@ export class ScenarioDriver {
     this.s = script;
     // 결과 화면·자막에서 커플 이름까지 보이게 (이 방만. 공용 설정은 건드리지 않는다)
     if (script.revealCouples) room.cfg = { ...room.cfg, finalChoice: { ...room.cfg.finalChoice, revealScope: 'couples' } };
+    // 봇 프로필(나이·사는 곳·직업)을 대본의 자기소개 대사와 맞춘다. 사람 참가자는 가입 정보 그대로
+    for (const p of room.participants.values()) {
+      const pf = script.profiles?.[p.alias];
+      if (pf && p.isBot) p.profile = { ...p.profile, ...pf };
+    }
     this.phase = null;
     this.phaseAt = 0;
     this.done = new Set();
