@@ -2226,6 +2226,11 @@ renderChatToggle();
 
 function renderChatTabs() {
   const chs = st.view.channels;
+  // 단계가 바뀌면 그 단계의 대표 대화방으로 (데이트 → 데이트방, 자기소개·자유 구경 → 공용 거실). 숙소 탭에 남아 거실 대화를 놓치지 않게
+  if (st.chPhase !== st.view.phase) {
+    st.chPhase = st.view.phase;
+    st.channel = chs[0] ?? null;
+  }
   if (!chs.includes(st.channel)) st.channel = chs[0] ?? null;
   // 서로 매칭되면 둘만의 대화방이 열린다: 처음 한 번은 그 탭으로 옮기고 알려 준다
   const couple = chs.find((c) => c.startsWith('couple:'));
