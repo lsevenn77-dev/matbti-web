@@ -800,11 +800,11 @@ export function createServer(opts = {}) {
   // ── 무단 이탈 ──
   const LP = config.leavePenalty;
   /** 최근 windowDays 안의 이탈 기록과 입장 제한 */
-  /** 돈을 내고 이용 중인 회원 (월정액 기간 중이거나 유료 입장권이 남아 있음): 입장 제한을 하지 않는다 */
+  /** 돈을 내고 이용 중인 회원 (프리미엄·월정액 기간 중이거나 유료 입장권이 남아 있음): 입장 제한을 하지 않는다 */
   function isPaidUser(u, now = Date.now()) {
     if (!u || u.isBot) return false;
     const s = entryStatus(u, now);
-    return s.subActive || s.tickets > 0;
+    return s.premium || s.subActive || s.tickets > 0;
   }
   function leaveState(u, now = Date.now()) {
     const recent = (u?.leaves ?? []).filter((x) => now - x.at < LP.windowDays * 24 * 3600 * 1000);

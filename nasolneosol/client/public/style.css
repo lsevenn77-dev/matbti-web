@@ -890,11 +890,17 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .sb-tag { align-self: flex-start; padding: 3px 12px; border-radius: 999px; background: linear-gradient(180deg, #ff7aa6, #ec3f7b); font-size: 13px; font-weight: 900; }
 .sb-l b { font-size: 22px; font-weight: 900; letter-spacing: -.02em; }
 .sb-d { font-size: 13px; opacity: .92; }
-.sb-art svg { width: 84px; height: 84px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .25)); }
-.sb-art path, .sb-art circle { stroke: #fff; fill: #fff; }
-.sb-art svg > circle:not(:first-child), .sb-art svg > path:first-child { fill: none; }
-.sb-r { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 16px; background: #fff; color: var(--plum); flex: none; }
-.sb-price { font-size: 20px; font-weight: 900; color: #6d3fd6; }
+.sb-art svg { display: block; width: 120px; height: auto; filter: drop-shadow(0 6px 12px rgba(60, 20, 120, .35)); }
+.sb-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; font-weight: 800; }
+.sb-checks span::before { content: '✓'; margin-right: 5px; color: #ffd36b; font-weight: 900; }
+.sb-r { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 16px; border-radius: 16px; background: #fff; color: var(--plum); flex: none; min-width: 150px; }
+.sb-r small { font-size: 11px; color: var(--plum-2); font-weight: 700; }
+.sb-price { font-size: 22px; font-weight: 900; color: #ec3f7b; }
+.sb-on { font-size: 20px; font-weight: 900; color: #6d3fd6; }
+.sb-r .sb-btn { margin-top: 4px; }
+.ad-btn[hidden] { display: none; }
+.wallet.premium { border-color: #ffc23d; box-shadow: 0 0 0 3px rgba(255, 194, 61, .25), var(--pk-shadow); }
+.wallet.premium #wallet-sum { color: #c97c0a; }
 .sb-btn { border: 0; border-radius: 999px; padding: 7px 16px; font: inherit; font-size: 14px; font-weight: 900; color: #fff; cursor: pointer; background: linear-gradient(180deg, #ff7aa6, #ec3f7b); }
 .shop-sec { background: rgba(255, 255, 255, .75); border: 1px solid #f6e0ea; border-radius: 18px; padding: 12px 14px; }
 .ss-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }

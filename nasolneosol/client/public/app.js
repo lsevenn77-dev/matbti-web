@@ -925,7 +925,7 @@ function toastAny(t) {
 // ───────────── 회원 탈퇴 ─────────────
 $('#btn-delete-account').addEventListener('click', async () => {
   const w = st.me?.wallet;
-  const paid = w ? (w.tickets > 0 ? `\n· 남은 유료 입장권 ${w.tickets}장` : '') + (w.subActive ? '\n· 남은 월정액 기간' : '') : '';
+  const paid = w ? (w.tickets > 0 ? `\n· 남은 유료 입장권 ${w.tickets}장` : '') + (w.subActive ? '\n· 남은 월정액 기간' : '') + (w.premium ? '\n· 남은 프리미엄 이용권 기간' : '') : '';
   const msg = `정말 탈퇴할까?\n\n지워지는 것: 프로필·사진, 친구, 1:1 대화, 함께한 기록, 계정 연결${paid ? `\n\n⚠️ 아래 남은 이용권도 사라져. 환불을 원하면 탈퇴 전에 고객센터로 먼저 요청해 줘.${paid}` : ''}\n\n결제 기록은 법에 따라 5년 동안 따로 보관돼.\n\n탈퇴하려면 "탈퇴"라고 입력해 줘.`;
   const v = prompt(msg);
   if (v === null) return;
@@ -1188,16 +1188,19 @@ function renderAccount() {
 function renderWallet() {
   const w = st.me?.wallet;
   if (!w) return;
-  $('#wallet-sum').textContent = `오늘 ${w.total}회 입장 가능`;
+  $('#wallet-sum').textContent = w.premium ? '👑 프리미엄 · 무제한 입장' : `오늘 ${w.total}회 입장 가능`;
   const adGot = (w.adPerDay ?? 3) - (w.adCanWatch ?? 0);
-  const parts = [`무료 ${w.free}/1`, `광고 입장 ${w.ad ?? 0}회 (오늘 ${adGot}/${w.adPerDay ?? 3} 받음)`];
+  const parts = w.premium
+    ? [`프리미엄 이용권 ${new Date(w.premiumUntil).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}까지 · 광고 없이 입장 무제한`]
+    : [`무료 ${w.free}/1`, `광고 입장 ${w.ad ?? 0}회 (오늘 ${adGot}/${w.adPerDay ?? 3} 받음)`];
   if (w.subActive) parts.push(`월정액 오늘 ${w.subLeft}/3 (${new Date(w.subUntil).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}까지)`);
   if (w.tickets) parts.push(`남은 입장권 ${w.tickets}장`);
-  $('#wallet-detail').textContent = parts.join(' · ') + ' · 방이 시작될 때 1회 사용';
+  $('#wallet-detail').textContent = parts.join(' · ') + (w.premium ? '' : ' · 방이 시작될 때 1회 사용');
+  $('#wallet-box').classList.toggle('premium', !!w.premium);
   $('#wallet-box').classList.toggle('empty', w.total <= 0);
   renderAdButton();
   renderStylePicker();
-  const prods = st.info?.pay?.products ?? [];
+  const prods = (st.info?.pay?.products ?? []).filter((p) => p.id !== 'premium30'); // 프리미엄은 상점 창 배너에서 판다
   const canPay = st.info?.pay?.nice || st.info?.pay?.mock;
   $('#shop').innerHTML = canPay
     ? prods.map((p) => `<button type="button" data-prod="${p.id}"><b>${p.krw.toLocaleString()}원</b>${esc(p.name.replace('입장권 ', ''))}${p.id === 't5' ? '<br><span class="best">20% 할인</span>' : p.id === 'sub30' ? '<br><span class="best">추천</span>' : ''}</button>`).join('')
@@ -1221,6 +1224,7 @@ function renderAdButton() {
     $('#shop').before(b);
     b.addEventListener('click', watchAd);
   }
+  b.hidden = !!w?.premium; // 프리미엄: 광고 없이 무제한 입장
   const left = w?.adCanWatch ?? 0;
   b.disabled = !left;
   b.innerHTML = left
@@ -1325,6 +1329,13 @@ const SHOP_SECTIONS = [
   { id: 'badge', title: '명찰 / 채팅', desc: '이름표와 채팅 글씨를 더 개성 있게 꾸며 보세요.', icon: 'name', kinds: [['name', '명찰 색 변경'], ['chat', '채팅 색 변경']] },
   { id: 'dance', title: '춤 동작', desc: '자유 이동 중 "춤" 버튼으로 마음을 표현해 보세요.', icon: 'dance', kinds: [['dance', '춤']] },
 ];
+const mdDate = (ms) => new Date(ms).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
+const CROWN_ART = `<svg viewBox="0 0 120 90"><defs><linearGradient id="crg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe58a"/><stop offset=".55" stop-color="#ffc23d"/><stop offset="1" stop-color="#e89a12"/></linearGradient></defs>
+  <path d="M14 30l22 18 24-34 24 34 22-18-8 46H22z" fill="url(#crg)" stroke="#c97c0a" stroke-width="2.5" stroke-linejoin="round"/>
+  <rect x="20" y="70" width="80" height="12" rx="4" fill="#f5ad1f" stroke="#c97c0a" stroke-width="2.5"/>
+  <circle cx="14" cy="28" r="6" fill="#ffe58a" stroke="#c97c0a" stroke-width="2"/><circle cx="60" cy="12" r="7" fill="#ffe58a" stroke="#c97c0a" stroke-width="2"/><circle cx="106" cy="28" r="6" fill="#ffe58a" stroke="#c97c0a" stroke-width="2"/>
+  <circle cx="60" cy="52" r="7" fill="#ff5f9a"/><circle cx="36" cy="58" r="4.5" fill="#7fd1ff"/><circle cx="84" cy="58" r="4.5" fill="#7fd1ff"/>
+  <path d="M30 40l4 10M52 34l3 9" stroke="#fff6c8" stroke-width="3" stroke-linecap="round" opacity=".8"/></svg>`;
 const sectionOf = (kind) => SHOP_SECTIONS.find((s) => s.kinds.some(([k]) => k === kind));
 const NAV_ICON = { all: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor"/><rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor" opacity=".6"/><rect x="3" y="13" width="8" height="8" rx="2" fill="currentColor" opacity=".6"/><rect x="13" y="13" width="8" height="8" rx="2" fill="currentColor"/></svg>' };
 // 상품 그림 (색을 받아 그린다)
@@ -1444,14 +1455,17 @@ function renderShop() {
   }
   const main = $('#shop-main');
   if (shop.view === 'all') {
-    const d4 = st.info.shop.dance.dance4;
+    const prem = (st.info.pay?.products ?? []).find((p) => p.id === 'premium30');
+    const w = st.me.wallet ?? {};
     const head = (x, extra = '') => `<div class="ss-head"><span class="ss-ico">${SHOP_ICONS[x.icon]}</span><b>${x.title}</b><span class="ss-desc">${x.desc}</span>${extra}<button type="button" class="ss-more" data-v="${x.id}">전체 보기 ›</button></div>`;
     main.innerHTML = `
-      <div class="shop-banner">
-        <div class="sb-l"><span class="sb-tag">추천 춤</span><b>러브유 팝으로 분위기 UP!</b><span class="sb-d">녹화된 동작이라 움직임이 자연스러워요 · 10초</span></div>
-        <span class="sb-art">${danceArt('dance4')}</span>
-        <div class="sb-r"><span class="sb-price">${ownsItem('dance', 'dance4') ? '보유 중' : won(d4.krw)}</span><button type="button" class="sb-btn" data-pick="dance:dance4">미리보기 ›</button></div>
-      </div>
+      ${prem ? `<div class="shop-banner">
+        <div class="sb-l"><span class="sb-tag">프리미엄 이용권</span><b>더 특별한 경험을 즐기세요!</b><span class="sb-checks"><span>광고 제거</span><span>무제한 입장</span></span></div>
+        <span class="sb-art">${CROWN_ART}</span>
+        <div class="sb-r">${w.premium
+          ? `<span class="sb-on">이용 중</span><small>${mdDate(w.premiumUntil)}까지</small><button type="button" class="sb-btn" data-premium>30일 연장 ›</button>`
+          : `<span class="sb-price">월 ${won(prem.krw)}</span><small>30일 · 자동 결제 없음</small><button type="button" class="sb-btn" data-premium>구매하기 ›</button>`}</div>
+      </div>` : ''}
       ${SHOP_SECTIONS.map((x) => {
         if (x.id === 'dance') {
           const ids = Object.keys(st.info.shop.dance);
@@ -1493,7 +1507,7 @@ function renderShop() {
     };
   }
   for (const b of main.querySelectorAll('.si-card[data-id]')) b.onclick = () => pickItem(b.dataset.kind, b.dataset.id);
-  main.querySelector('[data-pick]')?.addEventListener('click', () => pickItem('dance', 'dance4'));
+  main.querySelector('[data-premium]')?.addEventListener('click', () => buyItem('premium', 'premium30'));
   renderShopAction();
   updateShopPreview();
 }
@@ -1537,7 +1551,7 @@ async function buyItem(kind, id) {
   msg.textContent = '';
   let o;
   try {
-    o = await api('/api/pay/order', { product: `${kind}:${id}` });
+    o = await api('/api/pay/order', { product: kind === 'premium' ? id : `${kind}:${id}` });
   } catch (err) {
     msg.textContent = err.message;
     return;
@@ -1547,9 +1561,9 @@ async function buyItem(kind, id) {
     try {
       const j = await api('/api/pay/mock', { orderId: o.orderId });
       st.me = j.me;
-      msg.textContent = `✅ (모의) 결제 완료! ${kind === 'dance' ? '게임에서 춤 버튼으로 출 수 있어.' : '"장착하기"를 누르면 다음 게임부터 보여.'}`;
+      msg.textContent = `✅ (모의) 결제 완료! ${kind === 'premium' ? `프리미엄 이용권이 시작됐어. ${mdDate(st.me.wallet.premiumUntil)}까지 광고 없이 무제한 입장이야.` : kind === 'dance' ? '게임에서 춤 버튼으로 출 수 있어.' : '"장착하기"를 누르면 다음 게임부터 보여.'}`;
       renderShop();
-      renderStylePicker();
+      renderWallet();
     } catch (err) {
       msg.textContent = err.message;
     }

@@ -51,7 +51,7 @@ test('HTTP: 모의 광고는 끝까지(설정 초) 봐야 입장 1회, 입장권
     // 입장권 판매 종료
     assert.equal((await call('/api/pay/order', { product: 't1' })).status, 410);
     const info = await fetch(base + '/api/info').then((r) => r.json());
-    assert.deepEqual(info.pay.products, []);
+    assert.deepEqual(info.pay.products.map((x) => x.id), ['premium30']); // 판매 중인 것은 프리미엄 이용권뿐
     assert.ok(info.styles.name.gold && info.styles.chat.blue);
     // 꾸미기
     const ok = await call('/api/me/style', { name: 'pink', chat: 'blue' });

@@ -90,3 +90,46 @@ test('게임 안: 산 춤만 출 수 있고, 꾸미기(머리색·옷 색)는 �
   assert.deepEqual(v.participants.find((p) => p.id === 'p1').style, { name: 'gold', chat: 'default', hair: 'pink', outfit: 'navy' });
   assert.deepEqual(r.viewFor('p1').me.dances, ['dance1', 'dance4']);
 });
+
+test('프리미엄 이용권: 30일 동안 입장 무제한(무료 입장은 아끼고), 다시 사면 기간이 이어짐', async () => {
+  const { entryStatus, consumeEntry, grantProduct, refundEntry } = await import('../server/wallet.js');
+  const t0 = Date.parse('2026-12-01T10:00:00+09:00');
+  const DAY = 24 * 3600 * 1000;
+  const u = { id: 'p' };
+  consumeEntry(u, t0); // 오늘 무료 사용
+  assert.equal(entryStatus(u, t0).total, 0);
+  grantProduct(u, 'premium30', t0);
+  const s = entryStatus(u, t0);
+  assert.equal(s.premium, true);
+  assert.equal(s.unlimited, true);
+  assert.ok(s.total > 0);
+  assert.equal(u.wallet.premiumUsedAt ?? null, null);
+  for (let i = 0; i < 5; i++) assert.equal(consumeEntry(u, t0 + i), 'premium');
+  assert.equal(u.wallet.premiumUsedAt, t0); // 산 뒤 처음 쓴 때
+  refundEntry(u, 'premium', t0); // 되돌릴 것 없음
+  assert.equal(u.wallet.premiumUntil, t0 + 30 * DAY);
+  grantProduct(u, 'premium30', t0 + 10 * DAY); // 기간 중에 다시 사면 이어서
+  assert.equal(u.wallet.premiumUntil, t0 + 60 * DAY);
+  assert.equal(entryStatus(u, t0 + 61 * DAY).premium, false); // 끝나면 원래대로
+  assert.equal(entryStatus(u, t0 + 61 * DAY).total, 1);
+});
+
+test('HTTP: 프리미엄 이용권 모의 구매 → 지갑에 무제한 표시', async () => {
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '1' } });
+  const port = await app.listen(0);
+  const u = app.store.createUser({ birthDate: '1995-06-15', gender: 'male', age: 30, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
+  const call = async (path, body) => {
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  try {
+    const o = await call('/api/pay/order', { product: 'premium30' });
+    assert.equal(o.status, 200);
+    assert.equal(o.body.amount, 4900);
+    const paid = await call('/api/pay/mock', { orderId: o.body.orderId });
+    assert.equal(paid.body.me.wallet.premium, true);
+    assert.equal(paid.body.me.wallet.unlimited, true);
+  } finally {
+    app.close();
+  }
+});
