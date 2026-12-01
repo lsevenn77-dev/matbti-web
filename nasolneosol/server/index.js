@@ -445,6 +445,11 @@ export function createServer(opts = {}) {
         for (const p of room.participants.values()) {
           if (room.channelsFor(p.id).includes(ev.message.channel) && userRoom.get(p.userId) === room.id) send(p.userId, { t: 'chat', message: ev.message });
         }
+        // 상황극 녹화용(개발 전용): 모든 채널의 대사를 녹화 화면에 알려 카메라가 말하는 사람을 비추게 한다
+        if (scenario) {
+          const group = room.myDateGroup(ev.message.from)?.members ?? null;
+          for (const p of room.participants.values()) if (!p.isBot && userRoom.get(p.userId) === room.id) send(p.userId, { t: 'scn', message: ev.message, group });
+        }
       }
     });
     rooms.set(id, { room, bots, scenario, serverId });
