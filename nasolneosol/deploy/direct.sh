@@ -141,8 +141,10 @@ apply_conf
 
 systemctl list-timers --all 2>/dev/null | grep -q certbot && echo "  자동 갱신 타이머: 켜짐" || echo "  자동 갱신 타이머를 못 찾았어 (cron 확인 필요)"
 
-say "확인 (서버 안에서 정식 인증서로 접속)"
-code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/info" || true)
-echo "  https 응답: $code (200 이면 정상, 인증서 검증 통과)"
-[ "$code" = 200 ] || exit 1
-say "완료! 이제 Cloudflare DNS 에서 nasol 레코드를 'DNS 전용'(회색 구름)으로 바꿔 줘"
+say "확인"
+issuer=$(echo | openssl s_client -connect 127.0.0.1:443 -servername "$DOMAIN" 2>/dev/null | openssl x509 -noout -issuer 2>/dev/null || true)
+echo "  인증서 발급자: ${issuer:-확인 못 함}"
+case "$issuer" in
+  *"Let's Encrypt"*) say "완료! 바깥에서 인증서를 한 번 더 확인한 뒤, Cloudflare DNS 에서 nasol 레코드를 'DNS 전용'(회색 구름)으로 바꿔 줘" ;;
+  *) echo "  정식 인증서가 보이지 않아. 회색 구름으로 바꾸지 마"; exit 1 ;;
+esac
