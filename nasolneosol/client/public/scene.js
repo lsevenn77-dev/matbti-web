@@ -1721,6 +1721,9 @@ export class GameScene {
     const knees = bones.filter((b) => /^(mixamorig:)?(Left|Right)Leg$/i.test(b.name));
     c.boneKnees = knees.map((b) => ({ b, rest: b.quaternion.clone() }));
     c.boneArms = arms.map((b) => ({ b, rest: b.quaternion.clone() }));
+    // 녹화된 춤 동작(클립)을 틀었다 끝나면 원래 자세로 되돌리기 위해 모든 뼈의 기본 자세를 기억
+    c.boneRest = bones.map((b) => ({ b, q: b.quaternion.clone(), p: b.position.clone() }));
+    c.modelRoot = model;
     if (gltf.animations?.length) {
       c.mixer = new THREE.AnimationMixer(model);
       c.clips = gltf.animations;
@@ -1894,6 +1897,54 @@ export class GameScene {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.heartTex, transparent: true, depthWrite: false, toneMapped: false }));
     s.renderOrder = 13;
     return s;
+  }
+
+  /** 녹화된 춤 동작(클립) 불러오기: 한 번 받으면 기억해 둔다 */
+  loadDanceClip(kind) {
+    this.danceClips ??= {};
+    this.danceClips[kind] ??= this.gltfLoader().loadAsync(DANCES[kind].clip).then((g) => g.animations[0]).catch((e) => {
+      console.warn('dance clip load failed', kind, e);
+      delete this.danceClips[kind];
+      return null;
+    });
+    return this.danceClips[kind];
+  }
+
+  /** 녹화된 춤: 모든 캐릭터가 같은 뼈대 이름이라 한 클립을 그대로 쓴다. 골반 높이만 캐릭터마다 맞춘다 */
+  async startClipDance(c, kind) {
+    const clip = await this.loadDanceClip(kind);
+    if (!clip || !c.modelRoot || !c.boneRest) return;
+    this.stopClipDance(c);
+    const mine = clip.clone();
+    const hipsRest = c.boneRest.find((r) => r.b.name === 'Hips')?.p;
+    const tr = mine.tracks.find((t) => t.name === 'Hips.position');
+    if (tr && hipsRest) {
+      const v = tr.values;
+      const [x0, y0, z0] = [v[0], v[1], v[2]];
+      for (let i = 0; i < v.length; i += 3) {
+        v[i] = hipsRest.x + (v[i] - x0);
+        v[i + 1] = hipsRest.y + (v[i + 1] - y0);
+        v[i + 2] = hipsRest.z + (v[i + 2] - z0);
+      }
+    }
+    c.mixer ??= new THREE.AnimationMixer(c.modelRoot);
+    const action = c.mixer.clipAction(mine);
+    action.setLoop(THREE.LoopOnce, 1);
+    action.clampWhenFinished = false;
+    action.reset().fadeIn(0.25).play();
+    c.dance = { kind, t: 0, dur: Math.min(DANCES[kind].dur, mine.duration), clip: true, action };
+  }
+
+  stopClipDance(c) {
+    const a = c.dance?.action;
+    if (!a) return;
+    a.stop();
+    c.mixer?.uncacheAction(a.getClip());
+    for (const r of c.boneRest ?? []) {
+      r.b.quaternion.copy(r.q);
+      r.b.position.copy(r.p);
+    }
+    c.dance = null;
   }
 
   /** 하트 뿅 춤: 머리 위로 하트 몇 개가 차례로 떠오른다 */
@@ -2328,8 +2379,13 @@ export class GameScene {
       if (!c.jumpT) c.jumpT = 0.6;
       return;
     }
+    if (DANCES[kind]?.clip) {
+      this.startClipDance(c, kind);
+      return;
+    }
     if (DANCES[kind]) {
       // 춤: 제자리에서 몇 초 동안 (걷기 시작하면 멈춤)
+      this.stopClipDance(c);
       c.dance = { kind, t: 0, dur: DANCES[kind].dur };
       if (kind === 'dance3') this.showHearts?.(c);
       return;
@@ -2476,11 +2532,17 @@ export class GameScene {
         const clapping = c.clap && !moving && !seated;
         const CL = this.clapTune ?? CLAP;
         // 춤 (걷거나 앉으면 바로 멈춤)
-        if (c.dance && (moving || seated)) c.dance = null;
-        const dn = c.dance ? dancePose(c.dance.kind, c.dance.t, this.danceTune) : null;
+        if (c.dance && (moving || seated)) {
+          if (c.dance.clip) this.stopClipDance(c);
+          c.dance = null;
+        }
+        const dn = c.dance && !c.dance.clip ? dancePose(c.dance.kind, c.dance.t, this.danceTune) : null;
         if (c.dance) {
           c.dance.t += dt;
-          if (c.dance.t >= c.dance.dur) c.dance = null;
+          if (c.dance.t >= c.dance.dur) {
+            if (c.dance.clip) this.stopClipDance(c);
+            c.dance = null;
+          }
         }
         if (dn) {
           c.boneLegs?.forEach(({ b, rest }, i) => b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, dn.legs[i] ?? 0)));
@@ -2693,6 +2755,8 @@ export const DANCES = {
   dance1: { label: '흔들흔들', dur: 4.2 },
   dance2: { label: '빙글빙글', dur: 3.6 },
   dance3: { label: '하트 뿅', dur: 3.4 },
+  // 녹화된 춤 동작 (캐릭터 생성기 동작 라이브러리에서 뽑음: scripts/extract_anim.cjs)
+  dance4: { label: '러브유 팝', dur: 10, clip: '/models/dances/love.glb' },
 };
 /** 춤 시간 t(초)의 자세: 팔(armX 앞으로, armOut 옆으로), 다리, 몸 흔들기·회전·높이 */
 function dancePose(kind, t, tune) {

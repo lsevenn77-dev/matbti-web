@@ -769,7 +769,7 @@ export class Room {
   /** 자유 구경 중 앉기·눕기·일어서기·점프 (연출용, 다른 사람에게 그대로 전달) */
   act_emote(p, { kind, x, z, face, y }) {
     if (!this.canRoam(p.id)) return fail('지금은 할 수 없다');
-    if (!['sit', 'lie', 'stand', 'jump', 'dance1', 'dance2', 'dance3'].includes(kind)) return fail('알 수 없는 동작');
+    if (!['sit', 'lie', 'stand', 'jump', 'dance1', 'dance2', 'dance3', 'dance4'].includes(kind)) return fail('알 수 없는 동작');
     const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
     const ev = { type: 'emote', id: p.id, kind, x: clamp(num(x), WORLD.minX, WORLD.maxX), z: clamp(num(z), WORLD.minZ, WORLD.maxZ), face: num(face), y: clamp(num(y), 0, 1) };
     if (kind === 'sit' || kind === 'lie') p.pos = { x: ev.x, z: ev.z };
