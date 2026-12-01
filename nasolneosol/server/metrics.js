@@ -27,6 +27,8 @@ export class Metrics {
   day(at = this.now()) {
     const k = kstDay(at);
     this.days[k] ??= { plays: {}, wall: {}, wallPaid: {}, paid: {}, rooms: [] };
+    this.days[k].ads ??= {};
+    this.days[k].interest ??= {};
     return this.days[k];
   }
 
@@ -84,6 +86,20 @@ export class Metrics {
     this.save();
   }
 
+  /** 보상형 광고를 끝까지 봄 */
+  adWatched(userId) {
+    const d = this.day();
+    d.ads[userId] = (d.ads[userId] ?? 0) + 1;
+    this.save();
+  }
+
+  /** 아직 준비 중인 유료 꾸미기를 골라 봄 (가짜 문 테스트) — 항목별로 사람 수를 센다 */
+  interest(userId, item) {
+    const d = this.day();
+    (d.interest[item] ??= {})[userId] = true;
+    this.save();
+  }
+
   /** 최근 n일 요약 (최신 날짜부터). 숫자만 돌려준다 */
   summary(n = 14) {
     const out = [];
@@ -106,6 +122,9 @@ export class Metrics {
         realRooms: realRooms.length,
         fillMedianMs: median(realRooms.map((r) => r.fillMs)),
         waitMedianMs: median(realRooms.map((r) => r.medianWaitMs)),
+        adViewers: Object.keys(d.ads ?? {}).length,
+        adViews: Object.values(d.ads ?? {}).reduce((a, b) => a + b, 0),
+        interest: Object.fromEntries(Object.entries(d.interest ?? {}).map(([k, v]) => [k, Object.keys(v).length])),
         botRoomFillMedianMs: median(d.rooms.filter((r) => r.bots > 0).map((r) => r.fillMs)),
       });
     }

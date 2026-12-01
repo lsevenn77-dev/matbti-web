@@ -168,6 +168,15 @@ async function load() {
   }
 }
 
+/** 유료 예정 꾸미기를 눌러 본 사람 수 (날짜별 합) */
+function interestLine(days) {
+  const sum = {};
+  for (const d of days) for (const [k, n] of Object.entries(d.interest ?? {})) sum[k] = (sum[k] ?? 0) + n;
+  const names = { name: '명찰', chat: '채팅 글씨' };
+  const rows = Object.entries(sum).sort((a, b) => b[1] - a[1]).map(([k, n]) => `  명`);
+  return rows.length ? rows.join(' · ') : '아직 없음';
+}
+
 /** 수익구조 판단용 지표: 하루 판수 · 입장권 벽 · 방 채우는 시간 */
 function renderMetrics(days) {
   const min = (ms) => (ms == null ? '-' : ms < 60000 ? `${Math.round(ms / 1000)}초` : `${(ms / 60000).toFixed(1)}분`);
@@ -177,16 +186,17 @@ function renderMetrics(days) {
     <article class="card">
       <p class="muted small">한국 날짜 기준 · 사람만 셈(봇 제외). <b>방 채우는 시간</b>은 봇 없이 사람만 모인 방에서, 맨 먼저 대기한 사람이 기다린 시간. <b>입장권 벽</b>은 무료·유료 입장권이 없어 입장이 막힌 사람.</p>
       <div class="mtable"><table>
-        <thead><tr><th>날짜</th><th>플레이한 사람</th><th>판수</th><th>1판</th><th>2판</th><th>3판+</th><th>입장권 벽</th><th>벽 → 결제</th><th>그냥 떠남</th><th>결제한 사람</th><th>방(사람만/전체)</th><th>방 채우는 시간</th><th>평균 대기(중앙값)</th></tr></thead>
+        <thead><tr><th>날짜</th><th>플레이한 사람</th><th>판수</th><th>1판</th><th>2판</th><th>3판+</th><th>입장권 벽</th><th>벽 → 결제</th><th>그냥 떠남</th><th>광고 본 사람(횟수)</th><th>결제한 사람</th><th>방(사람만/전체)</th><th>방 채우는 시간</th><th>평균 대기(중앙값)</th></tr></thead>
         <tbody>${days.map((d) => `<tr>
           <td>${esc(d.day)}</td><td>${d.players}</td><td>${d.games}</td>
           <td>${d.perUser.one} <span class="muted">${pct(d.perUser.one, d.players)}</span></td>
           <td>${d.perUser.two}</td><td>${d.perUser.threePlus}</td>
           <td>${d.wallUsers}</td><td>${d.wallPaid} <span class="muted">${pct(d.wallPaid, d.wallUsers)}</span></td>
-          <td class="${d.wallLeft ? 'redtxt' : ''}">${d.wallLeft}</td><td>${d.payers}</td>
+          <td class="${d.wallLeft ? 'redtxt' : ''}">${d.wallLeft}</td><td>${d.adViewers ?? 0} (${d.adViews ?? 0})</td><td>${d.payers}</td>
           <td>${d.realRooms}/${d.rooms}</td><td>${min(d.fillMedianMs)}</td><td>${min(d.waitMedianMs)}</td>
         </tr>`).join('')}</tbody>
       </table></div>
+      <p class="small"><b>🔒 유료 예정 꾸미기 관심 (눌러 본 사람 수, 날짜별 합)</b> ${interestLine(days)}</p>
     </article>`;
 }
 

@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=39';
+import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=40';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -1187,19 +1187,107 @@ function renderWallet() {
   const w = st.me?.wallet;
   if (!w) return;
   $('#wallet-sum').textContent = `오늘 ${w.total}회 입장 가능`;
-  const parts = [`무료 ${w.free}/1`];
+  const adGot = (w.adPerDay ?? 3) - (w.adCanWatch ?? 0);
+  const parts = [`무료 ${w.free}/1`, `광고 입장 ${w.ad ?? 0}회 (오늘 ${adGot}/${w.adPerDay ?? 3} 받음)`];
   if (w.subActive) parts.push(`월정액 오늘 ${w.subLeft}/3 (${new Date(w.subUntil).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}까지)`);
-  parts.push(`입장권 ${w.tickets}장`);
+  if (w.tickets) parts.push(`남은 입장권 ${w.tickets}장`);
   $('#wallet-detail').textContent = parts.join(' · ') + ' · 방이 시작될 때 1회 사용';
   $('#wallet-box').classList.toggle('empty', w.total <= 0);
+  renderAdButton();
+  renderStylePicker();
   const prods = st.info?.pay?.products ?? [];
   const canPay = st.info?.pay?.nice || st.info?.pay?.mock;
   $('#shop').innerHTML = canPay
     ? prods.map((p) => `<button type="button" data-prod="${p.id}"><b>${p.krw.toLocaleString()}원</b>${esc(p.name.replace('입장권 ', ''))}${p.id === 't5' ? '<br><span class="best">20% 할인</span>' : p.id === 'sub30' ? '<br><span class="best">추천</span>' : ''}</button>`).join('')
     : '';
   for (const b of document.querySelectorAll('#shop button')) b.onclick = () => buy(b.dataset.prod);
-  if (!canPay) $('#shop-note').textContent = '결제는 준비 중이야.';
+  if (!prods.length) $('#shop-note').textContent = '';
+  else if (!canPay) $('#shop-note').textContent = '결제는 준비 중이야.';
   else if (st.info.pay.mock) $('#shop-note').textContent = '개발 모드: 실제 돈이 나가지 않는 모의 결제야.';
+}
+
+// ── 보상형 광고 입장 (하루 최대 3회) ──
+// [임시] 광고 네트워크를 붙이기 전까지는 15초짜리 모의 광고 화면
+function renderAdButton() {
+  const w = st.me?.wallet;
+  let b = $('#btn-ad');
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'btn-ad';
+    b.className = 'ad-btn';
+    $('#shop').before(b);
+    b.addEventListener('click', watchAd);
+  }
+  const left = w?.adCanWatch ?? 0;
+  b.disabled = !left;
+  b.innerHTML = left
+    ? `<span aria-hidden="true">📺</span> 광고 보고 입장 +1 <small>오늘 ${left}번 남음</small>`
+    : `<span aria-hidden="true">📺</span> 오늘 광고 입장 다 받았어 <small>내일 다시</small>`;
+}
+async function watchAd() {
+  let start;
+  try {
+    start = await api('/api/ads/start', {});
+  } catch (err) {
+    return toastLobby(err.message);
+  }
+  const box = document.createElement('div');
+  box.className = 'ad-modal';
+  box.innerHTML = `<div class="ad-card"><div class="ad-slot">광고 자리<br><small>(광고 연결 준비 중)</small></div><p class="ad-left">광고가 끝나면 입장 1회가 생겨 · <b>${start.seconds}</b>초</p><button type="button" class="btn" id="ad-close">닫기 (입장 안 받기)</button></div>`;
+  document.body.appendChild(box);
+  let left = start.seconds;
+  let done = false;
+  const tick = setInterval(async () => {
+    left -= 1;
+    const el = box.querySelector('.ad-left b');
+    if (el) el.textContent = Math.max(0, left);
+    if (left > 0 || done) return;
+    done = true;
+    clearInterval(tick);
+    try {
+      st.me = await api('/api/ads/complete', { adId: start.adId });
+      renderWallet();
+      toastLobby('🎟 입장 1회가 생겼어!');
+    } catch (err) {
+      toastLobby(err.message);
+    }
+    box.remove();
+  }, 1000);
+  box.querySelector('#ad-close').onclick = () => { done = true; clearInterval(tick); box.remove(); };
+}
+
+// ── 꾸미기: 명찰 색 · 채팅 글씨 색 (🔒 는 유료 예정, 지금은 관심만 센다) ──
+function renderStylePicker() {
+  const styles = st.info?.styles;
+  if (!styles || !st.me) return;
+  let box = $('#style-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'style-box';
+    box.className = 'pcard-lg style-box';
+    $('#wallet-box').after(box);
+  }
+  const cur = st.me.profile.style ?? { name: 'default', chat: 'default' };
+  const chip = (kind, id, s) => {
+    const sel = cur[kind] === id;
+    const sw = kind === 'name' ? `background:${s.bg ?? '#fffaf2'};color:${s.fg ?? '#3a2e25'}` : `color:${s.color ?? '#3a2e25'}`;
+    return `<button type="button" class="sty ${sel ? 'on' : ''} ${s.free ? '' : 'locked'}" data-kind="${kind}" data-id="${id}" style="${sw}" aria-pressed="${sel}">${s.free ? '' : '🔒'}${esc(s.label)}</button>`;
+  };
+  box.innerHTML = `<div class="sty-head"><strong>🎨 꾸미기</strong><span class="tiny muted">게임 결과에는 영향 없어</span></div>
+    <div class="sty-row"><span class="sty-lab">명찰 색</span>${Object.entries(styles.name).map(([id, s]) => chip('name', id, s)).join('')}</div>
+    <div class="sty-row"><span class="sty-lab">채팅 글씨</span>${Object.entries(styles.chat).map(([id, s]) => chip('chat', id, s)).join('')}</div>
+    <p class="tiny muted">🔒 색은 곧 열려. 다음 게임부터 적용돼.</p>`;
+  for (const b of box.querySelectorAll('.sty')) {
+    b.onclick = async () => {
+      try {
+        st.me = await api('/api/me/style', { [b.dataset.kind]: b.dataset.id });
+        renderStylePicker();
+      } catch (err) {
+        toastLobby(err.message);
+      }
+    };
+  }
 }
 async function buy(productId) {
   $('#shop-note').textContent = '';
@@ -1296,6 +1384,7 @@ function onMessage(m) {
   } else if (m.t === 'queueError') {
     $('#queue-msg').textContent = m.error;
     toastLobby(m.error);
+    if (m.noEntry && m.adLeft) $('#btn-ad')?.classList.add('pulse');
     if (m.needBirthDate && st.me) {
       st.me.needBirthDate = true;
       showSignup(true);
@@ -2202,7 +2291,12 @@ function addChat(msg, quiet = false) {
     renderChatToggle();
   }
   // 실시간으로 받은 메시지는 보낸 사람 머리 위 말풍선으로도 보여준다 (받을 권한이 있는 채널만 도착함)
-  if (!quiet) st.scene?.showBubble(msg.from, msg.text);
+  if (!quiet) st.scene?.showBubble(msg.from, msg.text, chatColorOf(msg.from));
+}
+/** 보낸 사람의 채팅 글씨 색 (꾸미기). 기본이면 null */
+function chatColorOf(pid) {
+  const id = st.view?.participants.find((p) => p.id === pid)?.style?.chat;
+  return st.info?.styles?.chat?.[id]?.color ?? null;
 }
 // 채팅창 접기/펴기 (기기마다 기억)
 let chatMin = false;
@@ -2255,7 +2349,7 @@ function renderChatLog() {
   const log = $('#chat-log');
   const list = st.chat.get(st.channel) ?? [];
   log.innerHTML = list.length
-    ? list.map((m) => `<div class="m"><b>${esc(name(m.from))}</b>${esc(m.text)}</div>`).join('')
+    ? list.map((m) => { const col = chatColorOf(m.from); return `<div class="m"><b>${esc(name(m.from))}</b><span${col ? ` style="color:${col}"` : ''}>${esc(m.text)}</span></div>`; }).join('')
     : st.channel?.startsWith('couple:')
       ? '<div class="m notice">💞 서로를 고른 두 사람만 보는 대화방이야. 게임이 끝나도 「나의 인연」 메시지로 이어져.</div>'
       : '<div class="m sys">음성은 자기소개·데이트에서만. 여기는 텍스트 대화야.</div>';

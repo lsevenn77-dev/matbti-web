@@ -1158,7 +1158,7 @@ export class GameScene {
     voiceRing.position.y = 0.105;
     root.add(voiceRing);
     // 이름은 옷(가슴·등)에 명찰로. 머리 위는 채팅 말풍선 자리
-    const badges = makeBadges(p.alias, p.gender);
+    const badges = makeBadges(p.alias, p.gender, p.style?.name);
     badges.front.position.set(0, 0.98, 0.36);
     badges.back.position.set(0, 0.98, -0.36);
     body.add(badges.front, badges.back);
@@ -1171,7 +1171,7 @@ export class GameScene {
     root.traverse((o) => (o.userData.pid = p.id));
     root.scale.setScalar(1.05);
     void female;
-    return { group: root, body, legs, arms, head, target: new THREE.Vector3(), face: 0, voiceRing, ring, label, badges, alias: p.alias, gender: p.gender, sit: false, phase: Math.random() * 6 };
+    return { group: root, body, legs, arms, head, target: new THREE.Vector3(), face: 0, voiceRing, ring, label, badges, alias: p.alias, gender: p.gender, nameStyle: p.style?.name, sit: false, phase: Math.random() * 6 };
   }
 
   addHair(head, L) {
@@ -1700,7 +1700,7 @@ export class GameScene {
     if (hs) model.traverse((o) => o.isBone && o.name === 'Head' && o.scale.multiplyScalar(hs));
     {
       const h = box2.max.y - box2.min.y;
-      const nb = makeBadges(c.alias, c.gender);
+      const nb = makeBadges(c.alias, c.gender, c.nameStyle);
       const fz = box2.max.z - center.z;
       const bz = box2.min.z - center.z;
       nb.front.position.set(0, h * 0.42, fz * 0.62 + 0.02);
@@ -2118,7 +2118,7 @@ export class GameScene {
   }
 
   /** 채팅 말풍선: 보낸 사람 머리 위에 몇 초간 */
-  showBubble(pid, text) {
+  showBubble(pid, text, color) {
     const c = this.chars.get(pid);
     if (!c) return;
     if (c.bubble) {
@@ -2126,7 +2126,7 @@ export class GameScene {
       c.bubble.material.map.dispose();
       c.bubble.material.dispose();
     }
-    const sp = bubbleSprite(text);
+    const sp = bubbleSprite(text, color);
     sp.position.y = 2.5;
     c.group.add(sp);
     c.bubble = sp;
@@ -2739,8 +2739,18 @@ export function disableMipmaps(gltf) {
   });
 }
 
-function makeBadges(alias, gender) {
-  const tex = labelTexture(alias, { size: 56, bg: '#fffaf2', color: gender === 'male' ? '#2f4f7f' : '#9a3f55', pad: 18, radius: 14 });
+// 명찰 색 (서버 cosmetics.js 의 NAME_STYLES 와 같은 값)
+export const NAME_STYLE_COLORS = {
+  pink: { bg: '#ffd6e5', fg: '#9a2f5a' },
+  sky: { bg: '#d6ecff', fg: '#1f4f86' },
+  gold: { bg: '#ffe08a', fg: '#6b4a00' },
+  lavender: { bg: '#e5d9ff', fg: '#4b2f8f' },
+  mint: { bg: '#c9f2e3', fg: '#1d6b52' },
+  coral: { bg: '#ffc9b8', fg: '#8a3218' },
+};
+function makeBadges(alias, gender, nameStyle) {
+  const st = NAME_STYLE_COLORS[nameStyle];
+  const tex = labelTexture(alias, { size: 56, bg: st?.bg ?? '#fffaf2', color: st?.fg ?? (gender === 'male' ? '#2f4f7f' : '#9a3f55'), pad: 18, radius: 14 });
   const w = Math.min(0.72, 0.195 * alias.length + 0.2); // 폰에서도 읽히게 조금 크게
   const h = (w * tex.image.height) / tex.image.width;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false });
@@ -2750,7 +2760,7 @@ function makeBadges(alias, gender) {
   return { front, back };
 }
 
-function bubbleSprite(text) {
+function bubbleSprite(text, color) {
   const t = String(text).slice(0, 40);
   // 한 줄 최대 14자, 최대 2줄
   const lines = [];
@@ -2781,7 +2791,7 @@ function bubbleSprite(text) {
   ctx.lineTo(cw / 2 + 14, bh - 2);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#3a2e25';
+  ctx.fillStyle = color || '#3a2e25';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   lines.forEach((l, i) => ctx.fillText(l, cw / 2, 13 + lh * i + lh / 2));

@@ -807,3 +807,20 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .box.pick-mine .pcard img { border-radius: 7px; }
 .box.pick-mine p { margin: 2px 0 4px; }
 .box.pick-mine .btn { width: 100%; margin-top: 8px; }
+
+/* ── 광고 입장 · 꾸미기 (대기 화면) ── */
+.ad-btn { width: 100%; margin: 6px 0 8px; border: 0; border-radius: 14px; padding: 11px 12px; font: inherit; font-weight: 800; font-size: 14px; color: #fff; background: linear-gradient(180deg, #8b7bff, #6a5af0); box-shadow: 0 3px 0 #4f40c9; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.ad-btn small { font-weight: 600; opacity: .85; }
+.ad-btn:disabled { background: #d9d3ea; box-shadow: none; color: #6d6680; cursor: default; }
+.ad-btn.pulse { animation: adpulse 1.2s ease-in-out 3; }
+@keyframes adpulse { 50% { transform: scale(1.04); box-shadow: 0 3px 0 #4f40c9, 0 0 0 6px rgba(139, 123, 255, .25); } }
+.ad-modal { position: fixed; inset: 0; z-index: 200; background: rgba(20, 12, 30, .72); display: grid; place-items: center; padding: 16px; }
+.ad-card { width: min(420px, 100%); background: #fff; border-radius: 20px; padding: 18px; text-align: center; }
+.ad-slot { aspect-ratio: 16 / 10; border-radius: 14px; background: repeating-linear-gradient(45deg, #f3eef9, #f3eef9 12px, #ebe4f5 12px, #ebe4f5 24px); display: grid; place-items: center; color: #7a6b93; font-weight: 800; font-size: 18px; }
+.ad-left { margin: 12px 0; font-weight: 700; color: var(--plum); }
+.style-box .sty-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.sty-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.sty-lab { font-size: 12px; font-weight: 700; color: var(--plum-2); width: 56px; }
+.sty { border: 1.5px solid #ecd9e2; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 800; background: #fff; cursor: pointer; }
+.sty.on { border-color: var(--pk); box-shadow: 0 0 0 2px rgba(240, 98, 143, .25); }
+.sty.locked { opacity: .7; }

@@ -29,7 +29,8 @@ import { BotDriver, botProfile, botPhotoSvg } from './bots.js';
 import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
 import { toWebp } from './photo.js';
 import { formGroup, needFor } from './matcher.js';
-import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct } from './wallet.js';
+import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct, earnAdEntry, AD_PER_DAY } from './wallet.js';
+import { NAME_STYLES, CHAT_STYLES, checkStyle } from './cosmetics.js';
 import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthorizeUrl, SocialAuthError } from './social.js';
 import { payConfig, newOrderId, niceApprove } from './payments.js';
 import { Relations, RelationError } from './relations.js';
@@ -79,6 +80,8 @@ export function createServer(opts = {}) {
   const signupTickets = new Map(); // ticket → { identity, until }  (간편 로그인 후 아직 프로필이 없는 사람)
   const kakaoStates = new Map(); // state → { linkUserId, until }
   const findHits = new Map(); // userId → [시각] 아이디 찾기 횟수 제한
+  const adViews = new Map(); // adId → { userId, at, until } 모의 광고 시청
+  const AD_SEC = Number(env.AD_SEC ?? 15);
   const authResults = new Map(); // id → { body, until }  (카카오 리다이렉트 결과 전달용)
   const shortId = () => randomBytes(18).toString('base64url');
   const sweep = (m) => { const t = Date.now(); for (const [k, v] of m) if (v.until < t) m.delete(k); };
@@ -103,7 +106,7 @@ export function createServer(opts = {}) {
     for (const user of store.users.values()) {
       const pending = user.pendingGameEntry;
       if (!pending) continue;
-      if (!/^r[a-z0-9]+$/.test(pending.roomId) || !['free','sub','ticket'].includes(pending.kind)) {
+      if (!/^r[a-z0-9]+$/.test(pending.roomId) || !['free','sub','ticket','ad'].includes(pending.kind)) {
         throw new Error('Invalid outstanding room entry');
       }
       if (!store.hasGameRecord(pending.roomId)) refundEntry(user, pending.kind);
@@ -230,7 +233,8 @@ export function createServer(opts = {}) {
     if (gate.reason) return send(user.id, { t: 'queueError', error: gate.status });
     if (!canEnter(user)) {
       metrics.entryWall(user.id);
-      return send(user.id, { t: 'queueError', error: '오늘 남은 입장권이 없어. 입장권을 사거나 내일 다시 와 줘.' });
+      const adLeft = entryStatus(user).adCanWatch;
+      return send(user.id, { t: 'queueError', noEntry: true, adLeft, error: adLeft ? `오늘 입장을 다 썼어. 광고를 보면 1회 더 입장할 수 있어 (오늘 ${adLeft}번 남음)` : '오늘 입장을 다 썼어. 내일 다시 와 줘!' });
     }
     queue.push({ serverId, userId: user.id, gender: user.profile.gender, at: Date.now() });
     tryFormRoom();
@@ -1009,6 +1013,48 @@ export function createServer(opts = {}) {
         tryFormRoom();
         return json(res, 200, meResponse(u));
       }
+      // ── 보상형 광고 입장 ──
+      // [임시] 광고 네트워크 연결 전 모의 광고: 시작 → AD_SEC 초 뒤 완료 요청을 받아야 1회 지급 (하루 최대 AD_PER_DAY)
+      // 실제 광고를 붙이면 '완료'는 광고 네트워크의 시청 완료 콜백으로 바꾼다
+      if (p === '/api/ads/start' && req.method === 'POST') {
+        const u = authUser(req);
+        if (!u) return json(res, 401, { error: '로그인이 필요하다' });
+        if (!entryStatus(u).adCanWatch) return json(res, 409, { error: `광고 입장은 하루 ${AD_PER_DAY}번까지야. 내일 다시 받을 수 있어` });
+        sweep(adViews);
+        const adId = shortId();
+        adViews.set(adId, { userId: u.id, at: Date.now(), until: Date.now() + 10 * 60 * 1000 });
+        return json(res, 200, { adId, seconds: AD_SEC });
+      }
+      if (p === '/api/ads/complete' && req.method === 'POST') {
+        const u = authUser(req);
+        if (!u) return json(res, 401, { error: '로그인이 필요하다' });
+        const body = await readBody(req, 1024);
+        const v = adViews.get(String(body.adId ?? ''));
+        if (!v || v.userId !== u.id) return json(res, 404, { error: '광고 정보를 찾을 수 없어. 다시 시도해 줘' });
+        if (Date.now() - v.at < AD_SEC * 1000 - 800) return json(res, 400, { error: '광고를 끝까지 봐야 입장이 생겨' });
+        adViews.delete(String(body.adId));
+        if (!earnAdEntry(u)) return json(res, 409, { error: `광고 입장은 하루 ${AD_PER_DAY}번까지야` });
+        store.persist();
+        metrics.adWatched(u.id);
+        tryFormRoom();
+        return json(res, 200, meResponse(u));
+      }
+      // ── 꾸미기 (명찰 색 · 채팅 글씨 색) ──
+      if (p === '/api/me/style' && req.method === 'POST') {
+        const u = authUser(req);
+        if (!u) return json(res, 401, { error: '로그인이 필요하다' });
+        const body = await readBody(req, 1024);
+        const next = { ...(u.profile.style ?? { name: 'default', chat: 'default' }) };
+        for (const kind of ['name', 'chat']) {
+          if (body[kind] == null) continue;
+          const c = checkStyle(kind, body[kind]);
+          if (c.locked) metrics.interest(u.id, `${kind}:${body[kind]}`);
+          if (!c.ok) return json(res, c.locked ? 402 : 400, { error: c.error, locked: !!c.locked });
+          next[kind] = String(body[kind]);
+        }
+        store.updateProfile(u.id, { style: next });
+        return json(res, 200, meResponse(u));
+      }
       // ── 아이디 ──
       if (p === '/api/handle/check' && req.method === 'GET') {
         const me = authUser(req);
@@ -1209,6 +1255,7 @@ export function createServer(opts = {}) {
         const body = await readBody(req, 4096);
         const prod = PRODUCTS[body.product];
         if (!prod) return json(res, 400, { error: '알 수 없는 상품' });
+        if (!prod.onSale) return json(res, 410, { error: '입장권 판매는 끝났어. 하루 무료 입장과 광고 입장을 이용해 줘' });
         const realPay = !!(pay.clientKey && pay.secretKey);
         if (!realPay && !devTools) return json(res, 503, { error: '결제 준비 중이야' });
         // 결제한 입장권이 사라지지 않도록, 실제 결제는 간편 로그인 계정이 연결된 사람만
@@ -1288,7 +1335,8 @@ export function createServer(opts = {}) {
             kakao: !!(social.kakaoRestKey && social.kakaoAppId),
             apple: social.appleAudiences[0] ?? null,
           },
-          pay: { nice: !!(pay.clientKey && pay.secretKey), mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS) },
+          pay: { nice: !!(pay.clientKey && pay.secretKey), mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
+          styles: { name: NAME_STYLES, chat: CHAT_STYLES },
           // 자동 업데이트가 게임 중에는 재시작하지 않도록: 사람이 들어 있는 진행 중인 방 수
           managedCapacity:managed,
           activeRooms: [...rooms.values()].filter(({room})=>room.phase!=='ended' &&

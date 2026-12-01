@@ -56,6 +56,7 @@ export class Room {
         alias: ALIASES[g][idx],
         characterId: CHARACTERS[slot % CHARACTERS.length].id,
         profile: m.profile, // 비공개 필드 포함 — viewFor 에서만 걸러서 내보낸다
+        style: m.profile.style ? { name: m.profile.style.name, chat: m.profile.style.chat } : null,
         connected: false,
         revealed: false,
         pos: null,
@@ -870,6 +871,8 @@ export class Room {
       photoUrl: p.profile.photoUrl ?? null,
       connected: p.connected,
       revealed: p.revealed,
+      // 꾸미기(명찰 색 · 채팅 글씨 색): 방이 시작될 때 고른 것 그대로
+      style: p.style ?? null,
     };
     if (p.revealed) {
       pub.age = p.profile.age;
