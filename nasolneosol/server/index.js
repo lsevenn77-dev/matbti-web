@@ -34,6 +34,7 @@ import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthoriz
 import { payConfig, newOrderId, niceApprove } from './payments.js';
 import { Relations, RelationError } from './relations.js';
 import { Reports, ReportError, REPORT_REASONS } from './reports.js';
+import { Metrics } from './metrics.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,6 +72,7 @@ export function createServer(opts = {}) {
   const relations = new Relations(store.dir, { canFriend: (a, b) => { const x = store.get(a); const y = store.get(b); return !!x && !!y && x.profile.gender === y.profile.gender; } });
   const reports = new Reports(store.dir);
   reports.purgeOld(); // 처리 완료 후 1년 지난 신고 기록 정리
+  const metrics = new Metrics(store.dir); // 수익구조 판단용 지표 (하루 판수·입장권 벽·방 채우는 시간)
 
   const social = socialConfig(env);
   const pay = payConfig(env);
@@ -226,7 +228,10 @@ export function createServer(opts = {}) {
     if (blocked) return send(user.id, { t: 'queueError', error: blocked });
     const gate = capacity(serverId);
     if (gate.reason) return send(user.id, { t: 'queueError', error: gate.status });
-    if (!canEnter(user)) return send(user.id, { t: 'queueError', error: '오늘 남은 입장권이 없어. 입장권을 사거나 내일 다시 와 줘.' });
+    if (!canEnter(user)) {
+      metrics.entryWall(user.id);
+      return send(user.id, { t: 'queueError', error: '오늘 남은 입장권이 없어. 입장권을 사거나 내일 다시 와 줘.' });
+    }
     queue.push({ serverId, userId: user.id, gender: user.profile.gender, at: Date.now() });
     tryFormRoom();
     broadcastQueue();
@@ -246,7 +251,10 @@ export function createServer(opts = {}) {
       refreshAge(u);
       const blocked = leaveBlockMsg(u, id === user.id ? '' : '함께 입장하는 친구가 ');
       if (blocked) return err(blocked);
-      if (!canEnter(u)) return err(`${who} 남은 입장권이 없어`);
+      if (!canEnter(u)) {
+        if (!u.isBot) metrics.entryWall(u.id);
+        return err(`${who} 남은 입장권이 없어`);
+      }
     }
     const gate = capacity(serverId, party.members.filter((id) => !inQueue(id)).length);
     if (gate.reason) return err(gate.status);
@@ -393,6 +401,11 @@ export function createServer(opts = {}) {
       }
     }
     store.persist();
+    // 지표: 사람 참가자의 오늘 판수, 대기열에 들어온 뒤 방이 시작되기까지 걸린 시간
+    metrics.roomStarted({
+      humans: chosen.filter((c) => !store.get(c.userId)?.isBot).map((c) => ({ userId: c.userId, at: c.at })),
+      bots: chosen.filter((c) => store.get(c.userId)?.isBot).length,
+    });
     const members = chosen.map((c) => {
       const u = store.get(c.userId);
       return { userId: u.id, profile: u.profile, isBot: u.isBot };
@@ -555,6 +568,10 @@ export function createServer(opts = {}) {
         reportsOpen: reports.list.filter((r) => r.status === 'open').length,
         banned: users.filter((u) => banOf(u)).length,
       });
+    }
+    if (p === '/api/admin/metrics' && req.method === 'GET') {
+      const n = Math.min(60, Math.max(1, Number(url.searchParams.get('days')) || 14));
+      return json(res, 200, metrics.summary(n));
     }
     if (p === '/api/admin/reports' && req.method === 'GET') {
       const status = url.searchParams.get('status') || 'open';
@@ -1213,6 +1230,7 @@ export function createServer(opts = {}) {
         if (!u || !o || o.userId !== u.id || o.mode !== 'mock') return json(res, 404, { error: '주문을 찾을 수 없어' });
         if (o.status !== 'paid') {
           grantProduct(u, o.product);
+          metrics.paid(u.id, o.product);
           o.status = 'paid';
           o.paidAt = Date.now();
           store.saveOrder(o);
@@ -1237,6 +1255,7 @@ export function createServer(opts = {}) {
             const r = await niceApprove(pay, String(f.tid), o.amount);
             const u = store.get(o.userId);
             grantProduct(u, o.product);
+            metrics.paid(u.id, o.product);
             Object.assign(o, { status: 'paid', paidAt: Date.now(), tid: String(f.tid), receiptUrl: r.receiptUrl ?? null });
             store.saveOrder(o);
             store.persist();
@@ -1467,6 +1486,7 @@ export function createServer(opts = {}) {
     store,
     rel: relations,
     reports,
+    metrics,
     voice,
     rtVoice,
     config,
@@ -1478,6 +1498,7 @@ export function createServer(opts = {}) {
       for(const timer of restartTimers.values()) clearTimeout(timer);
       clearInterval(loop);
       clearTimeout(queueUpdate);
+      metrics.flush();
       for(const worker of workers.values()) worker.stop();
       wss.close();
       server.close();
@@ -1488,5 +1509,7 @@ export function createServer(opts = {}) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const app = createServer();
   const port = await app.listen(Number(process.env.PORT || 8080));
+  // 재시작(배포) 때 모아 둔 지표를 잃지 않게
+  for (const sig of ['SIGTERM', 'SIGINT']) process.once(sig, () => { try { app.metrics.flush(); } catch {} process.exit(0); });
   console.log(`나솔너솔 시제품 서버 http://localhost:${port}  (배속 ${process.env.TIME_SCALE || 1}, 개발도구 ${process.env.DEV_TOOLS === '1' ? 'ON' : 'OFF'}, 음성: ${app.rtVoice ? 'Cloudflare SFU' : '모의'})`);
 }
