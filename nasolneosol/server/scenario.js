@@ -10,7 +10,8 @@
 //   "ladder": [["태양", "이슬"], ...],          4차 사다리 결과 짝
 //   "final":  { "이슬": "강산", "바다": null },  최종 선택 (null = 기권)
 //   "profiles": { "태양": { "age": 32, "region": "경기 성남시", "job": "연구원" } },  봇 프로필 고정 (자기소개 대사와 맞추기)
-//   "introSec": { "default": 1.5, "이슬": 7 },   자기소개 길이(실제 초). 질문 시간은 0.5초
+//   "introSec": { "default": 1.5, "이슬": 7 },   자기소개 길이(실제 초)
+//   "qnaSec": { "여름": 9 },                     질문 시간 길이(실제 초). 없으면 0.5초. 대사에 qna: true 를 붙이면 그 사람 질문 시간에 나온다
 //   "voteEverySec": 0.35, "finalEverySec": 0.4,  첫인상·최종 선택을 한 명씩 고르는 간격(초). 다 고르면 단계가 바로 끝나므로 길게 두면 그 단계가 그만큼 이어진다
 //   "hold": { "intro": 6, ... },                 단계를 넘기기 전 머무는 실제 초 (없으면 원래 시간)
 //   "speed": { "selfIntro": 10 },                단계별 배속
@@ -96,7 +97,7 @@ export class ScenarioDriver {
     // 자기소개: 발표자가 정해진 시간 뒤 끝낸다 (질문 시간은 짧게)
     if (r.phase === 'selfIntro' && r.intro?.speakerId) {
       const sp = r.participants.get(r.intro.speakerId);
-      const sec = r.intro.qna ? 0.5 : (s.introSec?.[sp.alias] ?? s.introSec?.default ?? 1.5);
+      const sec = r.intro.qna ? (s.qnaSec?.[sp.alias] ?? 0.5) : (s.introSec?.[sp.alias] ?? s.introSec?.default ?? 1.5);
       const start = r.intro.qna ? r.intro.qnaStartedAt : r.intro.speakerStartedAt;
       if (Date.now() - start >= sec * 1000) this.once(`intro:${start}:${r.intro.qna}`, () => r.handle(sp.id, { type: 'introDone' }));
     }
@@ -193,7 +194,8 @@ export class ScenarioDriver {
       let ready;
       if (ln.speaker) {
         const sp = r.intro?.speakerId && r.participants.get(r.intro.speakerId);
-        ready = sp?.alias === ln.speaker && !r.intro.qna && Date.now() - r.intro.speakerStartedAt >= (ln.at ?? 0) * 1000;
+        const qna = !!ln.qna; // qna: true 면 그 사람의 질문 시간에
+        ready = sp?.alias === ln.speaker && !!r.intro.qna === qna && Date.now() - (qna ? r.intro.qnaStartedAt : r.intro.speakerStartedAt) >= (ln.at ?? 0) * 1000;
       } else if (ln.after) ready = trig[ln.after] && Date.now() - trig[ln.after] >= (ln.at ?? 0) * 1000;
       else ready = this.after(ln.at ?? 0);
       if (!ready) return;

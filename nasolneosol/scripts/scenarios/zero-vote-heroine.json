@@ -26,6 +26,7 @@
     "여름": { "age": 26, "region": "부산 해운대구", "job": "프리랜서" }
   },
   "introSec": { "default": 7, "이슬": 13 },
+  "qnaSec": { "하늘": 8, "여름": 10 },
   "speed": { "selfIntro": 5, "randomAssign": 2.5 },
   "hold": {
     "intro": 30, "firstVote": 40, "date1": 75, "freeRoam": 45, "date2": 75, "minigame": 60,
@@ -71,6 +72,9 @@
     { "phase": "selfIntro", "speaker": "우주", "at": 1.5, "who": "우주", "text": "스물아홉, 강남 살아요. 마케터고 취미는 러닝이에요" },
     { "phase": "selfIntro", "speaker": "강산", "at": 1.5, "who": "강산", "text": "서른하나고 수원 살아요. 개발자고 보드게임 좋아해요. 말수가 좀 적어요 ㅎㅎ" },
     { "phase": "selfIntro", "speaker": "하늘", "at": 1.5, "who": "하늘", "text": "서른이고 대전 살아요. 공무원이고 사진 찍는 거 좋아해요" },
+    { "phase": "selfIntro", "speaker": "하늘", "qna": true, "at": 1, "who": "우주", "text": "대전이면… 장거리 괜찮으세요?" },
+    { "phase": "selfIntro", "speaker": "하늘", "qna": true, "at": 3.5, "who": "하늘", "text": "주말마다 올라올 수 있어요 ㅎㅎ" },
+    { "phase": "selfIntro", "speaker": "하늘", "qna": true, "at": 6, "who": "나래", "text": "저도 대전이에요 ㅎㅎ" },
     { "phase": "selfIntro", "speaker": "바다", "at": 1.5, "who": "바다", "text": "서른넷이고 성동구 살아요. 회사원이고 주말엔 축구해요" },
     { "phase": "selfIntro", "speaker": "노을", "at": 1.5, "who": "노을", "text": "스물여덟이고 인천 살아요. 바리스타고 기타 치는 거 좋아해요" },
     { "phase": "selfIntro", "speaker": "이슬", "at": 1.5, "who": "이슬", "text": "안녕하세요, 이슬이에요. 서른이고 마포 살아요" },
@@ -84,6 +88,10 @@
     { "phase": "selfIntro", "speaker": "나래", "at": 1.5, "who": "나래", "text": "스물일곱이고 대전 살아요. 초등학교 교사고 책 읽는 거 좋아해요" },
     { "phase": "selfIntro", "speaker": "미소", "at": 1.5, "who": "미소", "text": "스물아홉이고 인천 살아요. 연구원이고 등산 자주 가요" },
     { "phase": "selfIntro", "speaker": "여름", "at": 1.5, "who": "여름", "text": "스물여섯이고 부산 살아요! 프리랜서 일러스트 하고 서핑 좋아해요" },
+    { "phase": "selfIntro", "speaker": "여름", "qna": true, "at": 1, "who": "바다", "text": "부산이시면… 장거리 가능하세요?" },
+    { "phase": "selfIntro", "speaker": "여름", "qna": true, "at": 3.5, "who": "여름", "text": "음… 사람 봐서요? ㅎㅎ" },
+    { "phase": "selfIntro", "speaker": "여름", "qna": true, "at": 6, "who": "노을", "text": "KTX 타면 금방이죠" },
+    { "phase": "selfIntro", "speaker": "여름", "qna": true, "at": 8, "who": "여름", "text": "오 노을 씨 적극적이시다 ㅋㅋ" },
 
     { "phase": "date2", "at": 5, "who": "이슬", "text": "1차 때 장미 씨 고르셨죠? ㅎㅎ" },
     { "phase": "date2", "at": 8, "who": "우주", "text": "저 골라 주셔서 놀랐어요" },
