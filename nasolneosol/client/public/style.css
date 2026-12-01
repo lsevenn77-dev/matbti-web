@@ -824,3 +824,9 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .sty { border: 1.5px solid #ecd9e2; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 800; background: #fff; cursor: pointer; }
 .sty.on { border-color: var(--pk); box-shadow: 0 0 0 2px rgba(240, 98, 143, .25); }
 .sty.locked { opacity: .7; }
+
+/* ── 춤 ── */
+.actions .act.dance { background: #e86aa0; box-shadow: 0 4px 0 #c64c84, var(--shadow); }
+.dance-menu { position: absolute; right: 0; bottom: calc(100% + 10px); display: flex; flex-direction: column; gap: 6px; background: rgba(255, 250, 246, .96); border-radius: 16px; padding: 8px; box-shadow: var(--shadow); z-index: 6; }
+.dance-menu[hidden] { display: none; }
+.dance-menu button { border: 0; border-radius: 12px; padding: 9px 14px; font: inherit; font-size: 14px; font-weight: 800; color: var(--plum); background: #fff; white-space: nowrap; box-shadow: 0 2px 0 #ecd9e2; touch-action: manipulation; }

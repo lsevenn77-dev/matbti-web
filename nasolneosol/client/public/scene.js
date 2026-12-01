@@ -1896,6 +1896,39 @@ export class GameScene {
     return s;
   }
 
+  /** 하트 뿅 춤: 머리 위로 하트 몇 개가 차례로 떠오른다 */
+  showHearts(c) {
+    c.hearts ??= [];
+    for (let i = 0; i < 5; i++) {
+      const h = this.heartSprite();
+      h.position.set((Math.random() - 0.5) * 0.5, 2.3, 0);
+      h.userData = { delay: i * 0.45, age: 0, sway: Math.random() * 6 };
+      h.visible = false;
+      c.group.add(h);
+      c.hearts.push(h);
+    }
+  }
+
+  updateHearts(c, dt, t) {
+    if (!c.hearts?.length) return;
+    for (const h of [...c.hearts]) {
+      const u = h.userData;
+      u.age += dt;
+      const a = u.age - u.delay;
+      if (a < 0) continue;
+      h.visible = true;
+      h.position.y = 2.3 + a * 0.8;
+      h.position.x += Math.sin(t * 3 + u.sway) * dt * 0.25;
+      h.scale.setScalar(0.22 + Math.min(a, 0.25));
+      h.material.opacity = Math.max(0, 1 - a / 1.8);
+      if (a > 1.8) {
+        c.group.remove(h);
+        h.material.dispose();
+        c.hearts.splice(c.hearts.indexOf(h), 1);
+      }
+    }
+  }
+
   endingTick(t, dt) {
     const E = this.ending;
     if (!E) return;
@@ -2295,6 +2328,12 @@ export class GameScene {
       if (!c.jumpT) c.jumpT = 0.6;
       return;
     }
+    if (DANCES[kind]) {
+      // 춤: 제자리에서 몇 초 동안 (걷기 시작하면 멈춤)
+      c.dance = { kind, t: 0, dur: DANCES[kind].dur };
+      if (kind === 'dance3') this.showHearts?.(c);
+      return;
+    }
     if (kind === 'stand') {
       c.freePose = null;
       return;
@@ -2436,11 +2475,32 @@ export class GameScene {
         });
         const clapping = c.clap && !moving && !seated;
         const CL = this.clapTune ?? CLAP;
+        // 춤 (걷거나 앉으면 바로 멈춤)
+        if (c.dance && (moving || seated)) c.dance = null;
+        const dn = c.dance ? dancePose(c.dance.kind, c.dance.t, this.danceTune) : null;
+        if (c.dance) {
+          c.dance.t += dt;
+          if (c.dance.t >= c.dance.dur) c.dance = null;
+        }
+        if (dn) {
+          c.boneLegs?.forEach(({ b, rest }, i) => b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, dn.legs[i] ?? 0)));
+          c.boneKnees?.forEach(({ b, rest }, i) => b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, dn.knees[i] ?? 0)));
+        }
         c.boneArms?.forEach(({ b, rest }, i) => {
+          if (dn) {
+            // 팔: 앞뒤(x) + 옆으로 벌리기(out, 양수면 바깥으로)
+            b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, dn.armX[i]));
+            b.quaternion.multiply(q.setFromAxisAngle(Z_AXIS, (i === 0 ? 1 : -1) * -CL.side * dn.armOut[i]));
+            return;
+          }
           const a = moving ? Math.sin(w + (1 - i) * Math.PI) * 0.5 : clapping ? CL.x : 0;
           b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, a));
           if (clapping) b.quaternion.multiply(q.setFromAxisAngle(CL.axis === 'y' ? Y_AXIS : Z_AXIS, (i === 0 ? 1 : -1) * CL.side * (CL.z0 + CL.z1 * Math.abs(Math.sin(t * 13 + c.phase)))));
         });
+        // 몸 전체: 좌우 흔들기·회전·통통 (모델 안쪽 묶음만 돌려서 바라보는 방향은 그대로)
+        c.model.rotation.z = dn ? dn.sway : 0;
+        c.model.rotation.y = dn ? dn.spin : 0;
+        this.updateHearts(c, dt, t);
         if (c.mBadges) {
           const mb = c.mBadges;
           const goal = seated ? mb.y + mb.lift : mb.y;
@@ -2451,7 +2511,7 @@ export class GameScene {
           mb.nb.front.scale.setScalar(sc);
           mb.nb.back.scale.setScalar(sc);
         }
-        c.model.position.y = seated ? -0.15 : moving ? Math.abs(Math.sin(w)) * 0.07 : Math.sin(t * 2 + c.phase) * 0.012;
+        c.model.position.y = seated ? -0.15 : moving ? Math.abs(Math.sin(w)) * 0.07 : dn ? dn.bounce : Math.sin(t * 2 + c.phase) * 0.012;
         c.mixer?.update(dt);
       }
       const sp = (this.speakingLive ?? this.speaking).has(id); // 실제 음성이면 실제 목소리 크기로
@@ -2627,7 +2687,46 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const SIT_LIFT = 0.17; // 가구에 앉을 때 몸을 올리는 높이
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 // 3D 모델 박수 자세 (팔 뼈 회전): x 앞으로 드는 각, axis·side 안쪽으로 모으는 축·방향, z0+z1·|sin| 손뼉 폭
-const CLAP = { x: 1.35, axis: 'z', side: -1, z0: 0.45, z1: 0.35 }; // 가슴 앞에서 두 손이 모였다 벌어진다 (예전엔 -X 라 팔이 뒤로 젖혀졌다)
+const CLAP = { x: 1.35, axis: 'z', side: -1, z0: 0.45, z1: 0.35 };
+// 춤 (3D 모델 뼈를 코드로 움직임, 외부 동작 파일 없이). 서버 room.js act_emote 의 종류와 같은 이름
+export const DANCES = {
+  dance1: { label: '흔들흔들', dur: 4.2 },
+  dance2: { label: '빙글빙글', dur: 3.6 },
+  dance3: { label: '하트 뿅', dur: 3.4 },
+};
+/** 춤 시간 t(초)의 자세: 팔(armX 앞으로, armOut 옆으로), 다리, 몸 흔들기·회전·높이 */
+function dancePose(kind, t, tune) {
+  const k = tune ?? {};
+  const ease = Math.min(1, t / 0.25); // 처음 0.25초는 부드럽게 들어감
+  const beat = t * Math.PI * 2 * (k.bpm ?? 2.1); // 1초에 약 2박
+  const out = { armX: [0, 0], armOut: [0, 0], legs: [0, 0], knees: [0, 0], sway: 0, spin: 0, bounce: 0 };
+  if (kind === 'dance1') {
+    // 흔들흔들: 좌우로 몸을 흔들며 두 팔을 번갈아 머리 옆까지 (SD 비율이라 팔이 머리 위로는 못 감)
+    const s = Math.sin(beat / 2);
+    out.sway = s * 0.16 * ease;
+    out.armOut = [(0.9 + Math.max(0, s) * (k.up ?? 0.6)) * ease, (0.9 + Math.max(0, -s) * (k.up ?? 0.6)) * ease];
+    out.armX = [0.15 * ease, 0.15 * ease];
+    out.knees = [Math.abs(Math.sin(beat)) * 0.35 * ease, Math.abs(Math.sin(beat)) * 0.35 * ease];
+    out.legs = [-out.knees[0] * 0.5, -out.knees[1] * 0.5];
+    out.bounce = -Math.abs(Math.sin(beat)) * 0.05;
+  } else if (kind === 'dance2') {
+    // 빙글빙글: 팔을 옆으로 벌리고 두 바퀴 돌며 통통
+    const turns = 2;
+    const u = Math.min(1, t / 3.2);
+    out.spin = (1 - Math.cos(Math.PI * u)) / 2 * Math.PI * 2 * turns;
+    out.armOut = [1.45 * ease, 1.45 * ease];
+    out.armX = [Math.sin(beat) * 0.2, -Math.sin(beat) * 0.2];
+    out.bounce = Math.abs(Math.sin(beat)) * 0.12;
+  } else if (kind === 'dance3') {
+    // 하트 뿅: 두 손을 머리 양옆으로 들어 만세(머리를 뚫지 않는 높이), 좌우로 살랑 + 머리 위 하트
+    out.armOut = [(k.heart ?? 1.6) * ease, (k.heart ?? 1.6) * ease];
+    out.armX = [(k.heartX ?? 0.15) * ease, (k.heartX ?? 0.15) * ease];
+    out.sway = Math.sin(beat / 2) * 0.1 * ease;
+    out.bounce = Math.abs(Math.sin(beat / 2)) * 0.05;
+    out.knees = [Math.abs(Math.sin(beat / 2)) * 0.2, Math.abs(Math.sin(beat / 2 + Math.PI)) * 0.2];
+  }
+  return out;
+} // 가슴 앞에서 두 손이 모였다 벌어진다 (예전엔 -X 라 팔이 뒤로 젖혀졌다)
 const TOD_COLORS = ['top', 'bottom', 'sun', 'hemiSky', 'hemiGround', 'glow', 'cloudC'];
 // 오후 → 노을(보물찾기·3차 데이트 무렵 가장 진함) → 해 진 직후 보랏빛 → 밤(최종 선택·결과)
 const PHASE_TOD = {

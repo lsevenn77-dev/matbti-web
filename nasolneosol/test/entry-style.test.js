@@ -69,6 +69,18 @@ test('HTTP: 모의 광고는 끝까지(설정 초) 봐야 입장 1회, 입장권
   }
 });
 
+test('춤: 자유롭게 움직일 수 있을 때 dance1~3 을 보낼 수 있고, 같은 장소 사람에게 전달된다', () => {
+  const members = [];
+  for (let i = 0; i < 12; i++) members.push({ userId: `u${i}`, profile: { gender: i < 6 ? 'male' : 'female', age: 30, ageUp: 40, ageDown: 40 } });
+  const r = new Room({ id: 'r', config: makeConfig(), members });
+  const evs = [];
+  r.listeners.add((e) => e.type === 'emote' && evs.push(e));
+  r.canRoam = () => true;
+  for (const k of ['dance1', 'dance2', 'dance3']) assert.equal(r.handle('p1', { type: 'emote', kind: k }).ok, true);
+  assert.deepEqual(evs.map((e) => e.kind), ['dance1', 'dance2', 'dance3']);
+  assert.equal(r.handle('p1', { type: 'emote', kind: 'moonwalk' }).ok, false);
+});
+
 test('꾸미기는 방 참가자 공개 정보에 실린다 (방이 시작될 때 고른 것)', () => {
   const members = [];
   for (let i = 0; i < 12; i++) members.push({ userId: `u${i}`, profile: { gender: i < 6 ? 'male' : 'female', age: 30, ageUp: 40, ageDown: 40, style: i === 0 ? { name: 'sky', chat: 'pink' } : undefined } });

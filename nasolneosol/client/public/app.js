@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=40';
+import { GameScene, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=41';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -1607,6 +1607,7 @@ function renderHud() {
   $('#btn-dev-fast').textContent = v.timeScale > 1 ? `⏩ ×${v.timeScale} 끄기` : '⏩ 빨리 ×10';
   $('#joystick').hidden = !canRoam();
   $('#actions').hidden = !canRoam();
+  if (!canRoam()) $('#dance-menu').hidden = true;
 
   const vb = $('#voice-badge');
   const real = realVoice();
@@ -1741,6 +1742,33 @@ function jump() {
   st.scene.applyPose(st.view.me.id, { kind: 'jump' });
   sendEmote({ kind: 'jump' });
 }
+// 춤: 버튼을 누르면 고르는 칸이 열리고, 고르면 나와 같은 장소 사람들에게 보인다 (시험 중이라 지금은 무료)
+function toggleDanceMenu() {
+  if (!canRoam() || !st.scene) return;
+  $('#dance-menu').hidden = !$('#dance-menu').hidden;
+}
+function dance(kind) {
+  $('#dance-menu').hidden = true;
+  if (!canRoam() || !st.scene) return;
+  if (myPose()) {
+    st.scene.applyPose(st.view.me.id, { kind: 'stand' });
+    sendEmote({ kind: 'stand' });
+  }
+  st.scene.applyPose(st.view.me.id, { kind });
+  sendEmote({ kind });
+}
+for (const b of document.querySelectorAll('#dance-menu [data-dance]')) {
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dance(b.dataset.dance);
+  });
+}
+$('#btn-dance').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  toggleDanceMenu();
+});
 // 조이스틱을 누른 채로도 누를 수 있게 click 대신 pointerdown (모바일 멀티터치)
 for (const [sel, fn] of [['#btn-pose', togglePose], ['#seat-prompt', togglePose], ['#btn-jump', jump]]) {
   $(sel).addEventListener('pointerdown', (e) => {
