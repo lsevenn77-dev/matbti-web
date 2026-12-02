@@ -3408,6 +3408,9 @@ function buildTintInfo(gltf, renderer, look) {
       if (ry < 0.2) region[i * 3 + 1] = 1;
     } else if (dom[i] === 2 || (dom[i] === 3 && v.fromBufferAttribute(A.position, i).y > legCut)) {
       topIdx.push(i);
+      // 골반·허벅지 위쪽은 윗옷 아랫단과 바지 윗부분이 섞여 있다: 바지 후보로도 넣고, 색으로 어느 옷인지 가린다
+      // (0.5 = 몸통 쪽이라 '더 어두운 같은 계열' 판정은 하지 않음: 짙은 윗옷이 바지로 잘못 잡히지 않게)
+      if (look?.bottom !== 'dress') region[i * 3 + 2] = 0.5;
     } else if (look?.bottom !== 'dress' && (dom[i] === 3 || dom[i] === 4)) {
       region[i * 3 + 2] = 1;
       botCols.push(sample(i));
@@ -3451,7 +3454,9 @@ vec4 nsnsTint(vec3 c, float region, vec3 refS, vec3 toS, float tol, float shade)
   if (shade > 0.5) {
     float lr0 = dot(refS, vec3(0.299, 0.587, 0.114));
     float lc0 = dot(cs, vec3(0.299, 0.587, 0.114));
-    if (lc0 < lr0) d = min(d, distance(cs, refS * (lc0 / max(lr0, 0.03))) * 1.25);
+    // 색 계열(밝기를 뺀 색 방향)이 같을 때만: 회색 바지의 어두운 주름은 잡고, 남색 재킷 자락은 잡지 않게
+    float hueGap = distance(cs / max(lc0, 0.03), refS / max(lr0, 0.03));
+    if (lc0 < lr0 && hueGap < 0.35) d = min(d, distance(cs, refS * (lc0 / max(lr0, 0.03))) * 1.25);
   }
   float m = region * (1.0 - smoothstep(tol, tol * 1.7, d));
   m *= smoothstep(-0.01, 0.04, distance(cs, tSkin) - d); // 피부색에 더 가까운 픽셀(팔·다리·목)은 그대로
@@ -3488,7 +3493,7 @@ export function tintModel(c, gltf, renderer, look, hairHex, topHex, botHex = nul
   vec3 tint0 = diffuseColor.rgb;
   if (tHairOn > 0.5) { vec4 h = nsnsTint(tint0, vTintRegion.x, tHairRef, tHairTo, tHairTol, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, h.rgb, h.a); }
   if (tTopOn > 0.5) { vec4 o = nsnsTint(tint0, vTintRegion.y, tTopRef, tTopTo, tTopTol, 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a); }
-  if (tBotOn > 0.5) { vec4 b = nsnsTint(tint0, vTintRegion.z, tBotRef, tBotTo, tBotTol, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, b.rgb, b.a); }`,
+  if (tBotOn > 0.5) { vec4 b = nsnsTint(tint0, step(0.25, vTintRegion.z), tBotRef, tBotTo, tBotTol, step(0.75, vTintRegion.z)); diffuseColor.rgb = mix(diffuseColor.rgb, b.rgb, b.a); }`,
       );
     };
     m.customProgramCacheKey = () => 'nsns-tint';
