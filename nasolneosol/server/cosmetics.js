@@ -42,8 +42,6 @@ export const OUTFIT_COLORS = {
 // 춤 (게임 안 자유 이동 중 "춤" 버튼). 아이디는 room.js act_emote · scene.js DANCES 와 같다
 export const DANCE_ITEMS = {
   dance1: { label: '흔들흔들', icon: '💃', free: true },
-  dance2: { label: '빙글빙글', icon: '🌀', krw: SHOP_PRICE },
-  dance3: { label: '하트 뿅', icon: '💗', krw: SHOP_PRICE },
   dance4: { label: '러브유 팝', icon: '🎵', krw: 1500, best: true }, // 녹화된 동작이라 움직임이 자연스러움
 };
 

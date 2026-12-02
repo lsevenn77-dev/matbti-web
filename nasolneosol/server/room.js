@@ -7,6 +7,7 @@
 
 import { ALIASES, CHARACTERS, TREASURE_SPOTS } from './config.js';
 import { narrate } from './narration.js';
+import { DANCE_ITEMS } from './cosmetics.js';
 
 const OTHER = { male: 'female', female: 'male' };
 const DATE_PHASES = new Set(['date1', 'date2', 'date3', 'date4']);
@@ -771,7 +772,7 @@ export class Room {
   /** 자유 구경 중 앉기·눕기·일어서기·점프 (연출용, 다른 사람에게 그대로 전달) */
   act_emote(p, { kind, x, z, face, y }) {
     if (!this.canRoam(p.id)) return fail('지금은 할 수 없다');
-    if (!['sit', 'lie', 'stand', 'jump', 'dance1', 'dance2', 'dance3', 'dance4'].includes(kind)) return fail('알 수 없는 동작');
+    if (!['sit', 'lie', 'stand', 'jump'].includes(kind) && !Object.hasOwn(DANCE_ITEMS, String(kind))) return fail('알 수 없는 동작');
     if (kind.startsWith('dance') && p.dances && !p.dances.includes(kind)) return fail('상점에서 산 춤만 출 수 있어');
     const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
     const ev = { type: 'emote', id: p.id, kind, x: clamp(num(x), WORLD.minX, WORLD.maxX), z: clamp(num(z), WORLD.minZ, WORLD.maxZ), face: num(face), y: clamp(num(y), 0, 1) };

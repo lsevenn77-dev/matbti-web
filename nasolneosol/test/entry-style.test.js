@@ -76,8 +76,9 @@ test('춤: 자유롭게 움직일 수 있을 때 dance1~3 을 보낼 수 있고,
   const evs = [];
   r.listeners.add((e) => e.type === 'emote' && evs.push(e));
   r.canRoam = () => true;
-  for (const k of ['dance1', 'dance2', 'dance3', 'dance4']) assert.equal(r.handle('p1', { type: 'emote', kind: k }).ok, true);
-  assert.deepEqual(evs.map((e) => e.kind), ['dance1', 'dance2', 'dance3', 'dance4']);
+  for (const k of ['dance1', 'dance4']) assert.equal(r.handle('p1', { type: 'emote', kind: k }).ok, true);
+  assert.deepEqual(evs.map((e) => e.kind), ['dance1', 'dance4']);
+  assert.equal(r.handle('p1', { type: 'emote', kind: 'dance2' }).ok, false); // 뺀 춤
   assert.equal(r.handle('p1', { type: 'emote', kind: 'moonwalk' }).ok, false);
 });
 

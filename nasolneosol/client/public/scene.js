@@ -2407,7 +2407,6 @@ export class GameScene {
       // 춤: 제자리에서 몇 초 동안 (걷기 시작하면 멈춤)
       this.stopClipDance(c);
       c.dance = { kind, t: 0, dur: DANCES[kind].dur };
-      if (kind === 'dance3') this.showHearts?.(c);
       return;
     }
     if (kind === 'stand') {
@@ -2773,8 +2772,6 @@ const CLAP = { x: 1.35, axis: 'z', side: -1, z0: 0.45, z1: 0.35 };
 // 춤 (3D 모델 뼈를 코드로 움직임, 외부 동작 파일 없이). 서버 room.js act_emote 의 종류와 같은 이름
 export const DANCES = {
   dance1: { label: '흔들흔들', dur: 4.2 },
-  dance2: { label: '빙글빙글', dur: 3.6 },
-  dance3: { label: '하트 뿅', dur: 3.4 },
   // 녹화된 춤 동작 (캐릭터 생성기 동작 라이브러리에서 뽑음: scripts/extract_anim.cjs)
   dance4: { label: '러브유 팝', dur: 10, clip: '/models/dances/love.glb' },
 };
@@ -2793,21 +2790,6 @@ function dancePose(kind, t, tune) {
     out.knees = [Math.abs(Math.sin(beat)) * 0.35 * ease, Math.abs(Math.sin(beat)) * 0.35 * ease];
     out.legs = [-out.knees[0] * 0.5, -out.knees[1] * 0.5];
     out.bounce = -Math.abs(Math.sin(beat)) * 0.05;
-  } else if (kind === 'dance2') {
-    // 빙글빙글: 팔을 옆으로 벌리고 두 바퀴 돌며 통통
-    const turns = 2;
-    const u = Math.min(1, t / 3.2);
-    out.spin = (1 - Math.cos(Math.PI * u)) / 2 * Math.PI * 2 * turns;
-    out.armOut = [1.45 * ease, 1.45 * ease];
-    out.armX = [Math.sin(beat) * 0.2, -Math.sin(beat) * 0.2];
-    out.bounce = Math.abs(Math.sin(beat)) * 0.12;
-  } else if (kind === 'dance3') {
-    // 하트 뿅: 두 손을 머리 양옆으로 들어 만세(머리를 뚫지 않는 높이), 좌우로 살랑 + 머리 위 하트
-    out.armOut = [(k.heart ?? 1.6) * ease, (k.heart ?? 1.6) * ease];
-    out.armX = [(k.heartX ?? 0.15) * ease, (k.heartX ?? 0.15) * ease];
-    out.sway = Math.sin(beat / 2) * 0.1 * ease;
-    out.bounce = Math.abs(Math.sin(beat / 2)) * 0.05;
-    out.knees = [Math.abs(Math.sin(beat / 2)) * 0.2, Math.abs(Math.sin(beat / 2 + Math.PI)) * 0.2];
   }
   return out;
 } // 가슴 앞에서 두 손이 모였다 벌어진다 (예전엔 -X 라 팔이 뒤로 젖혀졌다)
@@ -3367,7 +3349,6 @@ export class CharacterPreview {
     if (DANCES[kind].clip) return this.startClipDance(c, kind);
     this.stopClipDance(c);
     c.dance = { kind, t: 0, dur: DANCES[kind].dur };
-    if (kind === 'dance3') this.showHearts(c);
   }
 
   frame() {

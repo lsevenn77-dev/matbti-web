@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=43';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=44';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -1345,8 +1345,6 @@ const nameArt = (s) => `<span class="art-name" style="background:${s.bg ?? '#fff
 const chatArt = (s) => `<span class="art-chat" style="color:${s.color ?? '#3a2e25'}">Aa</span>`;
 const DANCE_ACCENT = {
   dance1: '<path d="M6 16q3-3 6 0M36 16q3-3 6 0" stroke="#f08ab0" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
-  dance2: '<path d="M8 12a6 6 0 1 1 3 9" stroke="#5bb3f0" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M8 18l3 3 2-4" fill="none" stroke="#5bb3f0" stroke-width="2.2" stroke-linecap="round"/>',
-  dance3: '<path d="M38 10c-3-4-8 0-4 4l4 4 4-4c4-4-1-8-4-4z" fill="#ff6f9f"/>',
   dance4: '<path d="M9 22V11l8-2v11" fill="none" stroke="#b49cff" stroke-width="2.2"/><circle cx="7" cy="22" r="2.6" fill="#b49cff"/><circle cx="15" cy="20" r="2.6" fill="#b49cff"/><path d="M38 9v9" stroke="#b49cff" stroke-width="2.2"/><circle cx="36" cy="18" r="2.6" fill="#b49cff"/>',
 };
 const danceArt = (id) => `<svg viewBox="0 0 48 48">${DANCE_ACCENT[id] ?? ''}<circle cx="24" cy="11" r="5.5" fill="#9b7cf6"/><path d="M24 17v13M24 20l-9-6M24 20l8 5 3-8M24 30l-7 12M24 30l6 11" stroke="#9b7cf6" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
@@ -2048,12 +2046,9 @@ function jump() {
 const danceOk = (kind) => !st.view?.me?.dances || st.view.me.dances.includes(kind);
 function toggleDanceMenu() {
   if (!canRoam() || !st.scene) return;
-  for (const b of document.querySelectorAll('#dance-menu [data-dance]')) {
-    b.dataset.label ??= b.textContent;
-    const ok = danceOk(b.dataset.dance);
-    b.classList.toggle('locked', !ok);
-    b.textContent = ok ? b.dataset.label : `🔒 ${b.dataset.label}`;
-  }
+  // 춤 목록은 상점 목록(서버 cosmetics.js DANCE_ITEMS)에서 만든다: 산 춤 먼저, 안 산 춤은 🔒
+  const items = Object.entries(st.info?.shop?.dance ?? {}).sort((a, b) => Number(danceOk(b[0])) - Number(danceOk(a[0])));
+  $('#dance-menu').innerHTML = items.map(([id, d]) => `<button type="button" data-dance="${esc(id)}" class="${danceOk(id) ? '' : 'locked'}">${danceOk(id) ? '' : '🔒 '}${esc(d.icon ?? '💃')} ${esc(d.label)}</button>`).join('');
   $('#dance-menu').hidden = !$('#dance-menu').hidden;
 }
 function dance(kind) {
@@ -2067,13 +2062,13 @@ function dance(kind) {
   st.scene.applyPose(st.view.me.id, { kind });
   sendEmote({ kind });
 }
-for (const b of document.querySelectorAll('#dance-menu [data-dance]')) {
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    dance(b.dataset.dance);
-  });
-}
+$('#dance-menu').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-dance]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  dance(b.dataset.dance);
+});
 $('#btn-dance').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   e.stopPropagation();
