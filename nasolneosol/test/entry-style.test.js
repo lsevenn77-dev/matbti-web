@@ -54,16 +54,18 @@ test('HTTP: 모의 광고는 끝까지(설정 초) 봐야 입장 1회, 입장권
     assert.deepEqual(info.pay.products.map((x) => x.id), ['premium30']); // 판매 중인 것은 프리미엄 이용권뿐
     assert.ok(info.styles.name.gold && info.styles.chat.blue);
     // 꾸미기
-    const ok = await call('/api/me/style', { name: 'pink', chat: 'blue' });
+    const ok = await call('/api/me/style', { name: 'default', chat: 'default' });
     assert.equal(ok.status, 200);
-    assert.deepEqual(ok.body.profile.style, { name: 'pink', frame: 'default', chat: 'blue', hair: 'default', outfit: 'default', pants: 'default' });
-    const locked = await call('/api/me/style', { name: 'gold' });
+    assert.deepEqual(ok.body.profile.style, { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default', pants: 'default' });
+    assert.equal((await call('/api/me/style', { chat: 'blue' })).status, 402); // 기본 말고는 전부 유료
+    const locked = await call('/api/me/style', { name: 'pink' });
     assert.equal(locked.status, 402);
     assert.equal(locked.body.locked, true);
     assert.equal((await call('/api/me/style', { chat: 'nope' })).status, 400);
     const [m] = await fetch(base + '/api/admin/metrics', { headers: { 'x-admin-key': key } }).then((r) => r.json());
     assert.equal(m.adViewers, 1);
-    assert.equal(m.interest['name:gold'], 1);
+    assert.equal(m.interest['name:pink'], 1);
+    assert.equal(m.interest['chat:blue'], 1);
   } finally {
     app.close();
   }

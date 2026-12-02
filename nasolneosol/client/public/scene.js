@@ -3266,8 +3266,8 @@ function starTexture() {
 // 모델(gltf)마다 한 번만 계산해 기억한다. 같은 모델을 쓰는 캐릭터는 영역 정보를 같이 쓰고 재질만 따로 갖는다.
 const TINT_TEX = 256;
 
-function readTexturePixels(renderer, tex) {
-  const rt = new THREE.WebGLRenderTarget(TINT_TEX, TINT_TEX);
+function readTexturePixels(renderer, tex, size = TINT_TEX) {
+  const rt = new THREE.WebGLRenderTarget(size, size);
   const mat = new THREE.ShaderMaterial({
     uniforms: { map: { value: tex } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -3280,11 +3280,11 @@ function readTexturePixels(renderer, tex) {
   const sc = new THREE.Scene();
   sc.add(quad);
   const prev = renderer.getRenderTarget();
-  const px = new Uint8Array(TINT_TEX * TINT_TEX * 4);
+  const px = new Uint8Array(size * size * 4);
   try {
     renderer.setRenderTarget(rt);
     renderer.render(sc, new THREE.Camera());
-    renderer.readRenderTargetPixels(rt, 0, 0, TINT_TEX, TINT_TEX, px);
+    renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
   } finally {
     renderer.setRenderTarget(prev);
     rt.dispose();
@@ -3324,6 +3324,221 @@ function pickRefColor(cols, hint) {
   const ds = cols.map((c) => dist3(c, ref)).filter((d) => d < 0.3).sort((a, b) => a - b);
   const tol = Math.min(0.26, Math.max(0.14, (ds[Math.floor(ds.length * 0.7)] ?? 0.1) * 1.6));
   return { ref, tol, share: ds.length / cols.length };
+}
+
+/**
+ * 머리색을 바꾸지 않을 텍스처 부분(눈썹·눈·안경·입) 표시.
+ * 얼굴 피부 위에 그려진 점·선은 머리카락과 색이 같아도 머리카락이 아니다. 텍스처는 삼각형마다 조각나 있어
+ * 텍스처 위에서는 이웃을 알 수 없으므로, 얼굴을 앞에서 찍은 사진처럼 펼쳐서 본다:
+ *  1) 머리 뼈 삼각형을 텍스처 좌표에 펼쳐 그려 텍스처 칸마다 3D 위치를 안다
+ *  2) 앞에서 본 격자(가장 앞에 있는 면만)에 머리카락 색인지 아닌지 표시하고
+ *  3) 격자에서 머리카락 색 덩어리를 나눠, 바깥 머리와 이어지지 않고 둘레가 피부인 작은 덩어리(눈썹·눈)를 뺀다
+ * 결과: 1 = 바꿔도 됨, 0 = 그대로 (DataTexture, 셰이더에서 머리 영역에 곱한다)
+ */
+const MASK_TEX = 512;
+const FACE_GRID = 120;
+function buildFaceMask(renderer, mesh, A, dom, hb, hair, skin) {
+  const N = MASK_TEX;
+  let px;
+  try {
+    px = readTexturePixels(renderer, mesh.material.map, N);
+  } catch {
+    return null;
+  }
+  const hs = hb.getSize(new THREE.Vector3());
+  // 1) 머리 삼각형을 텍스처 위에 펼쳐 칸마다 3D 위치 기록
+  const has = new Uint8Array(N * N);
+  const X = new Float32Array(N * N);
+  const Y = new Float32Array(N * N);
+  const Z = new Float32Array(N * N);
+  const idx = mesh.geometry.index;
+  const triCount = idx ? idx.count / 3 : A.position.count / 3;
+  const vi = (k) => (idx ? idx.getX(k) : k);
+  const P = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const U = [[0, 0], [0, 0], [0, 0]];
+  for (let t = 0; t < triCount; t++) {
+    const ids = [vi(t * 3), vi(t * 3 + 1), vi(t * 3 + 2)];
+    if (dom[ids[0]] !== 1 && dom[ids[1]] !== 1 && dom[ids[2]] !== 1) continue;
+    for (let k = 0; k < 3; k++) {
+      P[k].fromBufferAttribute(A.position, ids[k]);
+      const u = A.uv.getX(ids[k]);
+      const w = A.uv.getY(ids[k]);
+      U[k][0] = (u - Math.floor(u)) * N;
+      U[k][1] = (w - Math.floor(w)) * N;
+    }
+    if (Math.max(U[0][0], U[1][0], U[2][0]) - Math.min(U[0][0], U[1][0], U[2][0]) > N / 2) continue;
+    if (Math.max(U[0][1], U[1][1], U[2][1]) - Math.min(U[0][1], U[1][1], U[2][1]) > N / 2) continue;
+    const x0 = Math.max(0, Math.floor(Math.min(U[0][0], U[1][0], U[2][0])) - 1);
+    const x1 = Math.min(N - 1, Math.ceil(Math.max(U[0][0], U[1][0], U[2][0])) + 1);
+    const y0 = Math.max(0, Math.floor(Math.min(U[0][1], U[1][1], U[2][1])) - 1);
+    const y1 = Math.min(N - 1, Math.ceil(Math.max(U[0][1], U[1][1], U[2][1])) + 1);
+    const [ax, ay] = U[0];
+    const [bx, by] = U[1];
+    const [cx, cy] = U[2];
+    const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (Math.abs(den) < 1e-9) continue;
+    const e = -0.75 / Math.sqrt(Math.abs(den)); // 경계 칸(반 칸 정도)도 포함
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const qx = x + 0.5;
+        const qy = y + 0.5;
+        const l0 = ((by - cy) * (qx - cx) + (cx - bx) * (qy - cy)) / den;
+        const l1 = ((cy - ay) * (qx - cx) + (ax - cx) * (qy - cy)) / den;
+        const l2 = 1 - l0 - l1;
+        if (l0 < e || l1 < e || l2 < e) continue;
+        const o = y * N + x;
+        has[o] = 1;
+        X[o] = l0 * P[0].x + l1 * P[1].x + l2 * P[2].x;
+        Y[o] = l0 * P[0].y + l1 * P[1].y + l2 * P[2].y;
+        Z[o] = l0 * P[0].z + l1 * P[1].z + l2 * P[2].z;
+      }
+    }
+  }
+  // 머리카락 색으로 보이는 칸 (셰이더와 같은 판정)
+  const ref = hair.ref;
+  const tol = hair.tol;
+  const lum = (c) => c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+  const lr = Math.max(lum(ref), 0.03);
+  const hairLike = new Uint8Array(N * N);
+  const col = [0, 0, 0];
+  const shade = [0, 0, 0];
+  for (let o = 0; o < N * N; o++) {
+    if (!has[o]) continue;
+    col[0] = px[o * 4] / 255;
+    col[1] = px[o * 4 + 1] / 255;
+    col[2] = px[o * 4 + 2] / 255;
+    let d = dist3(col, ref);
+    const lc = lum(col);
+    if (lc < lr) {
+      const lcc = Math.max(lc, 0.03);
+      const hueGap = Math.hypot(col[0] / lcc - ref[0] / lr, col[1] / lcc - ref[1] / lr, col[2] / lcc - ref[2] / lr);
+      if (hueGap < 0.35) {
+        for (let i = 0; i < 3; i++) shade[i] = ref[i] * (lc / lr);
+        d = Math.min(d, dist3(col, shade) * 1.25);
+      }
+    }
+    if (d < tol * 1.35 && dist3(col, skin) - d > 0.015) hairLike[o] = 1;
+  }
+  // 2) 앞에서 본 격자: 칸마다 가장 앞(z 가 큰) 면만 본다
+  const G = FACE_GRID;
+  const cellOf = new Int32Array(N * N).fill(-1);
+  const maxZ = new Float32Array(G * G).fill(-Infinity);
+  for (let o = 0; o < N * N; o++) {
+    if (!has[o]) continue;
+    const gx = Math.min(G - 1, Math.max(0, Math.floor(((X[o] - hb.min.x) / Math.max(hs.x, 1e-4)) * G)));
+    const gy = Math.min(G - 1, Math.max(0, Math.floor(((Y[o] - hb.min.y) / Math.max(hs.y, 1e-4)) * G)));
+    const c = gy * G + gx;
+    cellOf[o] = c;
+    if (Z[o] > maxZ[c]) maxZ[c] = Z[o];
+  }
+  const eps = hs.z * 0.03;
+  const hairVote = new Float32Array(G * G);
+  const allVote = new Float32Array(G * G);
+  for (let o = 0; o < N * N; o++) {
+    const c = cellOf[o];
+    if (c < 0 || Z[o] < maxZ[c] - eps) continue;
+    allVote[c]++;
+    if (hairLike[o]) hairVote[c]++;
+  }
+  // 0 비어 있음, 1 다른 색(피부·흰자), 2 머리카락 색
+  const cls = new Uint8Array(G * G);
+  for (let c = 0; c < G * G; c++) if (allVote[c]) cls[c] = hairVote[c] * 2 > allVote[c] ? 2 : 1;
+  // 빈 칸 메우기: 이웃 다수결로 (텍스처 칸이 성기게 떨어진 곳)
+  for (let pass = 0; pass < 2; pass++) {
+    const prev = cls.slice();
+    for (let gy = 1; gy < G - 1; gy++) {
+      for (let gx = 1; gx < G - 1; gx++) {
+        const c = gy * G + gx;
+        if (prev[c]) continue;
+        let h = 0;
+        let s = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const v = prev[c + dy * G + dx];
+          if (v === 2) h++;
+          else if (v === 1) s++;
+        }
+        if (h + s >= 3) cls[c] = h > s ? 2 : 1;
+      }
+    }
+  }
+  // 3) 머리카락 색 덩어리 나누기. 격자 가장자리(머리 바깥 윤곽)에 닿거나 큰 덩어리는 진짜 머리카락
+  const drop = new Uint8Array(G * G);
+  const seen = new Uint8Array(G * G);
+  const stack = new Int32Array(G * G);
+  let faceCells = 0;
+  for (let c = 0; c < G * G; c++) if (cls[c]) faceCells++;
+  let dropped = 0;
+  const comps = [];
+  for (let s0 = 0; s0 < G * G; s0++) {
+    if (cls[s0] !== 2 || seen[s0]) continue;
+    let sp = 0;
+    stack[sp++] = s0;
+    seen[s0] = 1;
+    const cells = [];
+    let skinB = 0;
+    let border = 0;
+    let rySum = 0;
+    let rxSum = 0;
+    while (sp) {
+      const c = stack[--sp];
+      cells.push(c);
+      const gx = c % G;
+      const gy = (c / G) | 0;
+      rySum += (gy + 0.5) / G;
+      rxSum += Math.abs((gx + 0.5) / G - 0.5) * 2;
+      for (let k = 0; k < 4; k++) {
+        const nx = gx + (k === 0 ? 1 : k === 1 ? -1 : 0);
+        const ny = gy + (k === 2 ? 1 : k === 3 ? -1 : 0);
+        if (nx < 0 || ny < 0 || nx >= G || ny >= G) {
+          border++;
+          continue;
+        }
+        const q = ny * G + nx;
+        if (cls[q] === 2) {
+          if (!seen[q]) {
+            seen[q] = 1;
+            stack[sp++] = q;
+          }
+          continue;
+        }
+        border++;
+        if (cls[q] === 1) skinB++;
+      }
+    }
+    const n = cells.length;
+    const cc = { n, ry: rySum / n, rx: rxSum / n, skin: skinB / Math.max(1, border) };
+    // 얼굴 피부 위에 그려진 작은 덩어리: 둘레 대부분이 피부, 얼굴 가운데 쪽, 눈썹~입 높이
+    cc.drop = n < faceCells * 0.04 && cc.skin > 0.7 && cc.ry > 0.12 && cc.ry < 0.75 && cc.rx < 0.75;
+    comps.push(cc);
+    if (cc.drop) {
+      for (const c of cells) drop[c] = 1;
+      dropped += n;
+    }
+  }
+  // 빠진 덩어리 둘레 한 칸까지 (눈썹 가장자리 번짐)
+  const dropG = drop.slice();
+  for (let c = 0; c < G * G; c++) {
+    if (!drop[c]) continue;
+    const gx = c % G;
+    const gy = (c / G) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = gx + dx;
+      const ny = gy + dy;
+      if (nx >= 0 && ny >= 0 && nx < G && ny < G) dropG[ny * G + nx] = 1;
+    }
+  }
+  const mask = new Uint8Array(N * N).fill(255);
+  for (let o = 0; o < N * N; o++) {
+    const c = cellOf[o];
+    if (c >= 0 && dropG[c] && Z[o] >= maxZ[c] - eps * 2) mask[o] = 0;
+  }
+  const tex = new THREE.DataTexture(mask, N, N, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  tex.userData.comps = comps;
+  tex.userData.dropped = dropped / Math.max(1, faceCells);
+  return tex;
 }
 
 function buildTintInfo(gltf, renderer, look) {
@@ -3436,6 +3651,8 @@ function buildTintInfo(gltf, renderer, look) {
   const skin = pickRefColor(skinCols, SKIN);
   g.setAttribute('tintRegion', new THREE.BufferAttribute(region, 3));
   const info = { hair, top, bottom, skin: skin?.ref ?? hexRgb(SKIN) };
+  // 눈썹·눈 가리개는 머리색을 처음 바꿀 때 만든다 (계산이 조금 무거움)
+  info.makeFaceMask = () => (info.faceMask ??= hair ? buildFaceMask(renderer, mesh, A, dom, hb, hair, info.skin) : null);
   console.info('tint info', look?.hair, JSON.stringify({ hair: hair && { ref: hair.ref.map((x) => +x.toFixed(3)), tol: +hair.tol.toFixed(3) }, top: top && { ref: top.ref.map((x) => +x.toFixed(3)), tol: +top.tol.toFixed(3) } }));
   gltf.userData.tint = info;
   return info;
@@ -3446,6 +3663,7 @@ uniform vec3 tHairRef; uniform vec3 tHairTo; uniform float tHairOn; uniform floa
 uniform vec3 tTopRef; uniform vec3 tTopTo; uniform float tTopOn; uniform float tTopTol;
 uniform vec3 tBotRef; uniform vec3 tBotTo; uniform float tBotOn; uniform float tBotTol;
 uniform vec3 tSkin;
+uniform sampler2D tFaceMask;
 varying vec3 vTintRegion;
 // shade: 1 이면 원래 색보다 어두운 같은 계열(머리 결 사이 그늘진 줄)도 같은 부분으로 본다
 vec4 nsnsTint(vec3 c, float region, vec3 refS, vec3 toS, float tol, float shade) {
@@ -3467,6 +3685,15 @@ vec4 nsnsTint(vec3 c, float region, vec3 refS, vec3 toS, float tol, float shade)
 }
 `;
 
+let whiteMask = null;
+const WHITE_MASK = () => {
+  if (!whiteMask) {
+    whiteMask = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+    whiteMask.needsUpdate = true;
+  }
+  return whiteMask;
+};
+
 /** 캐릭터 c 의 모델에 머리색(hairHex)·윗옷 색(topHex)·바지 색(botHex)을 입힌다. null 이면 원래 색 */
 export function tintModel(c, gltf, renderer, look, hairHex, topHex, botHex = null) {
   const info = buildTintInfo(gltf, renderer, look);
@@ -3481,6 +3708,7 @@ export function tintModel(c, gltf, renderer, look, hairHex, topHex, botHex = nul
       tTopRef: { value: V(info.top?.ref) }, tTopTo: { value: V() }, tTopOn: { value: 0 }, tTopTol: { value: info.top?.tol ?? 0.15 },
       tBotRef: { value: V(info.bottom?.ref) }, tBotTo: { value: V() }, tBotOn: { value: 0 }, tBotTol: { value: info.bottom?.tol ?? 0.15 },
       tSkin: { value: V(info.skin) },
+      tFaceMask: { value: WHITE_MASK() },
     };
     const m = mesh.material.clone();
     m.onBeforeCompile = (sh) => {
@@ -3491,7 +3719,7 @@ export function tintModel(c, gltf, renderer, look, hairHex, topHex, botHex = nul
         // 두 색 모두 원래 텍스처 색으로 판단한다 (바꾼 머리색이 옷의 원래 색과 비슷해 한 번 더 바뀌지 않게)
         `#include <map_fragment>
   vec3 tint0 = diffuseColor.rgb;
-  if (tHairOn > 0.5) { vec4 h = nsnsTint(tint0, vTintRegion.x, tHairRef, tHairTo, tHairTol, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, h.rgb, h.a); }
+  if (tHairOn > 0.5) { vec4 h = nsnsTint(tint0, vTintRegion.x * texture2D(tFaceMask, vMapUv).r, tHairRef, tHairTo, tHairTol, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, h.rgb, h.a); }
   if (tTopOn > 0.5) { vec4 o = nsnsTint(tint0, vTintRegion.y, tTopRef, tTopTo, tTopTol, 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a); }
   if (tBotOn > 0.5) { vec4 b = nsnsTint(tint0, step(0.25, vTintRegion.z), tBotRef, tBotTo, tBotTol, step(0.75, vTintRegion.z)); diffuseColor.rgb = mix(diffuseColor.rgb, b.rgb, b.a); }`,
       );
@@ -3504,6 +3732,7 @@ export function tintModel(c, gltf, renderer, look, hairHex, topHex, botHex = nul
     on.value = hex && ok ? 1 : 0;
     if (hex) to.value.set(...hexRgb(hex));
   };
+  if (hairHex && info.hair) c.tint.tFaceMask.value = info.makeFaceMask() ?? WHITE_MASK();
   set(c.tint.tHairOn, c.tint.tHairTo, hairHex, !!info.hair);
   set(c.tint.tTopOn, c.tint.tTopTo, topHex, !!info.top);
   set(c.tint.tBotOn, c.tint.tBotTo, botHex, !!info.bottom);

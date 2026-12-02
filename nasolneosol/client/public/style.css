@@ -95,6 +95,11 @@ form input:not([type=radio]):not([type=file]) { display: block; width: 100%; mar
 
 .panel { position: absolute; left: 0; right: 0; bottom: calc(160px + var(--safe-b)); padding: 0 12px; max-height: 42vh; overflow: auto; }
 .panel:empty { display: none; }
+/* 안내창 닫기 ✕ / 닫은 뒤 다시 여는 작은 버튼 */
+.panel-x { position: sticky; top: 6px; float: right; margin: 6px 6px -34px 0; z-index: 2; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(58, 46, 37, .08); color: var(--ink); font-size: 14px; line-height: 28px; padding: 0; cursor: pointer; }
+.panel-x + .box > h3, .panel-x + .box > p:first-child { padding-right: 30px; }
+.panel.closed { pointer-events: none; overflow: visible; }
+.panel.closed .panel-open { pointer-events: auto; border: 0; border-radius: 99px; background: var(--card); box-shadow: var(--shadow); color: var(--ink); font-size: 13px; font-weight: 700; padding: 7px 14px; cursor: pointer; }
 .panel .box { background: var(--card); border-radius: 18px; padding: 12px; box-shadow: var(--shadow); }
 .panel h3 { margin: 0 0 6px; font-size: 15px; }
 .panel p { margin: 4px 0; font-size: 13px; }

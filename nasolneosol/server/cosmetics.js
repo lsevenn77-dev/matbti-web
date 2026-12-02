@@ -5,8 +5,8 @@ export const SHOP_PRICE = 1000;
 
 export const NAME_STYLES = {
   default: { label: '기본', free: true },
-  pink: { label: '분홍', bg: '#ffd6e5', fg: '#9a2f5a', free: true },
-  sky: { label: '하늘', bg: '#d6ecff', fg: '#1f4f86', free: true },
+  pink: { label: '분홍', bg: '#ffd6e5', fg: '#9a2f5a', krw: SHOP_PRICE },
+  sky: { label: '하늘', bg: '#d6ecff', fg: '#1f4f86', krw: SHOP_PRICE },
   gold: { label: '골드', bg: '#ffe08a', fg: '#6b4a00', border: '#d9a400', krw: SHOP_PRICE },
   lavender: { label: '라벤더', bg: '#e5d9ff', fg: '#4b2f8f', krw: SHOP_PRICE },
   mint: { label: '민트', bg: '#c9f2e3', fg: '#1d6b52', krw: SHOP_PRICE },
@@ -15,8 +15,8 @@ export const NAME_STYLES = {
 // 채팅창(밝은 배경)에서도 읽히는 진한 색만
 export const CHAT_STYLES = {
   default: { label: '기본', free: true },
-  pink: { label: '분홍', color: '#d6336c', free: true },
-  blue: { label: '파랑', color: '#1c7ed6', free: true },
+  pink: { label: '분홍', color: '#d6336c', krw: SHOP_PRICE },
+  blue: { label: '파랑', color: '#1c7ed6', krw: SHOP_PRICE },
   purple: { label: '보라', color: '#7048e8', krw: SHOP_PRICE },
   green: { label: '초록', color: '#2b8a3e', krw: SHOP_PRICE },
   orange: { label: '주황', color: '#e8590c', krw: SHOP_PRICE },
@@ -64,14 +64,14 @@ export const PANTS_COLORS = {
 // 춤 (게임 안 자유 이동 중 "춤" 버튼). 아이디는 room.js act_emote · scene.js DANCES 와 같다
 export const DANCE_ITEMS = {
   dance1: { label: '흔들흔들', icon: '💃', free: true },
-  dance4: { label: '러브유 팝', icon: '🎵', krw: 1500, best: true }, // 녹화된 동작이라 움직임이 자연스러움
-  dance5: { label: '붐 댄스', icon: '💥', krw: 1500 }, // 녹화된 춤
-  dance6: { label: '올나잇', icon: '🌙', krw: 1500 }, // 녹화된 춤
-  dance7: { label: '버블 댄스', icon: '🫧', krw: 1500 }, // 녹화된 춤
-  dance8: { label: '데님 팝', icon: '👖', krw: 1500 }, // 녹화된 춤
-  dance9: { label: '돈트 유 데어', icon: '😤', krw: 1500 }, // 녹화된 춤
-  dance10: { label: '팝 댄스', icon: '⭐', krw: 1500 }, // 녹화된 춤
-  dance11: { label: '유 그루브', icon: '🕺', krw: 1500 }, // 녹화된 춤
+  dance4: { label: '러브유 팝', icon: '🎵', krw: 2000, best: true }, // 녹화된 동작이라 움직임이 자연스러움
+  dance5: { label: '붐 댄스', icon: '💥', krw: 2000 }, // 녹화된 춤
+  dance6: { label: '올나잇', icon: '🌙', krw: 2000 }, // 녹화된 춤
+  dance7: { label: '버블 댄스', icon: '🫧', krw: 2000 }, // 녹화된 춤
+  dance8: { label: '데님 팝', icon: '👖', krw: 2000 }, // 녹화된 춤
+  dance9: { label: '돈트 유 데어', icon: '😤', krw: 2000 }, // 녹화된 춤
+  dance10: { label: '팝 댄스', icon: '⭐', krw: 2000 }, // 녹화된 춤
+  dance11: { label: '유 그루브', icon: '🕺', krw: 2000 }, // 녹화된 춤
 };
 
 const TABLES = { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS, dance: DANCE_ITEMS };

@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=48';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=49';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -2299,8 +2299,21 @@ function renderPanel() {
     default:
       h = '';
   }
-  el.innerHTML = h;
-  bindPanel();
+  // 안내창 닫기 (폰에서 장면을 가릴 때): 같은 단계·같은 제목이면 닫힌 채로, 다음 단계나 새 안내가 오면 다시 열린다
+  const key = h ? `${v.phase}|${(h.match(/<h3>([\s\S]*?)<\/h3>/)?.[1] ?? '').replace(/<[^>]+>/g, '')}` : '';
+  st.panelKey = key;
+  const closed = !!key && st.panelClosed === key;
+  el.classList.toggle('closed', closed);
+  el.innerHTML = closed ? '<button type="button" class="panel-open" id="btn-panel-open">📋 안내 보기</button>' : h ? `<button type="button" class="panel-x" id="btn-panel-x" aria-label="안내 닫기">✕</button>${h}` : '';
+  $('#btn-panel-x')?.addEventListener('click', () => {
+    st.panelClosed = st.panelKey;
+    renderPanel();
+  });
+  $('#btn-panel-open')?.addEventListener('click', () => {
+    st.panelClosed = null;
+    renderPanel();
+  });
+  if (!closed) bindPanel();
 }
 
 function renderIntro(stage) {

@@ -7,11 +7,13 @@ import { shopItem, owns, grantItem, styleForRoom, danceList } from '../server/co
 
 test('상점 상품: 유료 꾸미기만 상품이고, 산 것만 쓸 수 있다', () => {
   assert.equal(shopItem('hair:pink').krw, 1000);
-  assert.equal(shopItem('dance:dance4').krw, 1500);
+  assert.equal(shopItem('dance:dance4').krw, 2000);
+  assert.equal(shopItem('name:pink').krw, 1000);
+  assert.equal(shopItem('chat:blue').krw, 1000);
   // 명찰 테두리: 사야 장착되고, 방에 넘어간다
   assert.equal(shopItem('frame:crown').krw, 2500);
   assert.equal(shopItem('frame:default'), null);
-  assert.equal(shopItem('name:pink'), null); // 무료 색은 상품이 아님
+  assert.equal(shopItem('name:default'), null); // 기본은 상품이 아님
   assert.equal(shopItem('dance:dance1'), null); // 기본 춤은 무료
   assert.equal(shopItem('hair:__proto__'), null);
   assert.equal(shopItem('nope:x'), null);
@@ -19,7 +21,7 @@ test('상점 상품: 유료 꾸미기만 상품이고, 산 것만 쓸 수 있다
   assert.equal(owns(u, 'hair', 'pink'), false);
   assert.deepEqual(danceList(u), ['dance1']);
   // 사지 않은 꾸미기는 방에 기본으로 넘어간다
-  assert.deepEqual(styleForRoom(u), { name: 'default', frame: 'default', chat: 'pink', hair: 'default', outfit: 'default', pants: 'default' });
+  assert.deepEqual(styleForRoom(u), { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default', pants: 'default' });
   grantItem(u, 'hair:pink', 'o1');
   grantItem(u, 'dance:dance4', 'o2');
   assert.equal(owns(u, 'hair', 'pink'), true);
@@ -40,7 +42,7 @@ test('HTTP: 개발용 모의 구매 → 계정에 저장 → 장착, 이미 산 
     const info = await fetch(base + '/api/info').then((r) => r.json());
     assert.ok(info.shop.hair.pink.krw && info.shop.dance.dance4.krw && info.styles.hair.pink.color);
     assert.equal((await call('/api/me/style', { hair: 'pink' })).status, 402); // 사기 전
-    assert.equal((await call('/api/pay/order', { product: 'name:pink' })).status, 400); // 무료 색은 살 수 없음
+    assert.equal((await call('/api/pay/order', { product: 'name:default' })).status, 400); // 기본은 살 수 없음
     const o = await call('/api/pay/order', { product: 'hair:pink' });
     assert.equal(o.status, 200);
     assert.equal(o.body.amount, 1000);
