@@ -2760,7 +2760,10 @@ export class GameScene {
         if (this.freeRoam && this.localPos) {
           this.localPos = { x: clamp(fh.point.x, WORLD.minX, WORLD.maxX), z: clamp(fh.point.z, WORLD.minZ, WORLD.maxZ) };
           this.pushOutOfHouses(this.localPos);
-          this.chars.get(this.meId)?.target.set(this.localPos.x, 0, this.localPos.z);
+          const meC = this.chars.get(this.meId);
+          meC?.target.set(this.localPos.x, 0, this.localPos.z);
+          // 마지막 키보드·조이스틱 방향을 지워야 누른 곳을 향해 걷는다 (안 지우면 예전 방향만 보고 걸음)
+          if (meC) meC.joyFace = null;
         }
         this.onTapFloor(fh.point.x, fh.point.z);
       }
