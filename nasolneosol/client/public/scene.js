@@ -2591,6 +2591,8 @@ export class GameScene {
           mb.nb.back.position.set(0, y, mb.bz);
           mb.nb.front.scale.setScalar(sc);
           mb.nb.back.scale.setScalar(sc);
+          // 흔들흔들 말고 다른 춤(크게 움직이는 녹화 춤)을 출 때는 명찰이 몸에서 떠 보이니 잠깐 숨긴다
+          mb.nb.front.visible = mb.nb.back.visible = !hideBadgeWhileDancing(c);
         }
         c.model.position.y = seated ? -0.15 : moving ? Math.abs(Math.sin(w)) * 0.07 : dn ? dn.bounce : Math.sin(t * 2 + c.phase) * 0.012;
         c.mixer?.update(dt);
@@ -2774,7 +2776,18 @@ export const DANCES = {
   dance1: { label: '흔들흔들', dur: 4.2 },
   // 녹화된 춤 동작 (캐릭터 생성기 동작 라이브러리에서 뽑음: scripts/extract_anim.cjs)
   dance4: { label: '러브유 팝', dur: 10, clip: '/models/dances/love.glb' },
+  dance5: { label: '붐 댄스', dur: 7.2, clip: '/models/dances/boom.glb' },
+  dance6: { label: '올나잇', dur: 8.2, clip: '/models/dances/allnight.glb' },
+  dance7: { label: '버블 댄스', dur: 8.1, clip: '/models/dances/bubble.glb' },
+  dance8: { label: '데님 팝', dur: 12, clip: '/models/dances/denim.glb' },
+  dance9: { label: '돈트 유 데어', dur: 6.0, clip: '/models/dances/dontyoudare.glb' },
+  dance10: { label: '팝 댄스', dur: 11.1, clip: '/models/dances/pop.glb' },
+  dance11: { label: '유 그루브', dur: 12, clip: '/models/dances/yougroove.glb' },
 };
+/** 명찰을 잠깐 숨길 춤인가 (흔들흔들 외의 춤) */
+function hideBadgeWhileDancing(c) {
+  return !!c?.dance && c.dance.kind !== 'dance1';
+}
 /** 춤 시간 t(초)의 자세: 팔(armX 앞으로, armOut 옆으로), 다리, 몸 흔들기·회전·높이 */
 function dancePose(kind, t, tune) {
   const k = tune ?? {};
@@ -3378,6 +3391,7 @@ export class CharacterPreview {
       c.model.rotation.z = dn ? dn.sway : 0;
       c.model.rotation.y = dn ? dn.spin : 0;
       c.model.position.y = dn ? dn.bounce : Math.sin(t * 2) * 0.012;
+      if (c.mBadges) c.mBadges.nb.front.visible = c.mBadges.nb.back.visible = !hideBadgeWhileDancing(c);
       this.updateHearts(c, dt, t);
       c.mixer?.update(dt);
     }

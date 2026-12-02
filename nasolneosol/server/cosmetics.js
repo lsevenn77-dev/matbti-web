@@ -43,6 +43,13 @@ export const OUTFIT_COLORS = {
 export const DANCE_ITEMS = {
   dance1: { label: '흔들흔들', icon: '💃', free: true },
   dance4: { label: '러브유 팝', icon: '🎵', krw: 1500, best: true }, // 녹화된 동작이라 움직임이 자연스러움
+  dance5: { label: '붐 댄스', icon: '💥', krw: 1500 }, // 녹화된 춤
+  dance6: { label: '올나잇', icon: '🌙', krw: 1500 }, // 녹화된 춤
+  dance7: { label: '버블 댄스', icon: '🫧', krw: 1500 }, // 녹화된 춤
+  dance8: { label: '데님 팝', icon: '👖', krw: 1500 }, // 녹화된 춤
+  dance9: { label: '돈트 유 데어', icon: '😤', krw: 1500 }, // 녹화된 춤
+  dance10: { label: '팝 댄스', icon: '⭐', krw: 1500 }, // 녹화된 춤
+  dance11: { label: '유 그루브', icon: '🕺', krw: 1500 }, // 녹화된 춤
 };
 
 const TABLES = { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, dance: DANCE_ITEMS };
