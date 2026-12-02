@@ -8,6 +8,9 @@ import { shopItem, owns, grantItem, styleForRoom, danceList } from '../server/co
 test('상점 상품: 유료 꾸미기만 상품이고, 산 것만 쓸 수 있다', () => {
   assert.equal(shopItem('hair:pink').krw, 1000);
   assert.equal(shopItem('dance:dance4').krw, 1500);
+  // 명찰 테두리: 사야 장착되고, 방에 넘어간다
+  assert.equal(shopItem('frame:crown').krw, 2500);
+  assert.equal(shopItem('frame:default'), null);
   assert.equal(shopItem('name:pink'), null); // 무료 색은 상품이 아님
   assert.equal(shopItem('dance:dance1'), null); // 기본 춤은 무료
   assert.equal(shopItem('hair:__proto__'), null);
@@ -16,7 +19,7 @@ test('상점 상품: 유료 꾸미기만 상품이고, 산 것만 쓸 수 있다
   assert.equal(owns(u, 'hair', 'pink'), false);
   assert.deepEqual(danceList(u), ['dance1']);
   // 사지 않은 꾸미기는 방에 기본으로 넘어간다
-  assert.deepEqual(styleForRoom(u), { name: 'default', chat: 'pink', hair: 'default', outfit: 'default' });
+  assert.deepEqual(styleForRoom(u), { name: 'default', frame: 'default', chat: 'pink', hair: 'default', outfit: 'default' });
   grantItem(u, 'hair:pink', 'o1');
   grantItem(u, 'dance:dance4', 'o2');
   assert.equal(owns(u, 'hair', 'pink'), true);

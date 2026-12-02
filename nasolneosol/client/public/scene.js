@@ -1167,7 +1167,7 @@ export class GameScene {
     voiceRing.position.y = 0.105;
     root.add(voiceRing);
     // 이름은 옷(가슴·등)에 명찰로. 머리 위는 채팅 말풍선 자리
-    const badges = makeBadges(p.alias, p.gender, p.style?.name);
+    const badges = makeBadges(p.alias, p.gender, p.style?.name, p.style?.frame);
     badges.front.position.set(0, 0.98, 0.36);
     badges.back.position.set(0, 0.98, -0.36);
     body.add(badges.front, badges.back);
@@ -1180,7 +1180,7 @@ export class GameScene {
     root.traverse((o) => (o.userData.pid = p.id));
     root.scale.setScalar(1.05);
     void female;
-    return { group: root, body, legs, arms, head, target: new THREE.Vector3(), face: 0, voiceRing, ring, label, badges, alias: p.alias, gender: p.gender, nameStyle: p.style?.name, style: p.style ?? null, sit: false, phase: Math.random() * 6 };
+    return { group: root, body, legs, arms, head, target: new THREE.Vector3(), face: 0, voiceRing, ring, label, badges, alias: p.alias, gender: p.gender, nameStyle: p.style?.name, frameStyle: p.style?.frame, style: p.style ?? null, sit: false, phase: Math.random() * 6 };
   }
 
   addHair(head, L) {
@@ -1709,7 +1709,7 @@ export class GameScene {
     if (hs) model.traverse((o) => o.isBone && o.name === 'Head' && o.scale.multiplyScalar(hs));
     {
       const h = box2.max.y - box2.min.y;
-      const nb = makeBadges(c.alias, c.gender, c.nameStyle);
+      const nb = makeBadges(c.alias, c.gender, c.nameStyle, c.frameStyle);
       const fz = box2.max.z - center.z;
       const bz = box2.min.z - center.z;
       nb.front.position.set(0, h * 0.42, fz * 0.62 + 0.02);
@@ -2926,16 +2926,245 @@ export const NAME_STYLE_COLORS = {
   mint: { bg: '#c9f2e3', fg: '#1d6b52' },
   coral: { bg: '#ffc9b8', fg: '#8a3218' },
 };
-function makeBadges(alias, gender, nameStyle) {
+/**
+ * 명찰 그림 (캔버스). frame 이 있으면 고급 테두리·장식을 함께 그린다.
+ * 장식(왕관·날개)이 들어갈 자리만큼 캔버스를 넓히고, 실제 이름표 부분의 비율(inner)을 돌려준다
+ */
+export function badgeCanvas(alias, gender, nameStyle, frame) {
   const st = NAME_STYLE_COLORS[nameStyle];
-  const tex = labelTexture(alias, { size: 56, bg: st?.bg ?? '#fffaf2', color: st?.fg ?? (gender === 'male' ? '#2f4f7f' : '#9a3f55'), pad: 18, radius: 14 });
-  const w = Math.min(0.72, 0.195 * alias.length + 0.2); // 폰에서도 읽히게 조금 크게
+  const size = 56;
+  const font = `800 ${size}px "Pretendard","Apple SD Gothic Neo","Noto Sans KR",sans-serif`;
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = font;
+  const pad = 18;
+  const w = Math.ceil(m.measureText(alias).width) + pad * 2;
+  const h = Math.ceil(size * 1.5);
+  const F = BADGE_FRAMES[frame];
+  const mx = F ? (F.side ?? 10) : 0;
+  const top = F ? (F.top ?? 10) : 0;
+  const bottom = F ? (F.bottom ?? 10) : 0;
+  const W = w + mx * 2;
+  const H = h + top + bottom;
+  const { c, ctx } = textCanvas(W, H);
+  const x = mx;
+  const y = top;
+  ctx.font = font;
+  ctx.fillStyle = st?.bg ?? '#fffaf2';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 14);
+  ctx.fill();
+  if (F) drawBadgeFrame(ctx, frame, x, y, w, h);
+  ctx.fillStyle = st?.fg ?? (gender === 'male' ? '#2f4f7f' : '#9a3f55');
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText(alias, x + w / 2, y + h / 2 + size * 0.05);
+  return { c, innerW: w / W };
+}
+function makeBadges(alias, gender, nameStyle, frame) {
+  const { c, innerW } = badgeCanvas(alias, gender, nameStyle, frame);
+  const tex = textTexture(c);
+  // 이름표 부분 너비는 예전과 같게, 장식만큼 판을 넓힌다
+  const w = Math.min(0.72, 0.195 * alias.length + 0.2) / innerW; // 폰에서도 읽히게 조금 크게
   const h = (w * tex.image.height) / tex.image.width;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false });
   const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   back.rotation.y = Math.PI;
   return { front, back };
+}
+
+// 명찰 테두리 (서버 cosmetics.js FRAME_STYLES 와 같은 아이디). side/top/bottom: 장식이 들어갈 여백(px)
+const BADGE_FRAMES = {
+  gold: { side: 10, top: 10, bottom: 10 },
+  silver: { side: 10, top: 10, bottom: 10 },
+  rosegold: { side: 10, top: 26, bottom: 10 },
+  pearl: { side: 12, top: 12, bottom: 12 },
+  crown: { side: 10, top: 46, bottom: 10 },
+  wings: { side: 46, top: 12, bottom: 12 },
+  lace: { side: 14, top: 14, bottom: 14 },
+  neon: { side: 16, top: 16, bottom: 16 },
+};
+function metal(ctx, x, y, h, stops) {
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col));
+  return g;
+}
+const GOLD = ['#fff3b0', '#f4c542', '#c98a10', '#f7d56a', '#a8700a'];
+const SILVER = ['#ffffff', '#d9dde3', '#9aa3ae', '#e9edf2', '#7d8794'];
+const ROSE = ['#ffe3da', '#f2b3a3', '#c9786b', '#f5c3b6', '#a85d52'];
+function star(ctx, cx, cy, r, col) {
+  ctx.save();
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const rr = i % 2 ? r * 0.32 : r;
+    ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+function heartPath(ctx, cx, cy, s) {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + s * 0.35);
+  ctx.bezierCurveTo(cx - s, cy - s * 0.3, cx - s * 0.45, cy - s * 0.95, cx, cy - s * 0.45);
+  ctx.bezierCurveTo(cx + s * 0.45, cy - s * 0.95, cx + s, cy - s * 0.3, cx, cy + s * 0.35);
+  ctx.closePath();
+}
+/** 이름표(x,y,w,h) 둘레에 테두리·장식 */
+function drawBadgeFrame(ctx, kind, x, y, w, h) {
+  const r = 14;
+  const ring = (stops, lw, inset = 0) => {
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = metal(ctx, x, y - lw, h + lw * 2, stops);
+    ctx.beginPath();
+    ctx.roundRect(x - lw / 2 + inset, y - lw / 2 + inset, w + lw - inset * 2, h + lw - inset * 2, r + lw / 2 - inset);
+    ctx.stroke();
+  };
+  ctx.save();
+  if (kind === 'gold' || kind === 'silver' || kind === 'crown') {
+    const s = kind === 'silver' ? SILVER : GOLD;
+    ring(s, 9);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = kind === 'silver' ? 'rgba(90,100,115,.55)' : 'rgba(150,95,10,.55)';
+    ctx.beginPath();
+    ctx.roundRect(x + 6, y + 6, w - 12, h - 12, r - 5);
+    ctx.stroke();
+    // 네 귀퉁이 반짝
+    const sc = kind === 'silver' ? '#ffffff' : '#fff8d6';
+    for (const [cx, cy] of [[x + 4, y + 4], [x + w - 4, y + 4], [x + 4, y + h - 4], [x + w - 4, y + h - 4]]) star(ctx, cx, cy, 9, sc);
+  }
+  if (kind === 'crown') {
+    // 가운데 위 왕관
+    const cx = x + w / 2;
+    const by = y - 2;
+    const cw = 64;
+    ctx.fillStyle = metal(ctx, cx, by - 42, 42, GOLD);
+    ctx.strokeStyle = '#9a6406';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - cw / 2, by);
+    ctx.lineTo(cx - cw / 2 - 4, by - 30);
+    ctx.lineTo(cx - cw / 4, by - 16);
+    ctx.lineTo(cx, by - 40);
+    ctx.lineTo(cx + cw / 4, by - 16);
+    ctx.lineTo(cx + cw / 2 + 4, by - 30);
+    ctx.lineTo(cx + cw / 2, by);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    for (const [dx, dy, col] of [[0, -40, '#ff5f9a'], [-cw / 2 - 4, -30, '#7fd1ff'], [cw / 2 + 4, -30, '#7fd1ff']]) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(cx + dx, by + dy, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ff5f9a';
+    ctx.beginPath();
+    ctx.arc(cx, by - 12, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (kind === 'rosegold') {
+    ring(ROSE, 9);
+    // 위 가운데 다이아몬드
+    const cx = x + w / 2;
+    const cy = y - 6;
+    const g = ctx.createLinearGradient(cx - 14, cy - 18, cx + 14, cy + 10);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.5, '#cdeeff');
+    g.addColorStop(1, '#8fc9ff');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = '#a85d52';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 15, cy - 10);
+    ctx.lineTo(cx - 8, cy - 18);
+    ctx.lineTo(cx + 8, cy - 18);
+    ctx.lineTo(cx + 15, cy - 10);
+    ctx.lineTo(cx, cy + 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    star(ctx, cx + 16, cy - 18, 6, '#ffffff');
+  }
+  if (kind === 'pearl') {
+    ring(['#fbf6ee', '#e8dccb', '#fbf6ee'], 3);
+    // 둘레를 따라 진주 알
+    const pts = [];
+    const step = 15;
+    for (let px = x + r; px <= x + w - r; px += step) pts.push([px, y - 4], [px, y + h + 4]);
+    for (let py = y + r; py <= y + h - r; py += step) pts.push([x - 4, py], [x + w + 4, py]);
+    for (const [cx, cy] of [[x + 4, y + 4], [x + w - 4, y + 4], [x + 4, y + h - 4], [x + w - 4, y + h - 4]]) pts.push([cx - 3, cy - 3]);
+    for (const [px, py] of pts) {
+      const g = ctx.createRadialGradient(px - 2, py - 2, 1, px, py, 7);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.6, '#f3ece2');
+      g.addColorStop(1, '#cbbfae');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (kind === 'wings') {
+    ring(GOLD, 6);
+    // 양옆 천사 날개 (깃털 3겹)
+    for (const side of [-1, 1]) {
+      const ax = side < 0 ? x - 2 : x + w + 2;
+      const ay = y + h / 2;
+      for (let k = 0; k < 4; k++) {
+        const len = 52 - k * 9;
+        const yy = ay - 16 + k * 11;
+        ctx.fillStyle = k % 2 ? '#f6f3ff' : '#ffffff';
+        ctx.strokeStyle = '#c9c1e6';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ax, yy);
+        ctx.quadraticCurveTo(ax + side * len * 0.6, yy - 16, ax + side * len, yy - 6 + k * 2);
+        ctx.quadraticCurveTo(ax + side * len * 0.55, yy + 6, ax, yy + 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  }
+  if (kind === 'lace') {
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ff8fb3';
+    ctx.setLineDash([2, 6]);
+    ctx.beginPath();
+    ctx.roundRect(x - 6, y - 6, w + 12, h + 12, r + 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ff6f9f';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.stroke();
+    const hearts = [[x + 2, y + 2], [x + w - 2, y + 2], [x + 2, y + h - 2], [x + w - 2, y + h - 2], [x + w / 2, y - 6]];
+    for (const [cx, cy] of hearts) {
+      heartPath(ctx, cx, cy, 11);
+      ctx.fillStyle = '#ff5f9a';
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+  if (kind === 'neon') {
+    for (const [col, blur, lw] of [['#ff4fd8', 18, 5], ['#53e3ff', 10, 3]]) {
+      ctx.shadowColor = col;
+      ctx.shadowBlur = blur;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.roundRect(x - 4, y - 4, w + 8, h + 8, r + 4);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
 }
 
 function bubbleSprite(text, color) {
@@ -3337,13 +3566,14 @@ export class CharacterPreview {
     if (!c) return;
     c.style = this.look.style;
     this.applyLook(c);
-    if (c.nameStyle !== this.look.style.name || c.alias !== this.look.alias) {
+    if (c.nameStyle !== this.look.style.name || c.frameStyle !== this.look.style.frame || c.alias !== this.look.alias) {
       c.nameStyle = this.look.style.name;
+      c.frameStyle = this.look.style.frame;
       c.alias = this.look.alias;
       const mb = c.mBadges;
       if (mb) {
         const old = mb.nb;
-        const nb = makeBadges(c.alias, c.gender, c.nameStyle);
+        const nb = makeBadges(c.alias, c.gender, c.nameStyle, c.frameStyle);
         nb.front.position.copy(old.front.position);
         nb.back.position.copy(old.back.position);
         c.model.remove(old.front, old.back);

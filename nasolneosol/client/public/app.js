@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels } from './scene.js?v=45';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=46';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -1264,7 +1264,7 @@ async function watchAd() {
 }
 
 // ── 꾸미기: 대기실 카드에는 지금 장착한 것만 보이고, 고르기·사기는 상점 창에서 ──
-const STYLE_DEFAULT = { name: 'default', chat: 'default', hair: 'default', outfit: 'default' };
+const STYLE_DEFAULT = { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default' };
 const myStyle = () => ({ ...STYLE_DEFAULT, ...(st.me?.profile?.style ?? {}) });
 const ownsItem = (kind, id) => !!st.info?.shop?.[kind]?.[id]?.free || (st.me?.shop?.owned ?? []).includes(`${kind}:${id}`);
 const won = (n) => `${Number(n).toLocaleString()}원`;
@@ -1272,6 +1272,7 @@ const won = (n) => `${Number(n).toLocaleString()}원`;
 function styleSwatch(kind, id, s) {
   if (kind === 'name') return `<span class="sw-name" style="background:${s.bg ?? '#fffaf2'};color:${s.fg ?? '#3a2e25'}${s.border ? `;border-color:${s.border}` : ''}">명찰</span>`;
   if (kind === 'chat') return `<span class="sw-chat" style="color:${s.color ?? '#3a2e25'}">Aa</span>`;
+  if (kind === 'frame') return frameArt(id, 'sw-frame');
   if (kind === 'dance') return `<span class="sw-dance">${s.icon ?? '💃'}</span>`;
   return `<span class="sw-dot ${id === 'default' ? 'orig' : ''}" style="${s.color ? `background:${s.color}` : ''}"></span>`;
 }
@@ -1326,7 +1327,7 @@ const shopChars = () => (st.me?.profile?.gender === 'female' ? ['c07', 'c08', 'c
 const SHOP_ALIAS = { male: ['태양', '우주', '강산', '하늘', '바다', '노을'], female: ['이슬', '장미', '보라', '나래', '미소', '여름'] };
 const SHOP_SECTIONS = [
   { id: 'avatar', title: '아바타 / 의상', desc: '게임마다 정해지는 내 캐릭터의 머리색과 옷 색을 바꿔 보세요.', icon: 'outfit', kinds: [['hair', '머리색 변경'], ['outfit', '옷 색 변경']] },
-  { id: 'badge', title: '명찰 / 채팅', desc: '이름표와 채팅 글씨를 더 개성 있게 꾸며 보세요.', icon: 'name', kinds: [['name', '명찰 색 변경'], ['chat', '채팅 색 변경']] },
+  { id: 'badge', title: '명찰 / 채팅', desc: '이름표와 채팅 글씨를 더 개성 있게 꾸며 보세요.', icon: 'name', kinds: [['frame', '명찰 테두리'], ['name', '명찰 색 변경'], ['chat', '채팅 색 변경']] },
   { id: 'dance', title: '춤 동작', desc: '자유 이동 중 "춤" 버튼으로 마음을 표현해 보세요.', icon: 'dance', kinds: [['dance', '춤']] },
 ];
 const mdDate = (ms) => new Date(ms).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' });
@@ -1348,12 +1349,22 @@ const DANCE_ACCENT = {
   dance4: '<path d="M9 22V11l8-2v11" fill="none" stroke="#b49cff" stroke-width="2.2"/><circle cx="7" cy="22" r="2.6" fill="#b49cff"/><circle cx="15" cy="20" r="2.6" fill="#b49cff"/><path d="M38 9v9" stroke="#b49cff" stroke-width="2.2"/><circle cx="36" cy="18" r="2.6" fill="#b49cff"/>',
 };
 const danceArt = (id) => `<svg viewBox="0 0 48 48">${DANCE_ACCENT[id] ?? ''}<circle cx="24" cy="11" r="5.5" fill="#9b7cf6"/><path d="M24 17v13M24 20l-9-6M24 20l8 5 3-8M24 30l-7 12M24 30l6 11" stroke="#9b7cf6" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+/** 명찰 테두리 견본: 게임과 같은 그림(scene.js badgeCanvas)을 이미지로 */
+const frameArtCache = new Map();
+function frameArt(id, cls = 'art-frame') {
+  if (!frameArtCache.has(id)) {
+    const { c } = badgeCanvas('명찰', 'female', 'default', id === 'default' ? null : id);
+    frameArtCache.set(id, c.toDataURL());
+  }
+  return `<img class="${cls}" src="${frameArtCache.get(id)}" alt="" />`;
+}
 function itemArt(kind, id) {
   const s = st.info.shop[kind][id] ?? {};
   if (kind === 'hair') return hairArt(s.color);
   if (kind === 'outfit') return teeArt(s.color);
   if (kind === 'name') return nameArt(s);
   if (kind === 'chat') return chatArt(s);
+  if (kind === 'frame') return frameArt(id);
   return danceArt(id);
 }
 /** 분류 대표 그림 ('전체' 화면의 묶음 카드) */
@@ -1362,6 +1373,7 @@ function kindArt(kind) {
   if (kind === 'outfit') return teeArt('#ffb3cc');
   if (kind === 'name') return nameArt(st.info.shop.name.gold);
   if (kind === 'chat') return `<span class="art-chat grad">Aa</span>`;
+  if (kind === 'frame') return frameArt('crown');
   return danceArt('dance4');
 }
 const priceRange = (kind) => {
