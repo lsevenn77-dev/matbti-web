@@ -30,7 +30,7 @@ import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
 import { toWebp } from './photo.js';
 import { formGroup, needFor } from './matcher.js';
 import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct, earnAdEntry, AD_PER_DAY } from './wallet.js';
-import { NAME_STYLES, CHAT_STYLES, HAIR_COLORS, OUTFIT_COLORS, DEFAULT_STYLE, STYLE_KINDS, checkStyle, shopItem, owns, grantItem, markUsed, danceList, shopStatus, styleForRoom, catalog } from './cosmetics.js';
+import { NAME_STYLES, CHAT_STYLES, HAIR_COLORS, OUTFIT_COLORS, PANTS_COLORS, DEFAULT_STYLE, STYLE_KINDS, checkStyle, shopItem, owns, grantItem, markUsed, danceList, shopStatus, styleForRoom, catalog } from './cosmetics.js';
 import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthorizeUrl, SocialAuthError } from './social.js';
 import { payConfig, newOrderId, niceApprove } from './payments.js';
 import { Relations, RelationError } from './relations.js';
@@ -1355,7 +1355,7 @@ export function createServer(opts = {}) {
             apple: social.appleAudiences[0] ?? null,
           },
           pay: { nice: !!(pay.clientKey && pay.secretKey), mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
-          styles: { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS },
+          styles: { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS },
           shop: catalog(),
           // 자동 업데이트가 게임 중에는 재시작하지 않도록: 사람이 들어 있는 진행 중인 방 수
           managedCapacity:managed,

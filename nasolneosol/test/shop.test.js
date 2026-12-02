@@ -19,7 +19,7 @@ test('상점 상품: 유료 꾸미기만 상품이고, 산 것만 쓸 수 있다
   assert.equal(owns(u, 'hair', 'pink'), false);
   assert.deepEqual(danceList(u), ['dance1']);
   // 사지 않은 꾸미기는 방에 기본으로 넘어간다
-  assert.deepEqual(styleForRoom(u), { name: 'default', frame: 'default', chat: 'pink', hair: 'default', outfit: 'default' });
+  assert.deepEqual(styleForRoom(u), { name: 'default', frame: 'default', chat: 'pink', hair: 'default', outfit: 'default', pants: 'default' });
   grantItem(u, 'hair:pink', 'o1');
   grantItem(u, 'dance:dance4', 'o2');
   assert.equal(owns(u, 'hair', 'pink'), true);

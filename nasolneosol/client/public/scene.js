@@ -1008,6 +1008,8 @@ export class GameScene {
       L.topC = topHex;
       if (L.bottom === 'dress') L.botC = topHex;
     }
+    const botHex = this.styles?.pants?.[p.style?.pants]?.color;
+    if (botHex && L.bottom !== 'dress') L.botC = botHex;
     const root = new THREE.Group();
     const body = new THREE.Group(); // 앉기·통통 효과용
     root.add(body);
@@ -1747,8 +1749,9 @@ export class GameScene {
     if (!gltf || !c.modelRoot) return;
     const hair = this.styles?.hair?.[c.style?.hair]?.color ?? null;
     const top = this.styles?.outfit?.[c.style?.outfit]?.color ?? null;
-    if (!hair && !top && !c.tint) return;
-    tintModel(c, gltf, this.renderer, LOOKS[c.characterId] ?? LOOKS.c01, hair, top);
+    const bot = this.styles?.pants?.[c.style?.pants]?.color ?? null;
+    if (!hair && !top && !bot && !c.tint) return;
+    tintModel(c, gltf, this.renderer, LOOKS[c.characterId] ?? LOOKS.c01, hair, top, bot);
   }
 
   // ───────── 서버 상태 반영 ─────────
@@ -3344,10 +3347,11 @@ function buildTintInfo(gltf, renderer, look) {
     if (/^(head|head_end|headfront)$/i.test(n)) return 'head';
     if (/spine|shoulder|^(left|right)arm$|forearm|hips/i.test(n)) return 'top';
     if (/upleg/i.test(n)) return 'leg';
+    if (/^(left|right)leg$/i.test(n)) return 'shin';
     return null;
   });
   const n = A.position.count;
-  const dom = new Int8Array(n); // 0 없음, 1 머리, 2 윗옷, 3 허벅지
+  const dom = new Int8Array(n); // 0 없음, 1 머리, 2 윗옷, 3 허벅지, 4 정강이
   const v = new THREE.Vector3();
   const hb = new THREE.Box3();
   for (let i = 0; i < n; i++) {
@@ -3361,7 +3365,7 @@ function buildTintInfo(gltf, renderer, look) {
       }
     }
     const gname = grp[bi];
-    dom[i] = gname === 'head' ? 1 : gname === 'top' ? 2 : gname === 'leg' ? 3 : 0;
+    dom[i] = gname === 'head' ? 1 : gname === 'top' ? 2 : gname === 'leg' ? 3 : gname === 'shin' ? 4 : 0;
     if (dom[i] === 1) hb.expandByPoint(v.fromBufferAttribute(A.position, i));
   }
   // 얼굴 앞쪽(눈·눈썹·입)은 머리카락 후보에서 뺀다: 머리 상자의 앞쪽 가운데, 이마 아래
@@ -3380,8 +3384,10 @@ function buildTintInfo(gltf, renderer, look) {
   const legBox = new THREE.Box3();
   for (let i = 0; i < n; i++) if (dom[i] === 3) legBox.expandByPoint(v.fromBufferAttribute(A.position, i));
   const legCut = look?.bottom === 'dress' ? -Infinity : legBox.min.y + (legBox.max.y - legBox.min.y) * 0.6;
-  const region = new Float32Array(n * 2);
+  // x: 머리, y: 윗옷, z: 바지(허벅지 아래쪽 + 정강이, 원피스는 없음)
+  const region = new Float32Array(n * 3);
   const hairCols = [];
+  const botCols = [];
   const topCols = [];
   const skinCols = [];
   const topIdx = [];
@@ -3391,17 +3397,20 @@ function buildTintInfo(gltf, renderer, look) {
       nv.fromBufferAttribute(A.normal, i);
       const ry = (v.y - hb.min.y) / Math.max(hs.y, 1e-4);
       // 앞머리는 이마 위라 남기고, 눈썹 아래 얼굴만 뺀다
-      const face = nv.z > 0.2 && v.z > hc.z + hs.z * 0.1 && ry < 0.5 && Math.abs(v.x - hc.x) < hs.x * 0.3;
+      const face = nv.z > 0.2 && v.z > hc.z + hs.z * 0.1 && ry < 0.5 && Math.abs(v.x - hc.x) < hs.x * 0.2; // 눈·안경만 빼고, 얼굴 양옆으로 내려온 머리는 머리로
       if (face) {
         skinCols.push(sample(i));
         continue;
       }
-      region[i * 2] = 1;
+      region[i * 3] = 1;
       hairCols.push(sample(i));
       // 목 둘레(후드·옷깃)는 머리 뼈에 붙어 있어도 윗옷 후보
-      if (ry < 0.2) region[i * 2 + 1] = 1;
+      if (ry < 0.2) region[i * 3 + 1] = 1;
     } else if (dom[i] === 2 || (dom[i] === 3 && v.fromBufferAttribute(A.position, i).y > legCut)) {
       topIdx.push(i);
+    } else if (look?.bottom !== 'dress' && (dom[i] === 3 || dom[i] === 4)) {
+      region[i * 3 + 2] = 1;
+      botCols.push(sample(i));
     }
   }
   const hair = pickRefColor(hairCols, look?.hairC);
@@ -3413,16 +3422,17 @@ function buildTintInfo(gltf, renderer, look) {
     const col = sample(i);
     const dh = hair ? dist3(col, hair.ref) : 9;
     if (longHair && hair && topHint && dh < hair.tol && dh < dist3(col, topHint) * 0.6) {
-      region[i * 2] = 1;
+      region[i * 3] = 1;
       continue;
     }
-    region[i * 2 + 1] = 1;
+    region[i * 3 + 1] = 1;
     topCols.push(col);
   }
   const top = pickRefColor(topCols, look?.topC);
+  const bottom = look?.bottom === 'dress' ? null : pickRefColor(botCols, look?.botC);
   const skin = pickRefColor(skinCols, SKIN);
-  g.setAttribute('tintRegion', new THREE.BufferAttribute(region, 2));
-  const info = { hair, top, skin: skin?.ref ?? hexRgb(SKIN) };
+  g.setAttribute('tintRegion', new THREE.BufferAttribute(region, 3));
+  const info = { hair, top, bottom, skin: skin?.ref ?? hexRgb(SKIN) };
   console.info('tint info', look?.hair, JSON.stringify({ hair: hair && { ref: hair.ref.map((x) => +x.toFixed(3)), tol: +hair.tol.toFixed(3) }, top: top && { ref: top.ref.map((x) => +x.toFixed(3)), tol: +top.tol.toFixed(3) } }));
   gltf.userData.tint = info;
   return info;
@@ -3431,11 +3441,18 @@ function buildTintInfo(gltf, renderer, look) {
 const TINT_GLSL = /* glsl */ `
 uniform vec3 tHairRef; uniform vec3 tHairTo; uniform float tHairOn; uniform float tHairTol;
 uniform vec3 tTopRef; uniform vec3 tTopTo; uniform float tTopOn; uniform float tTopTol;
+uniform vec3 tBotRef; uniform vec3 tBotTo; uniform float tBotOn; uniform float tBotTol;
 uniform vec3 tSkin;
-varying vec2 vTintRegion;
-vec4 nsnsTint(vec3 c, float region, vec3 refS, vec3 toS, float tol) {
+varying vec3 vTintRegion;
+// shade: 1 이면 원래 색보다 어두운 같은 계열(머리 결 사이 그늘진 줄)도 같은 부분으로 본다
+vec4 nsnsTint(vec3 c, float region, vec3 refS, vec3 toS, float tol, float shade) {
   vec3 cs = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
   float d = distance(cs, refS);
+  if (shade > 0.5) {
+    float lr0 = dot(refS, vec3(0.299, 0.587, 0.114));
+    float lc0 = dot(cs, vec3(0.299, 0.587, 0.114));
+    if (lc0 < lr0) d = min(d, distance(cs, refS * (lc0 / max(lr0, 0.03))) * 1.25);
+  }
   float m = region * (1.0 - smoothstep(tol, tol * 1.7, d));
   m *= smoothstep(-0.01, 0.04, distance(cs, tSkin) - d); // 피부색에 더 가까운 픽셀(팔·다리·목)은 그대로
   float lc = dot(cs, vec3(0.299, 0.587, 0.114));
@@ -3445,8 +3462,8 @@ vec4 nsnsTint(vec3 c, float region, vec3 refS, vec3 toS, float tol) {
 }
 `;
 
-/** 캐릭터 c 의 모델에 머리색(hairHex)·윗옷 색(topHex)을 입힌다. null 이면 원래 색 */
-export function tintModel(c, gltf, renderer, look, hairHex, topHex) {
+/** 캐릭터 c 의 모델에 머리색(hairHex)·윗옷 색(topHex)·바지 색(botHex)을 입힌다. null 이면 원래 색 */
+export function tintModel(c, gltf, renderer, look, hairHex, topHex, botHex = null) {
   const info = buildTintInfo(gltf, renderer, look);
   if (!info || !c.modelRoot) return;
   let mesh = null;
@@ -3457,19 +3474,21 @@ export function tintModel(c, gltf, renderer, look, hairHex, topHex) {
     const u = {
       tHairRef: { value: V(info.hair?.ref) }, tHairTo: { value: V() }, tHairOn: { value: 0 }, tHairTol: { value: info.hair?.tol ?? 0.15 },
       tTopRef: { value: V(info.top?.ref) }, tTopTo: { value: V() }, tTopOn: { value: 0 }, tTopTol: { value: info.top?.tol ?? 0.15 },
+      tBotRef: { value: V(info.bottom?.ref) }, tBotTo: { value: V() }, tBotOn: { value: 0 }, tBotTol: { value: info.bottom?.tol ?? 0.15 },
       tSkin: { value: V(info.skin) },
     };
     const m = mesh.material.clone();
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, u);
-      sh.vertexShader = 'attribute vec2 tintRegion;\nvarying vec2 vTintRegion;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTintRegion = tintRegion;');
+      sh.vertexShader = 'attribute vec3 tintRegion;\nvarying vec3 vTintRegion;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vTintRegion = tintRegion;');
       sh.fragmentShader = TINT_GLSL + sh.fragmentShader.replace(
         '#include <map_fragment>',
         // 두 색 모두 원래 텍스처 색으로 판단한다 (바꾼 머리색이 옷의 원래 색과 비슷해 한 번 더 바뀌지 않게)
         `#include <map_fragment>
   vec3 tint0 = diffuseColor.rgb;
-  if (tHairOn > 0.5) { vec4 h = nsnsTint(tint0, vTintRegion.x, tHairRef, tHairTo, tHairTol); diffuseColor.rgb = mix(diffuseColor.rgb, h.rgb, h.a); }
-  if (tTopOn > 0.5) { vec4 o = nsnsTint(tint0, vTintRegion.y, tTopRef, tTopTo, tTopTol); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a); }`,
+  if (tHairOn > 0.5) { vec4 h = nsnsTint(tint0, vTintRegion.x, tHairRef, tHairTo, tHairTol, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, h.rgb, h.a); }
+  if (tTopOn > 0.5) { vec4 o = nsnsTint(tint0, vTintRegion.y, tTopRef, tTopTo, tTopTol, 0.0); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a); }
+  if (tBotOn > 0.5) { vec4 b = nsnsTint(tint0, vTintRegion.z, tBotRef, tBotTo, tBotTol, 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, b.rgb, b.a); }`,
       );
     };
     m.customProgramCacheKey = () => 'nsns-tint';
@@ -3482,6 +3501,7 @@ export function tintModel(c, gltf, renderer, look, hairHex, topHex) {
   };
   set(c.tint.tHairOn, c.tint.tHairTo, hairHex, !!info.hair);
   set(c.tint.tTopOn, c.tint.tTopTo, topHex, !!info.top);
+  set(c.tint.tBotOn, c.tint.tBotTo, botHex, !!info.bottom);
 }
 
 /** 캐릭터 모델 하나만 받아 해석 (상점 미리보기용). 받아 둔 파일이 기기에 있으면 그것을 쓴다 */

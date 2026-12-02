@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=46';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=47';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
 
@@ -1264,7 +1264,7 @@ async function watchAd() {
 }
 
 // ── 꾸미기: 대기실 카드에는 지금 장착한 것만 보이고, 고르기·사기는 상점 창에서 ──
-const STYLE_DEFAULT = { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default' };
+const STYLE_DEFAULT = { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default', pants: 'default' };
 const myStyle = () => ({ ...STYLE_DEFAULT, ...(st.me?.profile?.style ?? {}) });
 const ownsItem = (kind, id) => !!st.info?.shop?.[kind]?.[id]?.free || (st.me?.shop?.owned ?? []).includes(`${kind}:${id}`);
 const won = (n) => `${Number(n).toLocaleString()}원`;
@@ -1326,7 +1326,7 @@ var shop = { view: 'all', tab: 'hair', sel: null, preview: null, charIdx: 0 }; /
 const shopChars = () => (st.me?.profile?.gender === 'female' ? ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'] : ['c01', 'c02', 'c03', 'c04', 'c05', 'c06']);
 const SHOP_ALIAS = { male: ['태양', '우주', '강산', '하늘', '바다', '노을'], female: ['이슬', '장미', '보라', '나래', '미소', '여름'] };
 const SHOP_SECTIONS = [
-  { id: 'avatar', title: '아바타 / 의상', desc: '게임마다 정해지는 내 캐릭터의 머리색과 옷 색을 바꿔 보세요.', icon: 'outfit', kinds: [['hair', '머리색 변경'], ['outfit', '옷 색 변경']] },
+  { id: 'avatar', title: '아바타 / 의상', desc: '게임마다 정해지는 내 캐릭터의 머리색·옷 색·바지 색을 바꿔 보세요. (원피스 캐릭터는 옷 색이 원피스 전체에 들어가요)', icon: 'outfit', kinds: [['hair', '머리색 변경'], ['outfit', '옷 색 변경'], ['pants', '바지 색 변경']] },
   { id: 'badge', title: '명찰 / 채팅', desc: '이름표와 채팅 글씨를 더 개성 있게 꾸며 보세요.', icon: 'name', kinds: [['frame', '명찰 테두리'], ['name', '명찰 색 변경'], ['chat', '채팅 색 변경']] },
   { id: 'dance', title: '춤 동작', desc: '자유 이동 중 "춤" 버튼으로 마음을 표현해 보세요.', icon: 'dance', kinds: [['dance', '춤']] },
 ];
@@ -1342,6 +1342,7 @@ const NAV_ICON = { all: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" he
 // 상품 그림 (색을 받아 그린다)
 const hairArt = (c = '#8a5434') => `<svg viewBox="0 0 48 48"><path d="M8 42c0-20 6-33 16-33s16 13 16 33h-7V26H15v16z" fill="${c}"/><circle cx="24" cy="26" r="11" fill="#f6c7a1"/><path d="M13 23c1.5-9 6.5-12.5 11-12.5S33.5 14 35 23c-5 0-9.5-2-11.5-6C22 21 18 23 13 23z" fill="${c}"/><circle cx="19.5" cy="27.5" r="1.4" fill="#3a2a22"/><circle cx="28.5" cy="27.5" r="1.4" fill="#3a2a22"/><path d="M22 32q2 1.4 4 0" stroke="#d0606a" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="17" cy="31" r="2" fill="#ffb3c1" opacity=".6"/><circle cx="31" cy="31" r="2" fill="#ffb3c1" opacity=".6"/></svg>`;
 const teeArt = (c = '#ff9fc0') => `<svg viewBox="0 0 48 48"><path d="M17 7L5 14l4.5 9 5.5-3v22h18V20l5.5 3 4.5-9L31 7c-1.5 3.5-4.5 5-7 5s-5.5-1.5-7-5z" fill="${c}" stroke="rgba(0,0,0,.18)" stroke-width="1.5" stroke-linejoin="round"/><path d="M17 7c1.5 3.5 4.5 5 7 5s5.5-1.5 7-5" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2"/></svg>`;
+const pantsArt = (c = '#4a6fa5') => `<svg viewBox="0 0 48 48"><path d="M13 6h22l3 36h-9l-5-22-5 22h-9z" fill="${c}" stroke="rgba(0,0,0,.2)" stroke-width="1.5" stroke-linejoin="round"/><path d="M13 10h22" stroke="rgba(255,255,255,.55)" stroke-width="2"/><circle cx="24" cy="8.5" r="1.3" fill="rgba(0,0,0,.3)"/></svg>`;
 const nameArt = (s) => `<span class="art-name" style="background:${s.bg ?? '#fffaf2'};color:${s.fg ?? '#3a2e25'}${s.border ? `;border-color:${s.border}` : ''}">명찰</span>`;
 const chatArt = (s) => `<span class="art-chat" style="color:${s.color ?? '#3a2e25'}">Aa</span>`;
 const DANCE_ACCENT = {
@@ -1362,6 +1363,7 @@ function itemArt(kind, id) {
   const s = st.info.shop[kind][id] ?? {};
   if (kind === 'hair') return hairArt(s.color);
   if (kind === 'outfit') return teeArt(s.color);
+  if (kind === 'pants') return pantsArt(s.color);
   if (kind === 'name') return nameArt(s);
   if (kind === 'chat') return chatArt(s);
   if (kind === 'frame') return frameArt(id);
@@ -1371,6 +1373,7 @@ function itemArt(kind, id) {
 function kindArt(kind) {
   if (kind === 'hair') return hairArt('#8a5434');
   if (kind === 'outfit') return teeArt('#ffb3cc');
+  if (kind === 'pants') return pantsArt('#4a6fa5');
   if (kind === 'name') return nameArt(st.info.shop.name.gold);
   if (kind === 'chat') return `<span class="art-chat grad">Aa</span>`;
   if (kind === 'frame') return frameArt('crown');

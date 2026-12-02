@@ -51,6 +51,16 @@ export const OUTFIT_COLORS = {
   navy: { label: '네이비', color: '#2f4377', krw: SHOP_PRICE },
   mint: { label: '민트', color: '#86d3b6', krw: SHOP_PRICE },
 };
+// 3D 캐릭터 바지 색 (치마·반바지 포함, 원피스 캐릭터는 윗옷 색이 원피스 전체에 들어가서 해당 없음)
+export const PANTS_COLORS = {
+  default: { label: '원래 색', free: true },
+  black: { label: '블랙', color: '#2f2f36', krw: SHOP_PRICE },
+  denim: { label: '청바지', color: '#4a6fa5', krw: SHOP_PRICE },
+  beige: { label: '베이지', color: '#d8c4a0', krw: SHOP_PRICE },
+  white: { label: '화이트', color: '#f1eee6', krw: SHOP_PRICE },
+  khaki: { label: '카키', color: '#7d7a4f', krw: SHOP_PRICE },
+  pink: { label: '핑크', color: '#f2a7c0', krw: SHOP_PRICE },
+};
 // 춤 (게임 안 자유 이동 중 "춤" 버튼). 아이디는 room.js act_emote · scene.js DANCES 와 같다
 export const DANCE_ITEMS = {
   dance1: { label: '흔들흔들', icon: '💃', free: true },
@@ -64,10 +74,10 @@ export const DANCE_ITEMS = {
   dance11: { label: '유 그루브', icon: '🕺', krw: 1500 }, // 녹화된 춤
 };
 
-const TABLES = { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, dance: DANCE_ITEMS };
-export const STYLE_KINDS = ['name', 'frame', 'chat', 'hair', 'outfit']; // 장착하는 것 (춤은 사 두면 게임에서 고른다)
-export const DEFAULT_STYLE = { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default' };
-const KIND_LABEL = { name: '명찰', frame: '명찰 테두리', chat: '채팅 글씨', hair: '머리색', outfit: '옷 색', dance: '춤' };
+const TABLES = { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS, dance: DANCE_ITEMS };
+export const STYLE_KINDS = ['name', 'frame', 'chat', 'hair', 'outfit', 'pants']; // 장착하는 것 (춤은 사 두면 게임에서 고른다)
+export const DEFAULT_STYLE = { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default', pants: 'default' };
+const KIND_LABEL = { name: '명찰', frame: '명찰 테두리', chat: '채팅 글씨', hair: '머리색', outfit: '옷 색', pants: '바지 색', dance: '춤' };
 
 /** 상점 상품 하나 ('hair:pink' 같은 아이디). 없거나 무료면 null */
 export function shopItem(itemId) {
@@ -128,10 +138,10 @@ export function checkStyle(kind, id, user = null) {
 export function styleForRoom(user) {
   const s = { ...DEFAULT_STYLE, ...(user?.profile?.style ?? {}) };
   for (const k of STYLE_KINDS) if (!owns(user, k, s[k])) s[k] = 'default';
-  return { name: s.name, frame: s.frame, chat: s.chat, hair: s.hair, outfit: s.outfit };
+  return { name: s.name, frame: s.frame, chat: s.chat, hair: s.hair, outfit: s.outfit, pants: s.pants };
 }
 
 /** /api/info 로 내보내는 상점 목록 */
 export function catalog() {
-  return { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, dance: DANCE_ITEMS };
+  return { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS, dance: DANCE_ITEMS };
 }
