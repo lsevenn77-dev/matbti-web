@@ -12,19 +12,23 @@ Node.js 22.18 이상은 TypeScript 를 빌드 없이 바로 실행한다(타입�
 ```bash
 cd refund
 npm install
-# PostgreSQL 16: refund / refund_test 데이터베이스
+# PostgreSQL 16 (refund / refund_test 데이터베이스), Redis 7
 npm run migrate      # DATABASE_URL (기본 postgres://refund:refund@localhost:5432/refund)
-npm test             # TEST_DATABASE_URL (기본 .../refund_test). DB 가 없으면 DB 테스트는 건너뛴다
+AUTH_SECRET=$(openssl rand -hex 32) DEV_AUTH=1 npm start   # http://localhost:8080
+npm test             # TEST_DATABASE_URL, TEST_REDIS_URL. DB · Redis 가 없으면 그 테스트는 건너뛴다
 npm run typecheck
 ```
+
+환경변수 설명은 `src/index.ts` 맨 위에 있다. Cloudflare 키가 없으면 음성만 꺼지고 나머지(매칭 · 차감)는 동작한다.
 
 ## 진행 상황
 
 | 주차 | 범위 | 상태 |
 |---|---|---|
 | 1 | DB 스키마(회원 · 설정 · 지갑 · 통화), 지갑, 초 단위 차감 엔진, 정산, 통화 음성 권한 | 완료 |
-| 1~2 | Cloudflare Realtime 실제 연결 시험 (요금 · 동시 세션 한도 확인 포함) | 다음 |
-| 2~3 | HTTP/WebSocket 서버, 로그인, 매칭 대기열(Redis) | 예정 |
+| 2~3 | HTTP/WebSocket 서버, 개발용 로그인, 매칭 대기열(Redis), 매칭 → 확인 → 통화 → 정산 연결 | 완료 |
+| 1~2 | Cloudflare Realtime 실제 연결 시험 (요금 · 동시 세션 한도 확인 포함) | Cloudflare 키 대기 |
+| 3~4 | Apple · Google · Kakao 로그인, 본인인증, 장면, 신고 · 차단 | 다음 |
 
 ## 구조
 
@@ -35,6 +39,11 @@ npm run typecheck
 | `src/billing/lease.ts` | 통화 시간 엔진. heartbeat 마다 15초 리스, 두 사람 모두 연결된 시간만 누적, 잔액 소진 · 끊김 · 연결 시간 초과 시 서버가 종료, 30초마다 누적 정산 |
 | `src/billing/settle.ts` | 엔진의 정산 이벤트를 지갑과 `call_participants.billed_sec` 에 한 트랜잭션으로 반영. 재시작 뒤 고아 통화 정리 |
 | `src/voice/realtime-voice.js` | 나솔너솔의 Cloudflare SFU 연동을 그대로 가져옴 |
+| `src/match/matcher.ts` | 언어별 대기열. 장면 맞추기, 처음 3초 같은 지역 우선, 차단 · 최근 만남 제외. 찾기와 빼기를 Lua 한 번으로 |
+| `src/calls/call-service.ts` | 매칭 → 참여 확인(거절 · 시간 초과 시 남은 사람은 원래 순서로 대기열 복귀) → 차감 엔진 → 정산 → 음성 권한 |
+| `src/http/server.ts` | REST API(설계서 9절 중 인증 · 회원 · 설정 · 매칭 · 통화)와 WebSocket(heartbeat · 음성 SDP · 알림) |
+| `src/auth/tokens.ts` | HMAC 서명 액세스 토큰 |
+| `src/config/app-config.ts` | 운영 값 기본값과 DB(app_config) 덮어쓰기. 앱에 보여도 되는 값만 공개 |
 | `src/voice/call-perms.ts` | 통화 한 건의 음성 권한(참여자 서로 듣기, 공개면 청취자 듣기만). 비공개 전환 시 청취자 구독만 닫힌다 |
 
 ## 차감이 정확한 이유
@@ -44,3 +53,8 @@ npm run typecheck
 - 리스는 남은 잔액보다 길게 주지 않는다. 먼저 바닥나는 사람 잔액에 닿으면 서버가 끝낸다.
 - 정산은 '누적 초'를 멱등 키(`call:{id}:{user}:upto:{초}`)로 쓰므로 같은 이벤트가 여러 번 와도 한 번만 빠진다.
 - 서버가 죽으면 마지막 정산(30초 간격) 이후 시간은 차감하지 않는다. 회원에게 유리한 쪽으로만 잃는다.
+
+## 아직 한 서버 기준인 것
+
+통화 상태(차감 엔진 · 확인 대기)는 서버 메모리에 있다. 돈은 30초마다 DB 에 남기므로 서버가 죽어도 더 빠지지 않는다.
+서버를 여러 대로 늘릴 때 통화 상태를 Redis 로 옮긴다(설계서 4절). 매칭 대기열은 이미 Redis 라 여러 대에서도 맞다.

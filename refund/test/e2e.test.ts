@@ -1,0 +1,144 @@
+// 서버 전체: 개발 로그인 → 매칭 → 참여 확인 → heartbeat → 종료 → 지갑 차감
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { Redis } from 'ioredis';
+import WebSocket from 'ws';
+import type { Db } from '../src/db/pool.ts';
+import { createApp } from '../src/app.ts';
+import { freshDb } from './helpers.ts';
+
+let db: Db | null = null;
+let redis: Redis | null = null;
+let app: Awaited<ReturnType<typeof createApp>>;
+let base = '';
+const quiet = { log() {}, warn() {}, error: console.error };
+
+before(async () => {
+  db = await freshDb();
+  const r = new Redis(process.env.TEST_REDIS_URL ?? 'redis://localhost:6379/14', { lazyConnect: true, maxRetriesPerRequest: 0, retryStrategy: () => null });
+  try {
+    await r.connect();
+    await r.flushdb();
+    redis = r;
+  } catch {
+    r.disconnect();
+  }
+  if (!db || !redis) return;
+  await db.query(`INSERT INTO app_config (key, value) VALUES ('match_confirm_sec', '2')`);
+  app = await createApp({ db, redis, authSecret: 'x'.repeat(32), devAuth: true, env: {}, log: quiet });
+  await new Promise<void>((r) => app.server.listen(0, r));
+  base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+});
+after(async () => {
+  await app?.close();
+  redis?.disconnect();
+  await db?.end();
+});
+
+async function api(method: string, path: string, token?: string, body?: unknown) {
+  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, body: (await r.json()) as any };
+}
+
+/** 로그인하고 WebSocket 을 연다. next(t) 는 그 종류의 다음 메시지를 기다린다 */
+async function client(grantCallSec: number, country = 'KR') {
+  const { body } = await api('POST', '/v1/auth/dev', undefined, { nickname: 'n', country, language: 'ko', grantCallSec });
+  const ws = new WebSocket(`${base.replace('http', 'ws')}/v1/ws?token=${encodeURIComponent(body.token)}`);
+  const inbox: any[] = [];
+  const waiters: { t: string; resolve: (m: any) => void }[] = [];
+  ws.on('message', (d) => {
+    const m = JSON.parse(String(d));
+    const i = waiters.findIndex((w) => w.t === m.t);
+    if (i >= 0) waiters.splice(i, 1)[0].resolve(m);
+    else inbox.push(m);
+  });
+  await new Promise((r) => ws.once('open', r));
+  const next = (t: string, ms = 5000) =>
+    new Promise<any>((resolve, reject) => {
+      const i = inbox.findIndex((m) => m.t === t);
+      if (i >= 0) return resolve(inbox.splice(i, 1)[0]);
+      const timer = setTimeout(() => reject(new Error(`${t} 메시지가 오지 않음`)), ms);
+      waiters.push({ t, resolve: (m) => (clearTimeout(timer), resolve(m)) });
+    });
+  return { token: body.token as string, userId: body.userId as number, ws, next };
+}
+
+test('인증 없이는 거절, 설정은 공개', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  assert.equal((await api('GET', '/v1/me')).status, 401);
+  const c = await api('GET', '/v1/config');
+  assert.equal(c.status, 200);
+  assert.equal(c.body.match_confirm_sec, 2);
+  assert.ok(c.body.call_start_notice.ko.startsWith('상황극일 뿐입니다'));
+});
+
+test('통화권이 없으면 매칭에 들어갈 수 없다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(0);
+  assert.deepEqual(await api('POST', '/v1/match/requests', a.token, {}), { status: 402, body: { error: 'no_call_balance' } });
+  a.ws.close();
+});
+
+test('매칭 → 확인 → 통화 → 종료, 통화한 시간만큼 둘 다 빠진다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(600);
+  const b = await client(600);
+  assert.equal((await api('POST', '/v1/match/requests', a.token, { public_consent: true })).body.status, 'waiting');
+  const r = await api('POST', '/v1/match/requests', b.token, { public_consent: true });
+  assert.equal(r.body.status, 'matched');
+  const [ma, mb] = await Promise.all([a.next('match'), b.next('match')]);
+  assert.equal(ma.callId, mb.callId);
+  assert.notEqual(ma.role, mb.role);
+  assert.equal(ma.isPublic, true);
+  const callId = ma.callId;
+  assert.equal((await api('POST', `/v1/calls/${callId}/confirm`, a.token, { accept: true })).body.status, 'waiting_other');
+  assert.equal((await api('POST', `/v1/calls/${callId}/confirm`, b.token, { accept: true })).body.status, 'started');
+  const start = await a.next('call_start');
+  assert.ok(start.notice.startsWith('상황극일 뿐입니다'));
+  assert.equal(start.remainingSec, 600);
+  // 두 사람 heartbeat → 약 2초 통화
+  a.ws.send(JSON.stringify({ t: 'hb', callId }));
+  b.ws.send(JSON.stringify({ t: 'hb', callId }));
+  const lease = await a.next('lease');
+  assert.ok(lease.leaseUntil > Date.now());
+  await new Promise((r) => setTimeout(r, 2200));
+  a.ws.send(JSON.stringify({ t: 'hb', callId }));
+  b.ws.send(JSON.stringify({ t: 'hb', callId }));
+  await Promise.all([a.next('lease'), b.next('lease')]);
+  await api('POST', `/v1/calls/${callId}/end`, a.token);
+  const [ea, eb] = await Promise.all([a.next('call_end'), b.next('call_end')]);
+  assert.equal(ea.reason, 'hangup');
+  assert.equal(eb.reason, 'hangup');
+  await app.calls.flush();
+  const me = await api('GET', '/v1/me', a.token);
+  const used = 600 - me.body.balances.callSec;
+  assert.ok(used >= 2 && used <= 3, `차감 ${used}초`);
+  assert.equal(600 - (await api('GET', '/v1/me', b.token)).body.balances.callSec, used, '두 사람이 같은 시간만큼');
+  const row = (await db!.query('SELECT status, end_reason FROM calls WHERE public_id = $1', [callId])).rows[0];
+  assert.deepEqual(row, { status: 'ended', end_reason: 'hangup' });
+  a.ws.close();
+  b.ws.close();
+});
+
+test('한쪽이 거절하면 다른 쪽은 대기열로 돌아가고, 시간 초과 시 확인 안 한 쪽만 빠진다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(600);
+  const b = await client(600);
+  const c = await client(600);
+  await api('POST', '/v1/match/requests', a.token, {});
+  await api('POST', '/v1/match/requests', b.token, {});
+  const { callId } = await a.next('match');
+  await api('POST', `/v1/calls/${callId}/confirm`, b.token, { accept: false });
+  assert.equal((await a.next('match_cancelled')).requeued, true);
+  assert.equal((await b.next('match_cancelled')).requeued, false);
+  // a 는 다시 대기 중 → c 와 맞는다. c 만 확인하고 a 는 응답하지 않음
+  await api('POST', '/v1/match/requests', c.token, {});
+  const m2 = await c.next('match');
+  await api('POST', `/v1/calls/${m2.callId}/confirm`, c.token, { accept: true });
+  assert.equal((await a.next('match_cancelled', 5000)).reason, 'confirm_timeout');
+  assert.equal((await c.next('match_cancelled', 5000)).requeued, true);
+  assert.equal((await api('GET', '/v1/me', c.token)).body.state.queue, 'ko');
+  assert.equal((await api('GET', '/v1/me', a.token)).body.state, null);
+  for (const x of [a, b, c]) x.ws.close();
+});
