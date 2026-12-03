@@ -9,6 +9,11 @@ import { AppConfig } from './config/app-config.ts';
 import { CallService, type VoiceSfu } from './calls/call-service.ts';
 import { Tokens } from './auth/tokens.ts';
 import { createServer, Hub } from './http/server.ts';
+import { AuthService } from './auth/auth-service.ts';
+import { SocialAuth } from './auth/providers.ts';
+import { AdultService, UnconfiguredVerifier, type IdentityVerifier } from './auth/adult.ts';
+import { Scenes } from './scenes/scenes.ts';
+import { Safety } from './safety/safety.ts';
 // @ts-expect-error 나솔너솔에서 가져온 JS 모듈 (타입 없음)
 import { RealtimeVoice, loadSfuConfig } from './voice/realtime-voice.js';
 
@@ -16,7 +21,12 @@ export interface AppOptions {
   db: Db;
   redis: Redis;
   authSecret: string;
+  /** 본인인증 CI 해시 키 (32자 이상) */
+  identitySecret: string;
   devAuth?: boolean;
+  /** 본인인증 업체 연동. 없으면 국내 본인인증은 503 */
+  identityVerifier?: IdentityVerifier;
+  fetcher?: typeof fetch;
   env?: NodeJS.ProcessEnv;
   log?: Pick<Console, 'log' | 'warn' | 'error'>;
 }
@@ -32,9 +42,24 @@ export async function createApp(o: AppOptions) {
   const sfu = loadSfuConfig(o.env ?? process.env);
   const voice: VoiceSfu | null = sfu ? new RealtimeVoice({ ...sfu, send: (uid: string, msg: object) => hub.send(Number(uid), msg as Record<string, unknown>), log }) : null;
   if (!voice) log.warn('[voice] REALTIME_SFU_APP_ID / SECRET 이 없어 음성은 꺼져 있다');
-  const calls = new CallService({ db: o.db, wallet, matcher, settlement, config, notify: (u, m) => hub.send(u, m), voice, log });
+  const env = o.env ?? process.env;
+  const scenes = new Scenes(o.db, () => config.get('scene_image_base_url'));
+  const seeded = await scenes.seed();
+  if (seeded) log.log(`[scenes] 장면 ${seeded}개 추가`);
+  const adult = new AdultService(o.db, wallet, o.identityVerifier ?? new UnconfiguredVerifier(), {
+    hashSecret: o.identitySecret,
+    freeCallSec: () => config.get('free_call_sec'),
+    rulesVersion: () => config.get('rules_version'),
+    selfDeclaredMinAge: () => config.get('self_declared_min_age'),
+  });
+  const calls = new CallService({ db: o.db, wallet, matcher, settlement, config, notify: (u, m) => hub.send(u, m), voice, scenes, canJoin: (u) => adult.assertCanJoin(u), log });
   const tokens = new Tokens(o.authSecret);
-  const server = createServer({ db: o.db, wallet, tokens, config, calls, devAuth: o.devAuth }, hub);
+  const list = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const social = new SocialAuth({ appleAudiences: list(env.APPLE_AUDIENCES), googleAudiences: list(env.GOOGLE_AUDIENCES), kakaoAppId: env.KAKAO_APP_ID || undefined }, o.fetcher);
+  const auth = new AuthService(o.db, tokens, social);
+  const safety = new Safety(o.db, calls, matcher, config, (m, d) => log.warn(`[운영자 알림] ${m}`, d));
+  await safety.restoreBlocks();
+  const server = createServer({ db: o.db, wallet, tokens, config, calls, auth, adult, scenes, safety, devAuth: o.devAuth }, hub);
 
   // 재시작 전에 진행 중이던 통화는 마지막 정산까지만 빼고 끝낸다
   const orphans = await settlement.closeOrphans((id) => calls.billing.has(id), Date.now());
@@ -52,6 +77,10 @@ export async function createApp(o: AppOptions) {
     server,
     calls,
     wallet,
+    auth,
+    adult,
+    scenes,
+    safety,
     config,
     tokens,
     async close() {

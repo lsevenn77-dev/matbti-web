@@ -92,7 +92,7 @@ CREATE TABLE calls (
 CREATE TABLE call_participants (
   call_id         bigint NOT NULL REFERENCES calls(id),
   user_id         bigint NOT NULL REFERENCES users(id),
-  role            text NOT NULL,                   -- 장면 속 역할 (예: 손님, 직원)
+  role            text NOT NULL,                   -- 장면의 역할 A · B
   billed_sec      integer NOT NULL DEFAULT 0,      -- 지금까지 지갑에서 실제로 뺀 초
   settled         boolean NOT NULL DEFAULT false,
   PRIMARY KEY (call_id, user_id)

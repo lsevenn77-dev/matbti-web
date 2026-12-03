@@ -26,7 +26,7 @@ before(async () => {
   }
   if (!db || !redis) return;
   await db.query(`INSERT INTO app_config (key, value) VALUES ('match_confirm_sec', '2')`);
-  app = await createApp({ db, redis, authSecret: 'x'.repeat(32), devAuth: true, env: {}, log: quiet });
+  app = await createApp({ db, redis, authSecret: 'x'.repeat(32), identitySecret: 'y'.repeat(32), devAuth: true, env: {}, log: quiet });
   await new Promise<void>((r) => app.server.listen(0, r));
   base = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 });
@@ -94,6 +94,9 @@ test('매칭 → 확인 → 통화 → 종료, 통화한 시간만큼 둘 다 �
   const callId = ma.callId;
   assert.equal((await api('POST', `/v1/calls/${callId}/confirm`, a.token, { accept: true })).body.status, 'waiting_other');
   assert.equal((await api('POST', `/v1/calls/${callId}/confirm`, b.token, { accept: true })).body.status, 'started');
+  assert.ok(ma.scene && ma.scene.place && ma.scene.situation, '매칭 알림에 장면 · 상황이 들어 있다');
+  assert.equal(ma.myRole, ma.role === 'A' ? ma.scene.roleA : ma.scene.roleB);
+  assert.equal(ma.otherRole, mb.myRole);
   const start = await a.next('call_start');
   assert.ok(start.notice.startsWith('상황극일 뿐입니다'));
   assert.equal(start.remainingSec, 600);
@@ -141,4 +144,64 @@ test('한쪽이 거절하면 다른 쪽은 대기열로 돌아가고, 시간 초
   assert.equal((await api('GET', '/v1/me', c.token)).body.state.queue, 'ko');
   assert.equal((await api('GET', '/v1/me', a.token)).body.state, null);
   for (const x of [a, b, c]) x.ws.close();
+});
+
+test('성인 확인 · 규칙 동의 전에는 매칭할 수 없다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const { body } = await api('POST', '/v1/auth/dev', undefined, { country: 'KR', language: 'ko', grantCallSec: 600, verified: false });
+  assert.deepEqual(await api('POST', '/v1/match/requests', body.token, {}), { status: 403, body: { error: 'adult_verification_required' } });
+  assert.equal((await api('POST', '/v1/me/adult-verification', body.token, { token: 'x' })).status, 503, '본인인증 업체 연결 전');
+});
+
+test('장면 목록은 로그인 없이, 장면을 골라 매칭하면 그 장면으로', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const list = (await api('GET', '/v1/scenes?locale=ko')).body.scenes;
+  assert.equal(list.length, 50);
+  const hotel = list.find((s: any) => s.place === '호텔');
+  const a = await client(600);
+  const b = await client(600);
+  await api('POST', '/v1/match/requests', a.token, { scene_id: hotel.id });
+  await api('POST', '/v1/match/requests', b.token, {});
+  const m = await a.next('match');
+  assert.equal(m.sceneId, hotel.id);
+  assert.equal(m.scene.place, '호텔');
+  await api('POST', `/v1/calls/${m.callId}/confirm`, b.token, { accept: false });
+  await api('DELETE', '/v1/match/requests/current', a.token);
+  assert.equal((await api('POST', '/v1/match/requests', a.token, { scene_id: 99999 })).body.error, 'bad_scene');
+  a.ws.close();
+  b.ws.close();
+});
+
+test('공개 방송: 서로 다른 신고자 2명(참여자 + 청취자)이면 자동 비공개, 차단하면 통화가 끝난다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(600);
+  const b = await client(600);
+  const l = await client(0);
+  await api('POST', '/v1/match/requests', a.token, { public_consent: true });
+  await api('POST', '/v1/match/requests', b.token, { public_consent: true });
+  const m = await a.next('match');
+  await api('POST', `/v1/calls/${m.callId}/confirm`, a.token, { accept: true });
+  await api('POST', `/v1/calls/${m.callId}/confirm`, b.token, { accept: true });
+  await a.next('call_start');
+  // 청취 기능(5차) 전이라 청취 기록을 직접 넣는다
+  await db!.query('INSERT INTO spectate_sessions (call_id, user_id) SELECT id, $2 FROM calls WHERE public_id = $1', [m.callId, l.userId]);
+  const r1 = await api('POST', '/v1/reports', b.token, { call_id: m.callId, reason: 'abuse' });
+  assert.equal(r1.body.autoPrivate, false);
+  assert.equal((await api('POST', '/v1/reports', b.token, { call_id: m.callId, reason: 'abuse' })).body.duplicate, true);
+  assert.equal((await api('POST', '/v1/reports', l.token, { call_id: m.callId, reason: 'abuse' })).body.error, 'target_role_required');
+  const r2 = await api('POST', '/v1/reports', l.token, { call_id: m.callId, reason: 'abuse', target_role: m.role });
+  assert.equal(r2.body.autoPrivate, true);
+  await Promise.all([a.next('public_stopped'), b.next('public_stopped')]);
+  assert.equal((await db!.query('SELECT is_public FROM calls WHERE public_id = $1', [m.callId])).rows[0].is_public, false);
+  // 신고하지 않은 사람은 신고할 수 없다
+  const x = await client(0);
+  assert.equal((await api('POST', '/v1/reports', x.token, { call_id: m.callId, reason: 'abuse', target_role: 'A' })).status, 403);
+  // b 가 a 를 차단 → 통화 종료, 차단 목록에 남고 해제할 수 있다
+  const blk = await api('POST', '/v1/blocks', b.token, { call_id: m.callId });
+  assert.equal(blk.status, 200);
+  assert.equal((await a.next('call_end')).reason, 'report');
+  const blocks = (await api('GET', '/v1/blocks', b.token)).body.blocks;
+  assert.equal(blocks.length, 1);
+  assert.equal((await api('DELETE', `/v1/blocks/${blk.body.blockedPublicId}`, b.token)).body.unblocked, true);
+  for (const c of [a, b, l, x]) c.ws.close();
 });

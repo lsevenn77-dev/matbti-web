@@ -54,8 +54,14 @@ export interface CallServiceDeps {
   config: AppConfig;
   notify: Notify;
   voice?: VoiceSfu | null;
-  /** 둘 다 '아무 장면'일 때 장면을 고른다. 장면 테이블이 붙기 전까지는 null */
-  pickScene?: (lang: string) => Promise<string | null>;
+  /** 장면: 둘 다 '아무 장면'일 때 고르기, 매칭 알림에 넣을 이름 · 역할 · 상황 */
+  scenes?: {
+    randomActiveId(): Promise<number | null>;
+    isActive(id: number): Promise<boolean>;
+    get(id: number, locale: string): Promise<{ place: string; roleA: string; roleB: string; situation: string; imageUrl: string } | null>;
+  };
+  /** 매칭 전에 성인 확인 · 이용 규칙 동의를 확인한다 */
+  canJoin?: (userId: number) => Promise<void>;
   log?: Pick<Console, 'warn' | 'error'>;
 }
 
@@ -113,6 +119,8 @@ export class CallService {
   async requestMatch(userId: number, opts: { sceneId: string | null; publicConsent: boolean }, now = Date.now()): Promise<{ status: 'waiting' | 'matched'; callId?: string }> {
     if (this.where.has(userId)) throw new ServiceError(409, 'already_in_match_or_call');
     const u = await this.userRow(userId);
+    await this.d.canJoin?.(userId);
+    if (opts.sceneId !== null && this.d.scenes && !(await this.d.scenes.isActive(Number(opts.sceneId)))) throw new ServiceError(400, 'bad_scene');
     if ((await this.d.wallet.balance(userId, 'CALL')) <= 0) throw new ServiceError(402, 'no_call_balance');
     const t: Ticket = { userId: String(userId), lang: u.language, sceneId: opts.sceneId, region: u.country };
     this.languages.add(u.language);
@@ -135,20 +143,24 @@ export class CallService {
   private async createPending(pair: Pair, now: number): Promise<string> {
     const a = Number(pair.a.userId);
     const b = Number(pair.b.userId);
-    const sceneId = pair.sceneId ?? (await this.d.pickScene?.(pair.a.lang)) ?? null;
+    const sceneId = pair.sceneId !== null ? Number(pair.sceneId) : ((await this.d.scenes?.randomActiveId()) ?? null);
     const callId = crypto.randomUUID();
     // 공개 방송은 두 사람 모두 동의했을 때만
     const isPublic = Boolean(this.consent.get(a) && this.consent.get(b));
     // 역할은 무작위로 나눈다
     const [roleA, roleB] = crypto.randomInt(2) ? ['A', 'B'] : ['B', 'A'];
-    const c = await this.d.db.query<{ id: string }>('INSERT INTO calls (public_id, scene_id, language, is_public) VALUES ($1, $2, $3, $4) RETURNING id', [callId, null, pair.a.lang, isPublic]);
+    const c = await this.d.db.query<{ id: string }>('INSERT INTO calls (public_id, scene_id, language, is_public) VALUES ($1, $2, $3, $4) RETURNING id', [callId, sceneId, pair.a.lang, isPublic]);
     await this.d.db.query('INSERT INTO call_participants (call_id, user_id, role) VALUES ($1, $2, $3), ($1, $4, $5)', [c.rows[0].id, a, roleA, b, roleB]);
     const sec = this.d.config.get('match_confirm_sec');
     this.pending.set(callId, { callId, pair, isPublic, confirmed: new Set(), deadline: now + sec * 1000 });
     this.where.set(a, { callId });
     this.where.set(b, { callId });
+    // 장면 이름 · 역할 · 상황은 대화 언어로 (두 사람의 대화 언어는 같다)
+    const scene = sceneId !== null ? await this.d.scenes?.get(sceneId, pair.a.lang) : null;
     for (const [uid, role] of [[a, roleA], [b, roleB]] as const) {
-      this.d.notify(uid, { t: 'match', callId, sceneId, role, isPublic, confirmBy: now + sec * 1000 });
+      const mine = scene ? (role === 'A' ? scene.roleA : scene.roleB) : null;
+      const theirs = scene ? (role === 'A' ? scene.roleB : scene.roleA) : null;
+      this.d.notify(uid, { t: 'match', callId, sceneId, scene: scene ?? null, role, myRole: mine, otherRole: theirs, isPublic, confirmBy: now + sec * 1000 });
     }
     return callId;
   }
@@ -289,6 +301,12 @@ export class CallService {
   /** 앱 연결이 끊겼을 때: 대기 중이면 대기열에서 뺀다. 통화 중이면 리스가 끝날 때까지 두고 엔진이 처리한다 */
   async disconnected(userId: number): Promise<void> {
     if (this.where.get(userId)?.queue) await this.cancelMatch(userId);
+  }
+
+  /** 진행 중인 통화 (신고 · 차단에서 씀) */
+  info(callId: string): { users: [number, number]; isPublic: boolean; listeners: number } | null {
+    const l = this.live.get(callId);
+    return l ? { users: l.users, isPublic: l.isPublic, listeners: l.listeners.size } : null;
   }
 
   state(userId: number) {

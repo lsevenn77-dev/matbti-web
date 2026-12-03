@@ -28,7 +28,8 @@ npm run typecheck
 | 1 | DB 스키마(회원 · 설정 · 지갑 · 통화), 지갑, 초 단위 차감 엔진, 정산, 통화 음성 권한 | 완료 |
 | 2~3 | HTTP/WebSocket 서버, 개발용 로그인, 매칭 대기열(Redis), 매칭 → 확인 → 통화 → 정산 연결 | 완료 |
 | 1~2 | Cloudflare Realtime 실제 연결 시험 (요금 · 동시 세션 한도 확인 포함) | Cloudflare 키 대기 |
-| 3~4 | Apple · Google · Kakao 로그인, 본인인증, 장면, 신고 · 차단 | 다음 |
+| 3~4 | Apple · Google · Kakao 로그인, 성인 확인(국내 본인인증 · 해외 자기 신고), 이용 규칙 동의, 장면 50종, 신고 · 차단 · 자동 비공개 | 완료 (본인인증 업체 연동 제외) |
+| 4 | 본인인증 업체 연동, 장면 번역(en · ja · es · pt) | 다음 |
 
 ## 구조
 
@@ -43,6 +44,11 @@ npm run typecheck
 | `src/calls/call-service.ts` | 매칭 → 참여 확인(거절 · 시간 초과 시 남은 사람은 원래 순서로 대기열 복귀) → 차감 엔진 → 정산 → 음성 권한 |
 | `src/http/server.ts` | REST API(설계서 9절 중 인증 · 회원 · 설정 · 매칭 · 통화)와 WebSocket(heartbeat · 음성 SDP · 알림) |
 | `src/auth/tokens.ts` | HMAC 서명 액세스 토큰 |
+| `src/auth/providers.ts` | Apple · Google ID 토큰 서명 검증(JWKS), Kakao 액세스 토큰 확인 |
+| `src/auth/auth-service.ts` | 로그인(처음이면 가입), 리프레시 토큰 교체 |
+| `src/auth/adult.ts` | 국내 본인인증(CI 해시로 중복 · 재가입 차단, 무료 통화권 10분 CI 당 한 번), 해외 출생 연도 신고, 규칙 동의. 업체는 `IdentityVerifier` 로 연결 |
+| `src/scenes/scenes.ts` · `db/seed/scenes.json` | 장면 50종(장소 · 역할 · 상황). 번역 없으면 영어 → 한국어 |
+| `src/safety/safety.ts` | 신고(공개 방송 자동 비공개, 긴급 사유 알림, 신고자 가중치), 차단(매칭 제외 · 통화 종료) |
 | `src/config/app-config.ts` | 운영 값 기본값과 DB(app_config) 덮어쓰기. 앱에 보여도 되는 값만 공개 |
 | `src/voice/call-perms.ts` | 통화 한 건의 음성 권한(참여자 서로 듣기, 공개면 청취자 듣기만). 비공개 전환 시 청취자 구독만 닫힌다 |
 

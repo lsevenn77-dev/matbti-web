@@ -12,6 +12,11 @@ import type { Wallet } from '../wallet/wallet.ts';
 import type { Tokens } from '../auth/tokens.ts';
 import type { AppConfig } from '../config/app-config.ts';
 import { ServiceError, type CallService } from '../calls/call-service.ts';
+import type { AuthService } from '../auth/auth-service.ts';
+import { AuthError } from '../auth/providers.ts';
+import type { AdultService } from '../auth/adult.ts';
+import type { Scenes } from '../scenes/scenes.ts';
+import type { Safety } from '../safety/safety.ts';
 
 export interface ServerDeps {
   db: Db;
@@ -19,6 +24,10 @@ export interface ServerDeps {
   tokens: Tokens;
   config: AppConfig;
   calls: CallService;
+  auth: AuthService;
+  adult: AdultService;
+  scenes: Scenes;
+  safety: Safety;
   /** 개발용 로그인 (POST /v1/auth/dev). 운영에서는 끈다 */
   devAuth?: boolean;
 }
@@ -56,18 +65,51 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
   };
 
   if (d.devAuth) {
+    // 개발용: 소셜 로그인 없이 회원을 만들고, 원하면 성인 확인 · 규칙 동의 · 통화권까지 해 둔다
     route('POST', '/v1/auth/dev', async ({ body }) => {
       const language = String(body?.language ?? 'ko');
       if (!LANGS.has(language)) throw new ServiceError(400, 'bad_language');
-      const country = String(body?.country ?? 'KR').toUpperCase().slice(0, 2);
-      const nickname = String(body?.nickname ?? '테스트').slice(0, 20);
-      const r = await d.db.query<{ id: string }>('INSERT INTO users (public_id, nickname, country, language) VALUES (gen_random_uuid()::text, $1, $2, $3) RETURNING id', [nickname, country, language]);
-      const userId = Number(r.rows[0].id);
+      const s = await d.auth.login('dev', '', { country: body?.country ?? 'KR', language, nickname: body?.nickname ?? '테스트' });
+      if (body?.verified !== false) {
+        await d.db.query(`UPDATE users SET adult_verified_at = now(), adult_method = 'self_declared', rules_version = $2, rules_agreed_at = now() WHERE id = $1`, [s.userId, d.config.get('rules_version')]);
+      }
       const grant = Number(body?.grantCallSec ?? 0);
-      if (grant > 0) await d.wallet.grant({ userId, kind: 'CALL', source: 'admin', seconds: Math.floor(grant), idemKey: `dev-grant:${userId}` });
-      return { userId, ...d.tokens.issue(userId) };
+      if (grant > 0) await d.wallet.grant({ userId: s.userId, kind: 'CALL', source: 'admin', seconds: Math.floor(grant), idemKey: `dev-grant:${s.userId}` });
+      return s;
     }, false);
   }
+
+  route('POST', '/v1/auth/refresh', async ({ body }) => d.auth.refresh(String(body?.refresh_token ?? '')), false);
+
+  route('POST', '/v1/auth/:provider', async ({ params, body }) => {
+    const p = params[0];
+    if (p !== 'apple' && p !== 'google' && p !== 'kakao') throw new ServiceError(404, 'unknown_provider');
+    return d.auth.login(p, String(body?.credential ?? ''), { country: body?.country, language: body?.language, nickname: body?.nickname });
+  }, false);
+
+  route('GET', '/v1/me/adult-verification', async ({ userId }) => d.adult.status(userId!));
+
+  route('POST', '/v1/me/adult-verification', async ({ userId, body }) => {
+    if (body?.method === 'self_declared') {
+      await d.adult.declareAge(userId!, Number(body?.birth_year));
+      return { verified: true, freeGrantedSec: 0 };
+    }
+    return { verified: true, ...(await d.adult.verifyKr(userId!, String(body?.token ?? ''))) };
+  });
+
+  route('POST', '/v1/me/rules-agreement', async ({ userId, body }) => {
+    await d.adult.agreeRules(userId!, Number(body?.version));
+    return { agreed: true };
+  });
+
+  route('GET', '/v1/scenes', async ({ url }) => ({ scenes: await d.scenes.list(url.searchParams.get('locale') ?? 'en') }), false);
+
+  route('POST', '/v1/reports', async ({ userId, body }) =>
+    d.safety.report(userId!, { callId: String(body?.call_id ?? ''), reason: String(body?.reason ?? ''), detail: body?.detail, targetRole: body?.target_role }));
+
+  route('GET', '/v1/blocks', async ({ userId }) => ({ blocks: await d.safety.listBlocks(userId!) }));
+  route('POST', '/v1/blocks', async ({ userId, body }) => d.safety.block(userId!, { callId: String(body?.call_id ?? ''), targetRole: body?.target_role }));
+  route('DELETE', '/v1/blocks/:id', async ({ userId, params }) => ({ unblocked: await d.safety.unblock(userId!, params[0]) }));
 
   route('GET', '/v1/config', async () => d.config.publicValues(), false);
 
@@ -122,6 +164,7 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
       reply(200, await hit.h({ userId, body, params: hit.match!.slice(1).map(decodeURIComponent), url }));
     } catch (e) {
       if (e instanceof ServiceError) return reply(e.status, { error: e.code });
+      if (e instanceof AuthError) return reply(e.code === 'provider_not_configured' ? 503 : 401, { error: e.code });
       console.error('[http]', e);
       reply(500, { error: 'internal' });
     }

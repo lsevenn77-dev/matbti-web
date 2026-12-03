@@ -24,10 +24,14 @@ export const DEFAULTS = {
   public_auto_private_reports: { upTo10: 2, over10: 3 },
   sanction_ladder: ['warn', '1d', '3d', '7d', 'permanent'],
   strike_reset_days: 90,
+  free_call_sec: 600,
+  rules_version: 1,
+  self_declared_min_age: 18,
+  scene_image_base_url: 'https://cdn.example.invalid/scenes',
 };
 
 export type ConfigValues = typeof DEFAULTS;
-const PUBLIC_KEYS: (keyof ConfigValues)[] = ['match_confirm_sec', 'heartbeat_interval_ms', 'low_balance_warn_sec', 'opus_bitrate_kbps', 'call_start_notice'];
+const PUBLIC_KEYS: (keyof ConfigValues)[] = ['match_confirm_sec', 'heartbeat_interval_ms', 'low_balance_warn_sec', 'opus_bitrate_kbps', 'call_start_notice', 'rules_version'];
 
 export class AppConfig {
   private db: Db | null;
