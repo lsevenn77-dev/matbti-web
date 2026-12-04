@@ -36,8 +36,8 @@ after(async () => {
   await db?.end();
 });
 
-async function api(method: string, path: string, token?: string, body?: unknown) {
-  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+async function api(method: string, path: string, token?: string, body?: unknown, platform = 'android') {
+  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-client-platform': platform, ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: r.status, body: (await r.json()) as any };
 }
 
@@ -94,9 +94,13 @@ test('매칭 → 확인 → 통화 → 종료, 통화한 시간만큼 둘 다 �
   const callId = ma.callId;
   assert.equal((await api('POST', `/v1/calls/${callId}/confirm`, a.token, { accept: true })).body.status, 'waiting_other');
   assert.equal((await api('POST', `/v1/calls/${callId}/confirm`, b.token, { accept: true })).body.status, 'started');
-  assert.ok(ma.scene && ma.scene.place && ma.scene.situation, '매칭 알림에 장면 · 상황이 들어 있다');
-  assert.equal(ma.myRole, ma.role === 'A' ? ma.scene.roleA : ma.scene.roleB);
-  assert.equal(ma.otherRole, mb.myRole);
+  assert.ok(ma.scene && ma.scene.place && ma.scene.icon, '매칭 알림에 장면이 들어 있다');
+  assert.equal(ma.scene.otherRole, mb.scene.myRole);
+  const [cust, staff] = ma.role === 'customer' ? [ma, mb] : [mb, ma];
+  assert.equal(cust.scene.hints.length, 3, '진상 역할은 힌트 3개');
+  assert.equal(cust.scene.openingLine, undefined, '진상 역할은 첫 대사를 받지 않는다');
+  assert.ok(staff.scene.openingLine, '응대 역할은 첫 대사');
+  assert.equal(staff.scene.hints, undefined, '응대 역할은 상대 힌트를 받지 않는다');
   const start = await a.next('call_start');
   assert.ok(start.notice.startsWith('상황극일 뿐입니다'));
   assert.equal(start.remainingSec, 600);
@@ -155,21 +159,33 @@ test('성인 확인 · 규칙 동의 전에는 매칭할 수 없다', async (t) 
 
 test('장면 목록은 로그인 없이, 장면을 골라 매칭하면 그 장면으로', async (t) => {
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
-  const list = (await api('GET', '/v1/scenes?locale=ko')).body.scenes;
-  assert.equal(list.length, 50);
-  const hotel = list.find((s: any) => s.place === '호텔');
+  const list = (await api('GET', '/v1/scenes?language=ko')).body.scenes;
+  assert.equal(list.length, 25);
+  const pc = list.find((s: any) => s.place === 'PC방');
   const a = await client(600);
   const b = await client(600);
-  await api('POST', '/v1/match/requests', a.token, { scene_id: hotel.id });
+  await api('POST', '/v1/match/requests', a.token, { scene_id: pc.id });
   await api('POST', '/v1/match/requests', b.token, {});
   const m = await a.next('match');
-  assert.equal(m.sceneId, hotel.id);
-  assert.equal(m.scene.place, '호텔');
+  assert.equal(m.sceneId, pc.id);
+  assert.equal(m.scene.place, 'PC방');
   await api('POST', `/v1/calls/${m.callId}/confirm`, b.token, { accept: false });
   await api('DELETE', '/v1/match/requests/current', a.token);
   assert.equal((await api('POST', '/v1/match/requests', a.token, { scene_id: 99999 })).body.error, 'bad_scene');
+  // 다른 언어권 특화 장면은 고를 수 없다
+  const ja = (await api('GET', '/v1/scenes?language=ja')).body.scenes.find((s: any) => s.group === 'ja');
+  assert.equal((await api('POST', '/v1/match/requests', a.token, { scene_id: ja.id })).body.error, 'bad_scene');
   a.ws.close();
   b.ws.close();
+});
+
+test('iOS 앱에서는 이용자끼리 매칭할 수 없다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(600);
+  assert.deepEqual(await api('POST', '/v1/match/requests', a.token, {}, 'ios'), { status: 403, body: { error: 'platform_not_supported' } });
+  assert.equal((await api('POST', '/v1/match/requests', a.token, {}, '')).status, 403, '플랫폼을 밝히지 않으면 거절');
+  assert.deepEqual((await api('GET', '/v1/config')).body.user_call_platforms, ['android']);
+  a.ws.close();
 });
 
 test('공개 방송: 서로 다른 신고자 2명(참여자 + 청취자)이면 자동 비공개, 차단하면 통화가 끝난다', async (t) => {
@@ -195,7 +211,7 @@ test('공개 방송: 서로 다른 신고자 2명(참여자 + 청취자)이면 �
   assert.equal((await db!.query('SELECT is_public FROM calls WHERE public_id = $1', [m.callId])).rows[0].is_public, false);
   // 신고하지 않은 사람은 신고할 수 없다
   const x = await client(0);
-  assert.equal((await api('POST', '/v1/reports', x.token, { call_id: m.callId, reason: 'abuse', target_role: 'A' })).status, 403);
+  assert.equal((await api('POST', '/v1/reports', x.token, { call_id: m.callId, reason: 'abuse', target_role: 'customer' })).status, 403);
   // b 가 a 를 차단 → 통화 종료, 차단 목록에 남고 해제할 수 있다
   const blk = await api('POST', '/v1/blocks', b.token, { call_id: m.callId });
   assert.equal(blk.status, 200);

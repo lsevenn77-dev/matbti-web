@@ -1,4 +1,4 @@
--- 002: 로그인 · 성인 확인 · 장면 · 신고 · 차단 (설계서 8절)
+-- 002: 로그인 · 성인 확인 · 장면 · 신고 · 차단 (설계서 8절, 장면은 UI 시나리오 지시서 기준)
 
 ALTER TABLE users
   ADD COLUMN adult_verified_at timestamptz,
@@ -37,28 +37,34 @@ CREATE TABLE identity_marks (
 );
 CREATE INDEX identity_marks_user ON identity_marks (user_id);
 
--- 장면 (어드민에서 추가 · 수정 · 비활성화)
+-- 장면 (어드민에서 추가 · 수정 · 비활성화). 이미지 없이 아이콘과 글자로만 보여 준다
+-- group_code: common = 모든 언어 공통(5개 언어 번역), ko · en · ja · es · pt = 그 언어권 특화(그 언어로만)
 CREATE TABLE scenes (
   id            bigserial PRIMARY KEY,
-  code          text NOT NULL UNIQUE,             -- scene_01 … (이미지 파일 이름)
+  code          text NOT NULL UNIQUE,             -- common_01, ko_01 …
+  group_code    text NOT NULL CHECK (group_code IN ('common', 'ko', 'en', 'ja', 'es', 'pt')),
+  icon          text NOT NULL,                    -- Material Symbols 이름 (예: local_cafe)
   sort_order    integer NOT NULL DEFAULT 0,
   active        boolean NOT NULL DEFAULT true,
-  image_version integer NOT NULL DEFAULT 1,       -- 이미지를 바꾸면 올려 캐시를 깬다
+  ref_ko        jsonb,                            -- 특화 장면의 한국어 참고 번역 (운영자용, 앱에 내보내지 않음)
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- 역할: customer = 진상 역할(힌트를 받음), staff = 응대 역할(첫 대사를 받음)
 CREATE TABLE scene_translations (
   scene_id      bigint NOT NULL REFERENCES scenes(id),
   locale        text NOT NULL,
   place_name    text NOT NULL,
-  role_a        text NOT NULL,
-  role_b        text NOT NULL,
-  situation     text NOT NULL,
-  PRIMARY KEY (scene_id, locale)
+  role_customer text NOT NULL,
+  role_staff    text NOT NULL,
+  opening_line  text NOT NULL,                    -- 응대 역할이 참고할 평범한 첫마디
+  hints         jsonb NOT NULL,                   -- 진상 역할 힌트 배열. 4개 이상이면 통화마다 3개를 무작위로
+  PRIMARY KEY (scene_id, locale),
+  CHECK (jsonb_typeof(hints) = 'array' AND jsonb_array_length(hints) >= 1)
 );
 
 ALTER TABLE calls ADD CONSTRAINT calls_scene_fk FOREIGN KEY (scene_id) REFERENCES scenes(id);
-ALTER TABLE call_participants ADD CONSTRAINT call_participants_role CHECK (role IN ('A', 'B'));
+ALTER TABLE call_participants ADD CONSTRAINT call_participants_role CHECK (role IN ('customer', 'staff'));
 
 -- 청취자 (공개 방송 구경). 구경 시간 차감은 5차에서
 CREATE TABLE spectate_sessions (

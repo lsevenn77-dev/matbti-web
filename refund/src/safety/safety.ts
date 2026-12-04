@@ -1,7 +1,7 @@
 // 신고 · 차단 (설계서 7절 공개 방송 안전장치)
 //
 // 신고
-// - 통화 참여자는 상대를, 청취자는 A · B 중 한 사람을 신고한다. 같은 통화에서 같은 사람을 두 번 신고할 수 없다
+// - 통화 참여자는 상대를, 청취자는 진상(customer) · 응대(staff) 역할 중 한 사람을 신고한다. 같은 통화에서 같은 사람을 두 번 신고할 수 없다
 // - 공개 방송이면 서로 다른 신고자(청취자 + 상대 참여자) 수가 기준에 닿는 순간 자동 비공개 + 운영자 알림
 //   기준은 첫 신고 때 청취자 수로 정한다 (10명 이하 2명, 11명 이상 3명 — app_config 로 바꿈)
 // - 신고자의 기각 비율이 높으면 가중치를 낮춘다 (운영자 검토 순서에 쓰고, 자동 비공개 건수에는 쓰지 않는다)
@@ -45,9 +45,9 @@ export class Safety {
     return r.rows[0];
   }
 
-  /** 통화 참여자 두 명 (역할 A · B) */
-  private async participants(callDbId: string): Promise<{ userId: number; role: 'A' | 'B' }[]> {
-    const r = await this.db.query<{ user_id: string; role: 'A' | 'B' }>('SELECT user_id, role FROM call_participants WHERE call_id = $1', [callDbId]);
+  /** 통화 참여자 두 명 (진상 · 응대 역할) */
+  private async participants(callDbId: string): Promise<{ userId: number; role: 'customer' | 'staff' }[]> {
+    const r = await this.db.query<{ user_id: string; role: 'customer' | 'staff' }>('SELECT user_id, role FROM call_participants WHERE call_id = $1', [callDbId]);
     return r.rows.map((x) => ({ userId: Number(x.user_id), role: x.role }));
   }
 
@@ -108,7 +108,7 @@ export class Safety {
     return true;
   }
 
-  /** 통화 상대(또는 청취 중인 방송의 A · B)를 차단 */
+  /** 통화 상대(또는 청취 중인 방송의 진상 · 응대 역할)를 차단 */
   async block(userId: number, input: { callId: string; targetRole?: string }): Promise<{ blockedPublicId: string }> {
     const c = await this.call(input.callId);
     const parts = await this.participants(c.id);

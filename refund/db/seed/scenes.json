@@ -1,502 +1,2257 @@
 [
  {
-  "code": "scene_01",
+  "code": "common_01",
+  "group": "common",
+  "icon": "local_cafe",
   "sort": 1,
-  "ko": {
-   "place": "치킨집",
-   "roleA": "손님",
-   "roleB": "사장",
-   "situation": "배달이 1시간 넘게 걸려 치킨이 다 식어서 왔다. 사장은 비가 와서 어쩔 수 없었다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "카페",
+    "customer": "손님",
+    "staff": "카페 직원",
+    "opening": "안녕하세요, 따뜻한 걸로 드릴까요?",
+    "hints": [
+     "이 날씨에 누가 뜨거운 걸 마셔요?",
+     "얼음 적게 넣는 대신 우유로 끝까지 채워주세요.",
+     "다른 지점에서는 다 그냥 해주던데요?"
+    ]
+   },
+   "en": {
+    "place": "Café",
+    "customer": "Customer",
+    "staff": "Barista",
+    "opening": "Hi there! Would you like that hot?",
+    "hints": [
+     "Hot? In this weather? Who drinks hot coffee?",
+     "Go light on the ice, but fill it all the way up with milk.",
+     "The other location always does it for me, no problem."
+    ]
+   },
+   "ja": {
+    "place": "カフェ",
+    "customer": "お客",
+    "staff": "カフェ店員",
+    "opening": "いらっしゃいませ、ホットでよろしいですか？",
+    "hints": [
+     "この暑さでホットなんて誰が飲むの？",
+     "氷は少なめで、その分ミルクで最後まで満タンにして。",
+     "他の店舗では普通にやってくれたけど？"
+    ]
+   },
+   "es": {
+    "place": "Cafetería",
+    "customer": "Cliente",
+    "staff": "Barista",
+    "opening": "¡Hola! ¿Se lo preparo caliente?",
+    "hints": [
+     "¿Caliente con este calor? ¿Quién toma algo caliente?",
+     "Ponle poco hielo, pero llénalo de leche hasta arriba.",
+     "En la otra sucursal siempre me lo hacen sin problema."
+    ]
+   },
+   "pt": {
+    "place": "Cafeteria",
+    "customer": "Cliente",
+    "staff": "Atendente da cafeteria",
+    "opening": "Oi! Vai querer quente?",
+    "hints": [
+     "Quente, com esse calor? Quem toma coisa quente?",
+     "Coloca pouco gelo, mas completa com leite até a boca.",
+     "Na outra unidade eles sempre fazem do meu jeito."
+    ]
+   }
   }
  },
  {
-  "code": "scene_02",
+  "code": "common_02",
+  "group": "common",
+  "icon": "fastfood",
   "sort": 2,
-  "ko": {
-   "place": "옷가게",
-   "roleA": "손님",
-   "roleB": "점원",
-   "situation": "한 번 빨았더니 옷이 한 사이즈 줄었다. 가게는 세탁 표시대로 안 빨아서라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "치킨집",
+    "customer": "손님",
+    "staff": "치킨집 직원",
+    "opening": "주문하신 치킨 나왔습니다. 맛있게 드세요!",
+    "hints": [
+     "배달 시킬 때보다 양이 왜 이렇게 적어요?",
+     "기분 상했으니까 음료수 큰 거 하나 서비스로 주세요.",
+     "사진 찍어서 리뷰에 별점 1점으로 그대로 올릴 거예요."
+    ]
+   },
+   "en": {
+    "place": "Fried Chicken Shop",
+    "customer": "Customer",
+    "staff": "Counter staff",
+    "opening": "Here's your fried chicken. Enjoy!",
+    "hints": [
+     "Why is this so much smaller than when I get it delivered?",
+     "I'm upset now, so throw in a large soda for free.",
+     "I'm taking a photo and posting a one-star review, just like this."
+    ]
+   },
+   "ja": {
+    "place": "フライドチキン店",
+    "customer": "お客",
+    "staff": "店員",
+    "opening": "ご注文のチキンです。どうぞごゆっくり！",
+    "hints": [
+     "デリバリーで頼んだ時より量が少なくない？",
+     "気分悪くなったから、ドリンクのLサイズをサービスしてよ。",
+     "写真撮って、そのまま星1のレビュー書くからね。"
+    ]
+   },
+   "es": {
+    "place": "Pollería",
+    "customer": "Cliente",
+    "staff": "Empleado",
+    "opening": "¡Aquí tiene su pollo frito! Que lo disfrute.",
+    "hints": [
+     "¿Por qué viene mucho menos que cuando lo pido a domicilio?",
+     "Ya me puse de malas, regálame un refresco grande.",
+     "Le voy a tomar foto y le pongo una estrella en las reseñas."
+    ]
+   },
+   "pt": {
+    "place": "Lanchonete de frango frito",
+    "customer": "Cliente",
+    "staff": "Atendente",
+    "opening": "Seu frango frito está pronto. Bom apetite!",
+    "hints": [
+     "Por que veio bem menos do que quando eu peço no delivery?",
+     "Fiquei chateado, então manda um refrigerante grande de cortesia.",
+     "Vou tirar foto e dar uma estrela na avaliação."
+    ]
+   }
   }
  },
  {
-  "code": "scene_03",
+  "code": "common_03",
+  "group": "common",
+  "icon": "checkroom",
   "sort": 3,
-  "ko": {
-   "place": "편의점",
-   "roleA": "손님",
-   "roleB": "아르바이트생",
-   "situation": "1+1이라 두 개 집었는데 계산하니 행사가 어제 끝났다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "옷가게",
+    "customer": "손님",
+    "staff": "옷가게 직원",
+    "opening": "손님, 그 사이즈는 조금 작으실 것 같은데요.",
+    "hints": [
+     "내가 살찐 게 아니라 여기 옷이 이상하게 나온 거 아니에요?",
+     "일단 입어볼게요, 화장 좀 묻으면 세탁해서 팔면 되죠.",
+     "택 떼고 하루만 입어보고 불편하면 환불해줘요."
+    ]
+   },
+   "en": {
+    "place": "Clothing Store",
+    "customer": "Shopper",
+    "staff": "Sales associate",
+    "opening": "That size might run a little small on you.",
+    "hints": [
+     "I didn't gain weight. Your clothes are just cut weird.",
+     "I'll try it on anyway. If makeup gets on it, just wash it and sell it.",
+     "I'll take the tags off and wear it for a day. If it's uncomfortable, I'm returning it."
+    ]
+   },
+   "ja": {
+    "place": "洋服屋",
+    "customer": "お客",
+    "staff": "店員",
+    "opening": "お客様、そのサイズは少し小さいかもしれません。",
+    "hints": [
+     "私が太ったんじゃなくて、ここの服のサイズがおかしいんじゃない？",
+     "とりあえず試着するね。メイクがついたら洗って売ればいいでしょ。",
+     "タグ外して一日着てみて、合わなかったら返品させて。"
+    ]
+   },
+   "es": {
+    "place": "Tienda de ropa",
+    "customer": "Cliente",
+    "staff": "Dependiente",
+    "opening": "Disculpe, creo que esa talla le va a quedar un poco chica.",
+    "hints": [
+     "No es que yo haya engordado, es que su ropa viene rara.",
+     "Me lo pruebo igual; si se mancha de maquillaje, lo lavan y lo venden.",
+     "Le quito la etiqueta, lo uso un día y si no me gusta, me devuelven el dinero."
+    ]
+   },
+   "pt": {
+    "place": "Loja de roupas",
+    "customer": "Cliente",
+    "staff": "Vendedor",
+    "opening": "Olha, acho que esse tamanho vai ficar um pouco apertado.",
+    "hints": [
+     "Eu não engordei, a roupa de vocês é que vem com a forma errada.",
+     "Vou provar assim mesmo; se sujar de maquiagem, é só lavar e vender.",
+     "Vou tirar a etiqueta, usar um dia e, se não gostar, vocês me devolvem o dinheiro."
+    ]
+   }
   }
  },
  {
-  "code": "scene_04",
+  "code": "common_04",
+  "group": "common",
+  "icon": "content_cut",
   "sort": 4,
-  "ko": {
-   "place": "미용실",
-   "roleA": "손님",
-   "roleB": "미용사",
-   "situation": "살짝만 다듬어 달라고 했는데 10cm가 잘렸다. 미용사는 이게 살짝이라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "미용실",
+    "customer": "손님",
+    "staff": "헤어 디자이너",
+    "opening": "오늘 머리 어떻게 잘라드릴까요?",
+    "hints": [
+     "길이는 1센티도 자르지 말고 상한 데만 다 없애주세요.",
+     "티는 안 나게, 근데 확 달라 보이게 알아서 예쁘게 해주세요.",
+     "마음에 안 들면 돈 못 내고 그냥 갈 거예요."
+    ]
+   },
+   "en": {
+    "place": "Hair Salon",
+    "customer": "Client",
+    "staff": "Hairstylist",
+    "opening": "What are we doing with your hair today?",
+    "hints": [
+     "Don't cut even half an inch, just get rid of all the damaged ends.",
+     "Make it look totally different, but nobody should notice it was cut.",
+     "If I don't like it, I'm walking out without paying."
+    ]
+   },
+   "ja": {
+    "place": "美容院",
+    "customer": "お客",
+    "staff": "美容師",
+    "opening": "本日はどのようにカットしましょうか？",
+    "hints": [
+     "長さは1センチも切らずに、傷んだところだけ全部なくして。",
+     "切ったのはバレないけど、ガラッと変わって見えるようにいい感じにして。",
+     "気に入らなかったらお金払わないで帰るからね。"
+    ]
+   },
+   "es": {
+    "place": "Peluquería",
+    "customer": "Cliente",
+    "staff": "Estilista",
+    "opening": "¿Qué le hacemos hoy en el cabello?",
+    "hints": [
+     "No me cortes ni un centímetro, pero quítame todas las puntas maltratadas.",
+     "Que no se note el corte, pero que el cambio sea total.",
+     "Si no me gusta, me voy sin pagar."
+    ]
+   },
+   "pt": {
+    "place": "Salão de cabeleireiro",
+    "customer": "Cliente",
+    "staff": "Cabeleireiro",
+    "opening": "Como vamos cortar o cabelo hoje?",
+    "hints": [
+     "Não corta nem um centímetro, mas tira todas as pontas estragadas.",
+     "Não pode dar pra perceber o corte, mas tem que ficar totalmente diferente.",
+     "Se eu não gostar, vou embora sem pagar."
+    ]
+   }
   }
  },
  {
-  "code": "scene_05",
+  "code": "common_05",
+  "group": "common",
+  "icon": "hotel",
   "sort": 5,
-  "ko": {
-   "place": "인터넷 가입센터",
-   "roleA": "고객",
-   "roleB": "상담원",
-   "situation": "약정이 끝나서 해지하려는데 자동 연장됐다며 위약금을 내라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "호텔",
+    "customer": "투숙객",
+    "staff": "프런트 직원",
+    "opening": "죄송하지만 체크인은 오후 3시부터 가능합니다.",
+    "hints": [
+     "지금 1시인데 청소 끝난 빈방 하나쯤 있잖아요.",
+     "왜 이렇게 융통성이 없어요? 지금 당장 들어가야겠어요.",
+     "지배인 나오라 그래요, 나 여기 돈 내고 묵는 손님이에요."
+    ]
+   },
+   "en": {
+    "place": "Hotel",
+    "customer": "Guest",
+    "staff": "Front desk clerk",
+    "opening": "I'm sorry, check-in doesn't start until 3 p.m.",
+    "hints": [
+     "It's 1 o'clock. You must have at least one clean room empty.",
+     "Why are you so inflexible? I need to get in right now.",
+     "Get me the manager. I'm a paying guest here."
+    ]
+   },
+   "ja": {
+    "place": "ホテル",
+    "customer": "宿泊客",
+    "staff": "フロント係",
+    "opening": "申し訳ございません、チェックインは15時からとなっております。",
+    "hints": [
+     "今13時だけど、掃除の終わった空き部屋くらいあるでしょ。",
+     "なんでそんなに融通がきかないの？今すぐ部屋に入りたいの。",
+     "支配人呼んで。こっちはお金払って泊まる客なんだけど。"
+    ]
+   },
+   "es": {
+    "place": "Hotel",
+    "customer": "Huésped",
+    "staff": "Recepcionista",
+    "opening": "Lo siento, el check-in es a partir de las 3 de la tarde.",
+    "hints": [
+     "Es la una; seguro tienen alguna habitación limpia libre.",
+     "¿Por qué son tan cuadrados? Necesito entrar ya.",
+     "Llame al gerente, que yo aquí estoy pagando."
+    ]
+   },
+   "pt": {
+    "place": "Hotel",
+    "customer": "Hóspede",
+    "staff": "Recepcionista",
+    "opening": "Desculpe, o check-in é a partir das 15h.",
+    "hints": [
+     "É uma da tarde, deve ter algum quarto limpo vazio.",
+     "Por que tanta falta de jogo de cintura? Preciso entrar agora.",
+     "Chama o gerente, eu sou hóspede pagante aqui."
+    ]
+   }
   }
  },
  {
-  "code": "scene_06",
+  "code": "common_06",
+  "group": "common",
+  "icon": "fitness_center",
   "sort": 6,
-  "ko": {
-   "place": "보험 가입센터",
-   "roleA": "고객",
-   "roleB": "보험설계사",
-   "situation": "보험금을 청구했더니 가입 전부터 있던 병이라며 못 준다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "헬스장",
+    "customer": "회원",
+    "staff": "트레이너",
+    "opening": "안녕하세요 회원님, 운동은 처음이신가요?",
+    "hints": [
+     "옛날에 다 해봤는데, PT는 비싸서 안 받을 거예요.",
+     "대신 기구 쓸 때마다 옆에서 자세만 공짜로 좀 봐주세요.",
+     "월 회비 다 냈는데 그 정도도 안 알려줘요?"
+    ]
+   },
+   "en": {
+    "place": "Gym",
+    "customer": "Member",
+    "staff": "Personal trainer",
+    "opening": "Hi! Is this your first time working out?",
+    "hints": [
+     "I've done it all before. I'm not paying for personal training, it's too expensive.",
+     "Just check my form every time I use a machine, for free.",
+     "I pay my monthly fee. You can't even show me that much?"
+    ]
+   },
+   "ja": {
+    "place": "ジム",
+    "customer": "会員",
+    "staff": "トレーナー",
+    "opening": "こんにちは！トレーニングは初めてですか？",
+    "hints": [
+     "昔ひと通りやったから、高いパーソナルはいらない。",
+     "その代わり、マシン使うたびに横でフォームだけタダで見てよ。",
+     "月会費ちゃんと払ってるのに、それくらいも教えてくれないの？"
+    ]
+   },
+   "es": {
+    "place": "Gimnasio",
+    "customer": "Socio",
+    "staff": "Entrenador",
+    "opening": "¡Hola! ¿Es su primera vez entrenando?",
+    "hints": [
+     "Ya hice de todo antes, no voy a pagar entrenador personal, es carísimo.",
+     "Mejor revísame la postura cada vez que use una máquina, gratis.",
+     "Pago mi mensualidad completa, ¿y no me puedes enseñar ni eso?"
+    ]
+   },
+   "pt": {
+    "place": "Academia",
+    "customer": "Aluno",
+    "staff": "Personal trainer",
+    "opening": "Oi! É sua primeira vez treinando?",
+    "hints": [
+     "Já fiz de tudo antes, não vou pagar personal, é muito caro.",
+     "Mas corrige minha postura toda vez que eu usar um aparelho, de graça.",
+     "Pago a mensalidade direitinho e você não pode nem me ensinar isso?"
+    ]
+   }
   }
  },
  {
-  "code": "scene_07",
+  "code": "common_07",
+  "group": "common",
+  "icon": "local_taxi",
   "sort": 7,
-  "ko": {
-   "place": "중고차 매장",
-   "roleA": "구매자",
-   "roleB": "판매자",
-   "situation": "무사고라던 차를 정비소에 가져갔더니 사고 이력이 나왔다."
+  "i18n": {
+   "ko": {
+    "place": "택시",
+    "customer": "승객",
+    "staff": "택시 기사",
+    "opening": "어서 오세요, 어디로 모실까요?",
+    "hints": [
+     "저기 큰 마트 옆 골목이요, 기사님이 그것도 몰라요?",
+     "내비 찍지 말고 내가 알려주는 길로 그냥 가요.",
+     "조금이라도 돌아가면 요금 안 줄 거니까 알아서 하세요."
+    ]
+   },
+   "en": {
+    "place": "Taxi",
+    "customer": "Passenger",
+    "staff": "Taxi driver",
+    "opening": "Hi there, where to?",
+    "hints": [
+     "The alley by the big supermarket. You don't know that?",
+     "Don't use the GPS. Just go the way I tell you.",
+     "If you take even one detour, I'm not paying the fare."
+    ]
+   },
+   "ja": {
+    "place": "タクシー",
+    "customer": "乗客",
+    "staff": "運転手",
+    "opening": "いらっしゃいませ、どちらまで？",
+    "hints": [
+     "あの大きいスーパーの横の路地だよ、運転手さんなのに知らないの？",
+     "ナビは使わないで、私が言う道で行って。",
+     "ちょっとでも遠回りしたら料金払わないからね。"
+    ]
+   },
+   "es": {
+    "place": "Taxi",
+    "customer": "Pasajero",
+    "staff": "Taxista",
+    "opening": "Buenas, ¿a dónde lo llevo?",
+    "hints": [
+     "Al callejón junto al súper grande. ¿No lo conoce?",
+     "No ponga el GPS, váyase por donde yo le diga.",
+     "Si da una sola vuelta de más, no le pago."
+    ]
+   },
+   "pt": {
+    "place": "Táxi",
+    "customer": "Passageiro",
+    "staff": "Taxista",
+    "opening": "Boa tarde, para onde vamos?",
+    "hints": [
+     "Na rua do lado do supermercado grande. Você não conhece?",
+     "Não liga o GPS, vai pelo caminho que eu mandar.",
+     "Se der uma volta a mais, não pago a corrida."
+    ]
+   }
   }
  },
  {
-  "code": "scene_08",
+  "code": "common_08",
+  "group": "common",
+  "icon": "local_convenience_store",
   "sort": 8,
-  "ko": {
-   "place": "헬스장",
-   "roleA": "회원",
-   "roleB": "관장",
-   "situation": "회원권을 환불하려는데 할인가로 샀으니 정가로 계산하면 돌려줄 돈이 없다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "편의점",
+    "customer": "손님",
+    "staff": "편의점 직원",
+    "opening": "계산 도와드릴게요. 봉투 필요하세요?",
+    "hints": [
+     "만 원어치나 샀는데 봉투 값을 왜 받아요?",
+     "나 여기 매일 오는 단골인데 그냥 하나 줘요.",
+     "사장님한테는 내가 말할 테니까 잔소리 말고 줘요."
+    ]
+   },
+   "en": {
+    "place": "Convenience Store",
+    "customer": "Customer",
+    "staff": "Cashier",
+    "opening": "I can ring you up. Do you need a bag?",
+    "hints": [
+     "I spent twenty bucks and you're charging me for a bag?",
+     "I'm here every day. Just give me one.",
+     "I'll talk to the owner myself. Stop lecturing me and hand it over."
+    ]
+   },
+   "ja": {
+    "place": "コンビニ",
+    "customer": "お客",
+    "staff": "店員",
+    "opening": "お会計いたします。袋はご利用ですか？",
+    "hints": [
+     "こんなに買ったのにレジ袋代取るの？",
+     "毎日来てる常連なんだから、1枚くらいちょうだいよ。",
+     "店長には私から言っとくから、ごちゃごちゃ言わずにちょうだい。"
+    ]
+   },
+   "es": {
+    "place": "Minisúper",
+    "customer": "Cliente",
+    "staff": "Cajero",
+    "opening": "Le cobro. ¿Necesita bolsa?",
+    "hints": [
+     "¿Compré un montón y me cobra la bolsa?",
+     "Vengo aquí todos los días, regálame una.",
+     "Yo hablo con el dueño, no me sermonees y dámela."
+    ]
+   },
+   "pt": {
+    "place": "Loja de conveniência",
+    "customer": "Cliente",
+    "staff": "Caixa",
+    "opening": "Vou passar suas compras. Precisa de sacola?",
+    "hints": [
+     "Comprei um monte de coisa e você vai cobrar a sacola?",
+     "Venho aqui todo dia, me dá uma.",
+     "Com o dono eu me entendo, para de sermão e me dá logo."
+    ]
+   }
   }
  },
  {
-  "code": "scene_09",
+  "code": "common_09",
+  "group": "common",
+  "icon": "sell",
   "sort": 9,
-  "ko": {
-   "place": "호텔",
-   "roleA": "투숙객",
-   "roleB": "직원",
-   "situation": "체크인 시간이 한참 지났는데 방 청소가 안 끝났다며 로비에서 기다리라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "중고거래",
+    "customer": "구매자",
+    "staff": "중고 판매자",
+    "opening": "안녕하세요, 가격 흥정은 어렵습니다.",
+    "hints": [
+     "제가 학생이라 그런데 반값에 해주시면 안 돼요?",
+     "어차피 집에서 안 쓰고 버릴 거잖아요, 좀 깎아줘요.",
+     "대신 제가 사드리는 거니까 우리 집 앞으로 직접 가져다주세요."
+    ]
+   },
+   "en": {
+    "place": "Secondhand Marketplace",
+    "customer": "Buyer",
+    "staff": "Seller",
+    "opening": "Hi! Just so you know, the price is firm.",
+    "hints": [
+     "I'm a student. Can you do half price?",
+     "You weren't using it anyway and were going to toss it. Knock some off.",
+     "Since I'm doing you a favor by buying it, deliver it to my place."
+    ]
+   },
+   "ja": {
+    "place": "フリマ取引",
+    "customer": "買い手",
+    "staff": "出品者",
+    "opening": "こんにちは。値下げ交渉はお受けできません。",
+    "hints": [
+     "学生なんで、半額にしてもらえません？",
+     "どうせ家で使わずに捨てるんでしょ、ちょっと安くしてよ。",
+     "買ってあげるんだから、うちの前まで持ってきてね。"
+    ]
+   },
+   "es": {
+    "place": "Compraventa de segunda mano",
+    "customer": "Comprador",
+    "staff": "Vendedor",
+    "opening": "Hola, el precio no es negociable.",
+    "hints": [
+     "Soy estudiante, ¿me lo deja a mitad de precio?",
+     "Total, ya no lo usa y lo iba a tirar, rebájemelo.",
+     "Como le estoy haciendo el favor de comprárselo, tráigamelo a mi casa."
+    ]
+   },
+   "pt": {
+    "place": "Venda de usados",
+    "customer": "Comprador",
+    "staff": "Vendedor",
+    "opening": "Oi! O preço é fixo, sem desconto.",
+    "hints": [
+     "Sou estudante, faz pela metade?",
+     "Você nem usa mais e ia jogar fora, dá um desconto.",
+     "Já que estou te fazendo o favor de comprar, entrega aqui em casa."
+    ]
+   }
   }
  },
  {
-  "code": "scene_10",
+  "code": "common_10",
+  "group": "common",
+  "icon": "router",
   "sort": 10,
-  "ko": {
-   "place": "택시",
-   "roleA": "승객",
-   "roleB": "기사",
-   "situation": "평소보다 요금이 5천 원 더 나왔다. 기사는 막혀서 돌아왔다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "인터넷 가입센터",
+    "customer": "고객",
+    "staff": "상담원",
+    "opening": "안녕하세요 고객님, 인터넷 가입 안내차 연락드렸습니다.",
+    "hints": [
+     "내가 지금 바빠 죽겠는데 왜 전화질이에요?",
+     "미안하면 요금 1년 공짜로 해주고 현금 사은품 두 배로 줘요.",
+     "지금 당장 팀장 바꿔요, 안 바꾸면 민원 넣을 거니까."
+    ]
+   },
+   "en": {
+    "place": "Internet Provider Call Center",
+    "customer": "Customer",
+    "staff": "Sales rep",
+    "opening": "Hello! I'm calling with an offer on our internet plans.",
+    "hints": [
+     "I'm swamped right now. Why are you calling me?",
+     "If you're sorry, give me a year free and double the cash bonus.",
+     "Put your supervisor on right now, or I'm filing a complaint."
+    ]
+   },
+   "ja": {
+    "place": "通信会社コールセンター",
+    "customer": "お客",
+    "staff": "オペレーター",
+    "opening": "お世話になっております。インターネット回線のご案内でお電話いたしました。",
+    "hints": [
+     "こっちは忙しいのに、なんで電話してくるの？",
+     "悪いと思うなら、料金1年タダにしてキャッシュバック2倍にして。",
+     "今すぐ上の人に代わって。代わらないなら苦情入れるから。"
+    ]
+   },
+   "es": {
+    "place": "Centro de atención de internet",
+    "customer": "Cliente",
+    "staff": "Asesor",
+    "opening": "Buenas tardes, le llamo para ofrecerle nuestros planes de internet.",
+    "hints": [
+     "Estoy ocupadísimo, ¿para qué me llama?",
+     "Si lo siente, deme un año gratis y el doble de bonificación en efectivo.",
+     "Páseme a su supervisor ahora mismo o pongo una queja."
+    ]
+   },
+   "pt": {
+    "place": "Central de atendimento de internet",
+    "customer": "Cliente",
+    "staff": "Atendente",
+    "opening": "Olá! Estou ligando para apresentar nossos planos de internet.",
+    "hints": [
+     "Tô ocupado demais, por que você tá me ligando?",
+     "Se está arrependido, me dá um ano grátis e o dobro do bônus em dinheiro.",
+     "Me passa pro supervisor agora, senão vou registrar reclamação."
+    ]
+   }
   }
  },
  {
-  "code": "scene_11",
+  "code": "common_11",
+  "group": "common",
+  "icon": "movie",
   "sort": 11,
-  "ko": {
-   "place": "중고거래",
-   "roleA": "구매자",
-   "roleB": "판매자",
-   "situation": "가격을 깎아서 만나기로 했는데 판매자가 그 가격엔 못 판다며 나왔다."
+  "i18n": {
+   "ko": {
+    "place": "영화관",
+    "customer": "관객",
+    "staff": "영화관 직원",
+    "opening": "손님, 예매하신 좌석은 이쪽입니다.",
+    "hints": [
+     "저기 가운데 자리 비어 있는데 왜 구석에 앉으래요?",
+     "사람 오면 그때 옮길 테니까 그냥 좋은 자리에 앉게 해줘요.",
+     "광고부터 틀어놓고 영화는 아직 시작도 안 했는데 팝콘 하나 서비스로 주세요."
+    ]
+   },
+   "en": {
+    "place": "Movie Theater",
+    "customer": "Moviegoer",
+    "staff": "Usher",
+    "opening": "Your reserved seat is right this way.",
+    "hints": [
+     "The middle seats are empty. Why are you putting me in the corner?",
+     "I'll move if someone shows up. Just let me sit in a good seat.",
+     "The movie hasn't even started, it's still ads. Give me a free popcorn."
+    ]
+   },
+   "ja": {
+    "place": "映画館",
+    "customer": "観客",
+    "staff": "スタッフ",
+    "opening": "お客様、ご予約のお席はこちらです。",
+    "hints": [
+     "真ん中空いてるのに、なんで端っこに座らなきゃいけないの？",
+     "人が来たらその時どくから、いい席に座らせてよ。",
+     "まだ予告ばっかりで本編始まってないんだから、ポップコーン1つサービスしてよ。"
+    ]
+   },
+   "es": {
+    "place": "Cine",
+    "customer": "Espectador",
+    "staff": "Acomodador",
+    "opening": "Su asiento reservado es por aquí.",
+    "hints": [
+     "El centro está vacío, ¿por qué me manda a la esquina?",
+     "Si llega alguien, me cambio. Déjeme sentarme en un buen lugar.",
+     "La película ni empieza, son puros anuncios. Regáleme unas palomitas."
+    ]
+   },
+   "pt": {
+    "place": "Cinema",
+    "customer": "Espectador",
+    "staff": "Funcionário do cinema",
+    "opening": "Seu assento reservado é por aqui.",
+    "hints": [
+     "O meio está vazio, por que vou sentar no canto?",
+     "Se alguém chegar, eu troco. Me deixa sentar num lugar bom.",
+     "O filme nem começou, só tem propaganda. Me dá uma pipoca de cortesia."
+    ]
+   }
   }
  },
  {
-  "code": "scene_12",
+  "code": "common_12",
+  "group": "common",
+  "icon": "local_laundry_service",
   "sort": 12,
-  "ko": {
-   "place": "부동산",
-   "roleA": "손님",
-   "roleB": "공인중개사",
-   "situation": "이사 들어와 보니 벽지 뒤가 온통 곰팡이다. 중개사는 계약 때 다 보여 줬다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "세탁소",
+    "customer": "손님",
+    "staff": "세탁소 사장님",
+    "opening": "손님, 이 옷은 소재 때문에 특수 세탁 요금이 추가됩니다.",
+    "hints": [
+     "똑같이 옷 한 벌 맡기는 건데 왜 이 옷만 비싸요?",
+     "그냥 일반 세탁 가격으로 받고 얼룩은 하나도 안 남게 해주세요.",
+     "내일 입을 거니까 추가 요금 없이 오늘 안에 해줘요."
+    ]
+   },
+   "en": {
+    "place": "Dry Cleaner",
+    "customer": "Customer",
+    "staff": "Owner",
+    "opening": "This one needs special cleaning because of the fabric, so there's an extra charge.",
+    "hints": [
+     "It's one piece of clothing like any other. Why does this one cost more?",
+     "Charge me the regular price and get every single stain out.",
+     "I'm wearing it tomorrow, so have it done today with no extra charge."
+    ]
+   },
+   "ja": {
+    "place": "クリーニング店",
+    "customer": "お客",
+    "staff": "店主",
+    "opening": "お客様、こちらは素材の関係で特殊クリーニングの追加料金がかかります。",
+    "hints": [
+     "同じ服1着なのに、なんでこれだけ高いの？",
+     "普通の料金で、シミは1つも残さないでね。",
+     "明日着るから、追加料金なしで今日中にやって。"
+    ]
+   },
+   "es": {
+    "place": "Tintorería",
+    "customer": "Cliente",
+    "staff": "Encargado",
+    "opening": "Por el tipo de tela, esta prenda lleva un cargo extra por lavado especial.",
+    "hints": [
+     "Es una prenda como cualquier otra, ¿por qué esta cuesta más?",
+     "Cóbreme el precio normal y que no quede ni una mancha.",
+     "Me la pongo mañana, así que téngamela hoy sin cobrar extra."
+    ]
+   },
+   "pt": {
+    "place": "Lavanderia",
+    "customer": "Cliente",
+    "staff": "Dono da lavanderia",
+    "opening": "Por causa do tecido, essa peça tem taxa de lavagem especial.",
+    "hints": [
+     "É uma peça igual às outras, por que essa é mais cara?",
+     "Cobra o preço normal e tira todas as manchas.",
+     "Vou usar amanhã, então entrega hoje sem cobrar a mais."
+    ]
+   }
   }
  },
  {
-  "code": "scene_13",
+  "code": "common_13",
+  "group": "common",
+  "icon": "steps",
   "sort": 13,
-  "ko": {
-   "place": "아파트",
-   "roleA": "윗집",
-   "roleB": "아랫집",
-   "situation": "밤마다 쿵쿵 발소리가 난다. 윗집은 그 시간에 집에 아무도 없었다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "신발가게",
+    "customer": "손님",
+    "staff": "신발가게 직원",
+    "opening": "손님, 이 사이즈는 현재 진열 상품만 남아 있습니다.",
+    "hints": [
+     "다른 사람들이 다 신어본 걸 새 상품 가격으로 팔아요?",
+     "이거 일단 신고 나가볼 테니까 새 상품 들어오면 바꿔줘요.",
+     "진열품이니까 할인도 해주시고 깔창도 하나 넣어주세요."
+    ]
+   },
+   "en": {
+    "place": "Shoe Store",
+    "customer": "Customer",
+    "staff": "Sales associate",
+    "opening": "In this size, we only have the display pair left.",
+    "hints": [
+     "Everyone's tried those on, and you're charging full price?",
+     "I'll wear these out, and you swap them when new ones come in.",
+     "It's a display pair, so give me a discount and throw in some insoles."
+    ]
+   },
+   "ja": {
+    "place": "靴屋",
+    "customer": "お客",
+    "staff": "店員",
+    "opening": "お客様、このサイズは現在展示品のみとなっております。",
+    "hints": [
+     "みんなが試し履きしたやつを新品の値段で売るの？",
+     "とりあえずこれ履いて帰るから、新品が入ったら交換して。",
+     "展示品なんだから値引きして、インソールも1つつけて。"
+    ]
+   },
+   "es": {
+    "place": "Zapatería",
+    "customer": "Cliente",
+    "staff": "Dependiente",
+    "opening": "En esta talla solo nos queda el par de exhibición.",
+    "hints": [
+     "¿Todo el mundo se los probó y me los vende a precio de nuevos?",
+     "Me los llevo puestos y cuando lleguen nuevos me los cambia.",
+     "Como son de exhibición, hágame descuento y regáleme unas plantillas."
+    ]
+   },
+   "pt": {
+    "place": "Loja de calçados",
+    "customer": "Cliente",
+    "staff": "Vendedor",
+    "opening": "Nesse número só sobrou o par da vitrine.",
+    "hints": [
+     "Todo mundo já provou e você vai cobrar preço de novo?",
+     "Vou sair usando e, quando chegar novo, vocês trocam.",
+     "É de vitrine, então me dá desconto e uma palmilha de brinde."
+    ]
+   }
   }
  },
  {
-  "code": "scene_14",
+  "code": "common_14",
+  "group": "common",
+  "icon": "chair",
   "sort": 14,
-  "ko": {
-   "place": "임대주택",
-   "roleA": "세입자",
-   "roleB": "집주인",
-   "situation": "이사 나가는데 원래 있던 벽 자국 수리비를 보증금에서 빼겠다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "가구점",
+    "customer": "손님",
+    "staff": "가구점 직원",
+    "opening": "이 소파는 배송 및 설치 비용이 별도로 부과됩니다.",
+    "hints": [
+     "소파가 이 가격인데 배송비를 또 받아요?",
+     "기존에 쓰던 소파도 가져가 주세요. 어차피 트럭 타고 오잖아요.",
+     "제가 직접 치수 재기 귀찮으니까 집에 와서 확인해주시고 배송비는 빼주세요."
+    ]
+   },
+   "en": {
+    "place": "Furniture Store",
+    "customer": "Customer",
+    "staff": "Sales associate",
+    "opening": "Delivery and setup for this sofa are charged separately.",
+    "hints": [
+     "The sofa costs this much and you want a delivery fee too?",
+     "Take my old sofa away too. You're bringing a truck anyway.",
+     "I can't be bothered to measure, so come check my place and waive the delivery fee."
+    ]
+   },
+   "ja": {
+    "place": "家具店",
+    "customer": "お客",
+    "staff": "店員",
+    "opening": "こちらのソファは配送・設置料金が別途かかります。",
+    "hints": [
+     "ソファがこの値段なのに、配送料まで取るの？",
+     "前のソファも持って行ってよ。どうせトラックで来るんでしょ。",
+     "サイズ測るの面倒だから家まで見に来て、配送料はなしにして。"
+    ]
+   },
+   "es": {
+    "place": "Mueblería",
+    "customer": "Cliente",
+    "staff": "Vendedor",
+    "opening": "La entrega e instalación de este sofá se cobran aparte.",
+    "hints": [
+     "¿Con lo que cuesta el sofá y todavía me cobra el envío?",
+     "Llévense también mi sofá viejo, total, vienen en camión.",
+     "Me da flojera medir, vengan a mi casa a revisar y quítenme el envío."
+    ]
+   },
+   "pt": {
+    "place": "Loja de móveis",
+    "customer": "Cliente",
+    "staff": "Vendedor",
+    "opening": "A entrega e a montagem deste sofá são cobradas à parte.",
+    "hints": [
+     "O sofá já custa isso tudo e ainda tem frete?",
+     "Leva meu sofá velho também, vocês já vêm de caminhão mesmo.",
+     "Tô com preguiça de medir, vem aqui em casa conferir e tira o frete."
+    ]
+   }
   }
  },
  {
-  "code": "scene_15",
+  "code": "common_15",
+  "group": "common",
+  "icon": "photo_camera",
   "sort": 15,
-  "ko": {
-   "place": "배달 서비스",
-   "roleA": "주문자",
-   "roleB": "배달원",
-   "situation": "배달 완료라고 떴는데 음식이 없다. 배달원은 분명히 문 앞에 뒀다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "사진관",
+    "customer": "손님",
+    "staff": "사진기사",
+    "opening": "손님, 기본 상품은 사진 한 장 보정까지 포함됩니다.",
+    "hints": [
+     "사진 찍는 데 몇 분도 안 걸렸는데 왜 보정비를 따로 받아요?",
+     "얼굴형은 좀 바꿔주시고 피부는 자연스럽게, 티 나면 안 돼요.",
+     "한 장 값 냈으니까 오늘 찍은 원본도 다 보내주세요."
+    ]
+   },
+   "en": {
+    "place": "Photo Studio",
+    "customer": "Customer",
+    "staff": "Photographer",
+    "opening": "The basic package includes retouching for one photo.",
+    "hints": [
+     "The shoot took a few minutes. Why is retouching extra?",
+     "Change my face shape and keep my skin natural. Nobody should be able to tell.",
+     "I paid for one photo, so send me all the originals from today."
+    ]
+   },
+   "ja": {
+    "place": "写真館",
+    "customer": "お客",
+    "staff": "カメラマン",
+    "opening": "お客様、基本プランは写真1枚のレタッチまで含まれております。",
+    "hints": [
+     "撮影なんて数分で終わったのに、なんでレタッチ代が別なの？",
+     "輪郭はちょっと変えて、肌は自然に。加工したってバレちゃダメだよ。",
+     "1枚分払ったんだから、今日撮った元データ全部送って。"
+    ]
+   },
+   "es": {
+    "place": "Estudio fotográfico",
+    "customer": "Cliente",
+    "staff": "Fotógrafo",
+    "opening": "El paquete básico incluye el retoque de una foto.",
+    "hints": [
+     "La sesión duró unos minutos, ¿por qué el retoque se cobra aparte?",
+     "Cámbieme la forma de la cara y deje la piel natural, que no se note.",
+     "Pagué una foto, así que mándeme todos los originales de hoy."
+    ]
+   },
+   "pt": {
+    "place": "Estúdio de fotografia",
+    "customer": "Cliente",
+    "staff": "Fotógrafo",
+    "opening": "O pacote básico inclui a edição de uma foto.",
+    "hints": [
+     "A sessão durou poucos minutos, por que a edição é cobrada à parte?",
+     "Muda o formato do meu rosto, mas deixa a pele natural, sem dar pra perceber.",
+     "Paguei uma foto, então me manda todos os originais de hoje."
+    ]
+   }
   }
  },
  {
-  "code": "scene_16",
+  "code": "ko_01",
+  "group": "ko",
+  "icon": "outdoor_grill",
   "sort": 16,
-  "ko": {
-   "place": "카페",
-   "roleA": "손님",
-   "roleB": "바리스타",
-   "situation": "노트북으로 2시간 작업하는데 음료를 하나 더 시키거나 나가 달라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "고깃집",
+    "customer": "손님",
+    "staff": "고깃집 직원",
+    "opening": "손님, 죄송하지만 2인분부터 주문 가능합니다.",
+    "hints": [
+     "혼자 왔는데 어떻게 2인분을 시켜요?",
+     "그냥 1인분만 굽고 반찬 좀 많이 주면 되잖아요.",
+     "불판 가는 게 뭐가 어렵다고 이렇게 야박하게 굴어요?"
+    ]
+   }
   }
  },
  {
-  "code": "scene_17",
+  "code": "ko_02",
+  "group": "ko",
+  "icon": "ramen_dining",
   "sort": 17,
-  "ko": {
-   "place": "식당",
-   "roleA": "손님",
-   "roleB": "사장",
-   "situation": "음식에서 머리카락이 나왔다. 사장은 우리 직원 머리 길이가 아니라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "중국집",
+    "customer": "손님",
+    "staff": "중국집 사장님",
+    "opening": "곱빼기는 1,000원 추가입니다.",
+    "hints": [
+     "단골인데 면 조금 더 넣는 걸 천 원이나 받아요?",
+     "그럼 보통 시킬 테니까 대신 곱빼기처럼 넉넉하게 담아줘요.",
+     "양 많으면 리뷰 별점 5점 좋게 써줄게요."
+    ]
+   }
   }
  },
  {
-  "code": "scene_18",
+  "code": "ko_03",
+  "group": "ko",
+  "icon": "directions_car",
   "sort": 18,
-  "ko": {
-   "place": "빵집",
-   "roleA": "손님",
-   "roleB": "제빵사",
-   "situation": "오늘 아침에 구웠다는 빵이 딱딱하다. 원래 겉이 단단한 빵이라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "대리운전",
+    "customer": "고객",
+    "staff": "대리 기사",
+    "opening": "고객님, 지금 어디 계세요?",
+    "hints": [
+     "아까 빨간 간판 술집 앞이요! 그것도 못 찾아요?",
+     "대리기사가 지리도 모르고 나와요?",
+     "3분 안에 안 오면 취소할 거니까 뛰어와요."
+    ]
+   }
   }
  },
  {
-  "code": "scene_19",
+  "code": "ko_04",
+  "group": "ko",
+  "icon": "restaurant",
   "sort": 19,
-  "ko": {
-   "place": "마트 계산대",
-   "roleA": "손님",
-   "roleB": "계산원",
-   "situation": "할인 표시를 보고 집었는데 정가로 계산됐다. 할인은 다른 상품이라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "무한리필 식당",
+    "customer": "손님",
+    "staff": "식당 직원",
+    "opening": "손님, 이용 시간 90분이 다 되셨습니다.",
+    "hints": [
+     "아직 배도 안 불렀는데 왜 손님을 쫓아내요?",
+     "그럼 남은 고기 싸 갈 테니까 포장 용기 주세요.",
+     "내 돈 다 냈는데 남은 건 내 거 아니에요?"
+    ]
+   }
   }
  },
  {
-  "code": "scene_20",
+  "code": "ko_05",
+  "group": "ko",
+  "icon": "bakery_dining",
   "sort": 20,
-  "ko": {
-   "place": "휴대폰 매장",
-   "roleA": "고객",
-   "roleB": "판매원",
-   "situation": "공짜폰이라더니 비싼 요금제와 부가서비스가 줄줄이 붙어 있다."
+  "i18n": {
+   "ko": {
+    "place": "붕어빵 가게",
+    "customer": "손님",
+    "staff": "붕어빵 사장님",
+    "opening": "팥으로 드릴까요, 슈크림으로 드릴까요?",
+    "hints": [
+     "팥이랑 슈크림 반반 섞어서 천 원어치만 주세요.",
+     "저기 옆에 식은 거 두 개만 덤으로 넣어줘요.",
+     "어차피 안 팔려서 버릴 거잖아요, 인심 좀 써요."
+    ]
+   }
   }
  },
  {
-  "code": "scene_21",
+  "code": "ko_06",
+  "group": "ko",
+  "icon": "computer",
   "sort": 21,
-  "ko": {
-   "place": "전자제품 매장",
-   "roleA": "손님",
-   "roleB": "직원",
-   "situation": "일주일 전에 산 TV가 오늘 10만 원 싸졌다. 차액을 돌려 달라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "PC방",
+    "customer": "손님",
+    "staff": "PC방 알바생",
+    "opening": "손님, 죄송하지만 외부 음식 반입은 금지입니다.",
+    "hints": [
+     "이거 냄새도 안 나는데 여기서 잠깐 먹으면 어때요?",
+     "여기서 라면 시킬 테니까 대신 시간 1시간 서비스로 넣어줘요.",
+     "옆 동네 PC방은 다 먹게 해주던데 여기만 유난이네."
+    ]
+   }
   }
  },
  {
-  "code": "scene_22",
+  "code": "ko_07",
+  "group": "ko",
+  "icon": "mic",
   "sort": 22,
-  "ko": {
-   "place": "가구점",
-   "roleA": "손님",
-   "roleB": "판매원",
-   "situation": "배송 온 소파 색이 매장에서 본 것과 다르다. 매장 조명 때문이라고 한다."
+  "i18n": {
+   "ko": {
+    "place": "노래방",
+    "customer": "손님",
+    "staff": "노래방 사장님",
+    "opening": "손님, 이용 시간 다 끝나셔서 이제 나오셔야 합니다.",
+    "hints": [
+     "원래 노래방은 서비스 시간 30분씩 그냥 주는 거 아니에요?",
+     "아까 마이크 울려서 5분 날렸으니까 20분 더 넣어줘요.",
+     "평일이라 방도 텅텅 비었구만 진짜 야박하게 구네."
+    ]
+   }
   }
  },
  {
-  "code": "scene_23",
+  "code": "ko_08",
+  "group": "ko",
+  "icon": "hot_tub",
   "sort": 23,
-  "ko": {
-   "place": "안경점",
-   "roleA": "손님",
-   "roleB": "안경사",
-   "situation": "새 안경을 쓰면 어지럽다. 안경사는 원래 적응 기간이 있다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "찜질방",
+    "customer": "손님",
+    "staff": "카운터 직원",
+    "opening": "손님, 수건은 기본 2장이고 추가 시 장당 500원입니다.",
+    "hints": [
+     "입장료를 만 원 넘게 받으면서 수건 값까지 따로 받아요?",
+     "머리 길어서 2장으론 어림도 없는데 그냥 세 장만 더 줘요.",
+     "다른 찜질방은 수건 쌓아두고 마음대로 쓰게 하던데요?"
+    ]
+   }
   }
  },
  {
-  "code": "scene_24",
+  "code": "ko_09",
+  "group": "ko",
+  "icon": "soup_kitchen",
   "sort": 24,
-  "ko": {
-   "place": "세탁소",
-   "roleA": "손님",
-   "roleB": "사장",
-   "situation": "맡긴 코트의 단추 하나가 없어졌다. 사장은 맡길 때부터 없었다고 한다."
+  "i18n": {
+   "ko": {
+    "place": "국밥집",
+    "customer": "손님",
+    "staff": "식당 이모님",
+    "opening": "손님, 공깃밥 추가는 1,000원입니다.",
+    "hints": [
+     "국밥에 밥이 너무 적어서 더 먹는 건데 돈을 또 받아요?",
+     "반찬도 안 남기고 다 먹었는데 그냥 반 공기만 공짜로 퍼줘요.",
+     "여기 인심 좋다고 해서 왔더니 완전 바가지네."
+    ]
+   }
   }
  },
  {
-  "code": "scene_25",
+  "code": "ko_10",
+  "group": "ko",
+  "icon": "delivery_dining",
   "sort": 25,
-  "ko": {
-   "place": "자동차 정비소",
-   "roleA": "차주",
-   "roleB": "정비사",
-   "situation": "엔진오일만 갈러 왔는데 이것저것 다 갈아야 한다며 견적이 50만 원이다."
+  "i18n": {
+   "ko": {
+    "place": "배달 현장",
+    "customer": "주문자",
+    "staff": "배달 기사",
+    "opening": "안녕하세요, 주문하신 음식 도착했습니다.",
+    "hints": [
+     "벨 누르지 말라고 했는데 왜 문을 두드려요? 애 깼잖아요!",
+     "음식도 다 식었는데 배달비를 4천 원이나 받아먹어요?",
+     "가게에 전화해서 환불할 테니까 그냥 다시 가져가요."
+    ]
+   }
   }
  },
  {
-  "code": "scene_26",
+  "code": "en_01",
+  "group": "en",
+  "icon": "drive_eta",
   "sort": 26,
-  "ko": {
-   "place": "세차장",
-   "roleA": "차주",
-   "roleB": "직원",
-   "situation": "세차하고 나니 문에 긁힌 자국이 있다. 직원은 원래 있던 거라고 한다."
+  "i18n": {
+   "en": {
+    "place": "Drive-Thru",
+    "customer": "Customer",
+    "staff": "Drive-Thru Cashier",
+    "opening": "Hi, welcome! Just a quick reminder, breakfast ended at 10:30.",
+    "hints": [
+     "It's literally 10:34, are you seriously telling me I can't get a hash brown?",
+     "Just go in the back and make one fresh, I'm not moving my car.",
+     "Get your manager on the headset right now, I'm holding up the line."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "드라이브스루",
+   "opening": "안녕하세요! 참고로 아침 메뉴는 10시 30분에 마감되었습니다.",
+   "hints": [
+    "고작 10시 34분인데 해시브라운 하나 안 된다는 거예요?",
+    "주방 가서 새로 하나 튀겨와요, 차 안 뺄 거니까.",
+    "당장 매니저한테 헤드셋 넘겨요, 여기서 줄 다 막고 있을 거야."
+   ]
   }
  },
  {
-  "code": "scene_27",
+  "code": "en_02",
+  "group": "en",
+  "icon": "restaurant",
   "sort": 27,
-  "ko": {
-   "place": "주차장",
-   "roleA": "운전자",
-   "roleB": "관리인",
-   "situation": "무료 시간을 5분 넘겼는데 1시간 요금을 내라고 한다."
+  "i18n": {
+   "en": {
+    "place": "Diner",
+    "customer": "Customer",
+    "staff": "Server",
+    "opening": "Here's your check! Just so you know, parties of six or more include an automatic 18% gratuity.",
+    "hints": [
+     "Excuse me? Tipping is optional, you can't just force 18% on my bill.",
+     "My water glass sat empty for five minutes, I'm not paying a dime in tip.",
+     "Take that gratuity off right now or I'm disputing the whole charge with my bank."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "레스토랑 팁 정산",
+   "opening": "계산서 나왔습니다! 참고로 6인 이상 단체는 18% 봉사료가 자동 포함됩니다.",
+   "hints": [
+    "잠깐만요, 팁은 내 마음인데 18%를 강제로 붙이면 어떡해요?",
+    "물잔이 5분이나 비어 있었는데 팁은 한 푼도 못 줘요.",
+    "당장 팁 빼요, 안 빼면 카드사에 전체 결제 이의 제기할 거니까."
+   ]
   }
  },
  {
-  "code": "scene_28",
+  "code": "en_03",
+  "group": "en",
+  "icon": "assignment_return",
   "sort": 28,
-  "ko": {
-   "place": "이삿짐센터",
-   "roleA": "의뢰인",
-   "roleB": "이삿짐 기사",
-   "situation": "이사하다 식탁 다리가 부러졌다. 기사는 원래 흔들리던 식탁이라고 한다."
+  "i18n": {
+   "en": {
+    "place": "Return Desk",
+    "customer": "Customer",
+    "staff": "Customer Service Associate",
+    "opening": "Hi there! Do you have your receipt for this return?",
+    "hints": [
+     "No, I bought this patio grill two summers ago and I'm just not loving it anymore.",
+     "Your policy says 100% satisfaction guaranteed, and I'm clearly not satisfied.",
+     "I spend thousands of dollars here every year, just give me my cash back."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "대형마트 환불 데스크",
+   "opening": "안녕하세요! 반품하실 상품 영수증 가지고 계신가요?",
+   "hints": [
+    "없고요, 재작년 여름에 산 그릴인데 이제 별로 안 예뻐서 환불하려고요.",
+    "100% 고객 만족 보장이라면서요, 나 지금 불만족하잖아요.",
+    "내가 매년 여기서 몇천 달러씩 쓰는데 그냥 현금으로 돌려줘요."
+   ]
   }
  },
  {
-  "code": "scene_29",
+  "code": "en_04",
+  "group": "en",
+  "icon": "flight",
   "sort": 29,
-  "ko": {
-   "place": "인테리어 공사",
-   "roleA": "집주인",
-   "roleB": "시공업자",
-   "situation": "공사가 2주나 늦어졌는데 자재값이 올랐다며 돈을 더 달라고 한다."
+  "i18n": {
+   "en": {
+    "place": "Airport Gate",
+    "customer": "Passenger",
+    "staff": "Gate Agent",
+    "opening": "I'm sorry, you're in Boarding Group 5, and your carry-on looks a bit oversized.",
+    "hints": [
+     "It fit on my flight last week, so I'm definitely not paying to check it.",
+     "Do you even know how many miles I fly with this airline? Upgrade me to First Class.",
+     "Let me board right now, I'm recording this and posting it online."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "공항 탑승구",
+   "opening": "죄송하지만 탑승 그룹 5번이시고, 기내 가방이 규격보다 조금 커 보입니다.",
+   "hints": [
+    "지난주 비행기엔 들어갔거든요? 수하물 요금 절대 안 낼 거예요.",
+    "내가 여기 마일리지가 얼만지 알아요? 퍼스트 클래스로 업그레이드해줘요.",
+    "당장 태워줘요, 이거 다 찍어서 인터넷에 올려버릴 거니까."
+   ]
   }
  },
  {
-  "code": "scene_30",
+  "code": "en_05",
+  "group": "en",
+  "icon": "kebab_dining",
   "sort": 30,
-  "ko": {
-   "place": "가전 수리",
-   "roleA": "고객",
-   "roleB": "수리기사",
-   "situation": "수리기사가 고치지도 못하고 출장비 3만 원만 받아 가려고 한다."
+  "i18n": {
+   "en": {
+    "place": "Steakhouse",
+    "customer": "Diner",
+    "staff": "Waiter",
+    "opening": "How is everything tasting with your ribeye tonight?",
+    "hints": [
+     "I ordered medium-rare and this is completely overcooked, look at it.",
+     "I know I ate 90% of it, I was starving! That doesn't mean I liked it.",
+     "You need to comp this steak and throw in a free dessert for the inconvenience."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "스테이크하우스",
+   "opening": "오늘 주문하신 립아이 스테이크 맛은 어떠신가요?",
+   "hints": [
+    "미디엄 레어 시켰는데 완전 다 익었잖아요, 이거 좀 봐요.",
+    "90% 다 먹긴 했죠, 배고파서 먹은 거지 맛있어서 먹은 게 아니라고요!",
+    "스테이크 값 빼주시고, 기분 상했으니까 디저트 하나 공짜로 주세요."
+   ]
   }
  },
  {
-  "code": "scene_31",
+  "code": "en_06",
+  "group": "en",
+  "icon": "shopping_cart",
   "sort": 31,
-  "ko": {
-   "place": "택배",
-   "roleA": "받는 사람",
-   "roleB": "택배기사",
-   "situation": "상자가 찌그러져 안의 그릇이 깨졌다. 기사는 받은 그대로 갖다줬다고 한다."
+  "i18n": {
+   "en": {
+    "place": "Grocery Checkout",
+    "customer": "Shopper",
+    "staff": "Cashier",
+    "opening": "Sorry, this coupon expired last month, so my register won't take it.",
+    "hints": [
+     "Who cares if it's expired? Just override it in the system, it's only five dollars.",
+     "The customer is always right, and I drove twenty minutes just for this deal.",
+     "Call the store manager over here, I don't care how long the line gets."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "마트 계산대",
+   "opening": "죄송하지만 이 쿠폰은 지난달에 만료되어서 포스기에 찍히지 않습니다.",
+   "hints": [
+    "기한 좀 지났으면 어때요? 그냥 시스템에서 수동으로 5달러 깎아줘요.",
+    "손님이 왕인데 내가 이 할인 받으려고 20분 운전해서 왔단 말이에요.",
+    "매장 매니저 불러와요, 뒤에 줄 밀리든 말든 상관없으니까."
+   ]
   }
  },
  {
-  "code": "scene_32",
+  "code": "en_07",
+  "group": "en",
+  "icon": "nightlife",
   "sort": 32,
-  "ko": {
-   "place": "은행 창구",
-   "roleA": "고객",
-   "roleB": "은행원",
-   "situation": "점심시간이라 창구가 하나만 열려 있어 40분째 기다리고 있다."
+  "i18n": {
+   "en": {
+    "place": "Club Entrance",
+    "customer": "Guest",
+    "staff": "Bouncer",
+    "opening": "Hey, I'm gonna need to see a valid ID before you head inside.",
+    "hints": [
+     "I'm obviously over 21, I left my wallet in the car, just let me in.",
+     "Look, I have a blurry photo of my ID on my phone, that's good enough.",
+     "I know the owner personally, you're gonna lose your job if you don't move."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "바 / 클럽 입구",
+   "opening": "들어가시기 전에 유효한 신분증 확인 부탁드립니다.",
+   "hints": [
+    "딱 봐도 성인인데 지갑을 차에 두고 내렸어요, 그냥 들어가게 해줘요.",
+    "폰에 신분증 흐릿하게 찍어둔 사진 있잖아요, 이거면 됐지 뭘 따져요.",
+    "나 여기 사장님이랑 개인적으로 아는 사이예요, 안 비키면 당신 잘려요."
+   ]
   }
  },
  {
-  "code": "scene_33",
+  "code": "en_08",
+  "group": "en",
+  "icon": "brunch_dining",
   "sort": 33,
-  "ko": {
-   "place": "여행사",
-   "roleA": "고객",
-   "roleB": "여행사 직원",
-   "situation": "패키지여행 일정의 절반이 쇼핑센터였다."
+  "i18n": {
+   "en": {
+    "place": "Brunch Spot",
+    "customer": "Guest",
+    "staff": "Host",
+    "opening": "Welcome in! For a table of four, it's about a 45-minute wait right now.",
+    "hints": [
+     "45 minutes? I can literally see two empty tables right over there on the patio.",
+     "Those are reserved? Well, they're not here yet, so just seat us there now.",
+     "I'm a local food blogger, you really don't want a 1-star review from me."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "주말 브런치 카페",
+   "opening": "어서 오세요! 4인 테이블은 지금 45분 정도 대기하셔야 합니다.",
+   "hints": [
+    "45분이요? 저기 야외 테라스에 빈 테이블 두 개나 보이는데 무슨 소리예요?",
+    "예약석이라고요? 아직 안 왔잖아요, 그냥 우리 먼저 앉혀요.",
+    "나 지역 맛집 블로거인데, 별점 1점 테러 당하고 싶어요?"
+   ]
   }
  },
  {
-  "code": "scene_34",
+  "code": "en_09",
+  "group": "en",
+  "icon": "car_repair",
   "sort": 34,
-  "ko": {
-   "place": "공항 탑승 카운터",
-   "roleA": "승객",
-   "roleB": "항공사 직원",
-   "situation": "표를 샀는데 초과 예약이라 내 자리가 없다고 한다."
+  "i18n": {
+   "en": {
+    "place": "Auto Repair Shop",
+    "customer": "Car Owner",
+    "staff": "Mechanic",
+    "opening": "We checked your car, and besides the oil change, your brake pads are completely worn out.",
+    "hints": [
+     "Classic scam—every time I come in here you guys try to upsell me.",
+     "My cousin watched a video online and said it's a ten-dollar fix.",
+     "Just change the oil for half price since I waited an hour, and don't touch anything else."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "자동차 정비소",
+   "opening": "차량 점검해 봤는데, 오일 교체 말고도 브레이크 패드가 완전히 다 닳았습니다.",
+   "hints": [
+    "전형적인 사기네, 올 때마다 눈탱이 치려고 쓸데없는 거 추가하더라.",
+    "우리 사촌이 인터넷 영상 봤는데 그거 10달러면 고치는 거래요.",
+    "한 시간이나 기다렸으니 오일 교체 반값에 해주고 나머지는 손대지 마요."
+   ]
   }
  },
  {
-  "code": "scene_35",
+  "code": "en_10",
+  "group": "en",
+  "icon": "local_pharmacy",
   "sort": 35,
-  "ko": {
-   "place": "기차역 매표소",
-   "roleA": "승객",
-   "roleB": "역무원",
-   "situation": "1분 늦어 기차를 놓쳤는데 환불하려면 수수료를 내라고 한다."
+  "i18n": {
+   "en": {
+    "place": "Pharmacy Pickup",
+    "customer": "Customer",
+    "staff": "Pharmacist",
+    "opening": "Hi, your prescription isn't ready yet—it'll be about 20 more minutes.",
+    "hints": [
+     "All you do is pour pills from a big bottle into a small bottle, why does that take 20 minutes?",
+     "My doctor sent it five minutes ago, put me ahead of everyone else right now.",
+     "I'm calling corporate right here in front of the counter until you hand it over."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "약국 픽업 카운터",
+   "opening": "안녕하세요, 처방약이 아직 준비 중이라 20분 정도 더 걸립니다.",
+   "hints": [
+    "큰 통에서 작은 통으로 알약 몇 알 옮겨 담는 게 왜 20분이나 걸려요?",
+    "의사가 5분 전에 보냈는데, 다른 사람 다 제치고 내 것부터 당장 빼줘요.",
+    "약 줄 때까지 바로 여기서 본사 고객센터에 전화해서 신고할 거예요."
+   ]
   }
  },
  {
-  "code": "scene_36",
+  "code": "ja_01",
+  "group": "ja",
+  "icon": "sports_bar",
   "sort": 36,
-  "ko": {
-   "place": "렌터카",
-   "roleA": "고객",
-   "roleB": "직원",
-   "situation": "차를 반납했더니 원래 있던 흠집을 내가 냈다고 한다."
+  "i18n": {
+   "ja": {
+    "place": "居酒屋",
+    "customer": "お客",
+    "staff": "居酒屋の店員",
+    "opening": "いらっしゃいませ！こちらお通しになります。",
+    "hints": [
+     "これ頼んでないんだけど、なんで勝手に出して金取るの？",
+     "一口も食べてないんだから、会計から抜いておいてよ。",
+     "客の同意なしで取るの違法じゃないの？店長呼んでよ。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "이자카야",
+   "opening": "어서 오세요! 기본 안주(오토시) 나왔습니다.",
+   "hints": [
+    "이거 시키지도 않았는데 왜 멋대로 내놓고 돈을 받아요?",
+    "한 입도 안 먹었으니까 계산할 때 빼놔요.",
+    "손님 동의 없이 돈 받는 거 불법 아니에요? 점장 불러와요."
+   ]
   }
  },
  {
-  "code": "scene_37",
+  "code": "ja_02",
+  "group": "ja",
+  "icon": "ramen_dining",
   "sort": 37,
-  "ko": {
-   "place": "영화관",
-   "roleA": "관객",
-   "roleB": "직원",
-   "situation": "앞자리 사람 머리에 화면 반이 가린다. 직원은 매진이라 자리를 못 바꿔 준다고 한다."
+  "i18n": {
+   "ja": {
+    "place": "ラーメン屋",
+    "customer": "お客",
+    "staff": "ラーメン屋の店員",
+    "opening": "申し訳ありません、替え玉は食券機で追加購入をお願いしております。",
+    "hints": [
+     "いちいち買いに行くの面倒くさいな、現金渡すから持ってきてよ。",
+     "ていうかスープぬるいんだけど、作り直してくれない？",
+     "融通きかない店だね、口コミに星1つけておくから。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "라멘집",
+   "opening": "죄송하지만 면 추가(카에다마)는 식권기에서 구매해 주셔야 합니다.",
+   "hints": [
+    "일일이 뽑으러 가기 귀찮네, 현금 줄 테니까 그냥 가져다줘요.",
+    "그나저나 국물이 미지근한데 새로 끓여다 줄 수 없어요?",
+    "융통성 없는 가게네, 리뷰에 별점 1점 남겨둘 테니까 그렇게 알아요."
+   ]
   }
  },
  {
-  "code": "scene_38",
+  "code": "ja_03",
+  "group": "ja",
+  "icon": "local_convenience_store",
   "sort": 38,
-  "ko": {
-   "place": "놀이공원",
-   "roleA": "손님",
-   "roleB": "직원",
-   "situation": "2시간 줄 선 놀이기구가 내 바로 앞에서 점검에 들어갔다."
+  "i18n": {
+   "ja": {
+    "place": "コンビニ",
+    "customer": "お客",
+    "staff": "コンビニ店員",
+    "opening": "恐れ入りますが、画面の年齢確認ボタンをタッチお願いします。",
+    "hints": [
+     "どう見ても20歳超えてるだろ、なんで俺が押さなきゃいけないんだよ。",
+     "お前が代わりに押せばいいじゃん、客に手間かけさせるなよ。",
+     "態度悪いな、名札の名前覚えたから本部にクレーム入れるぞ。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "일본 편의점",
+   "opening": "죄송하지만 화면의 연령 확인 버튼을 눌러주시겠어요?",
+   "hints": [
+    "어딜 봐서 미성년자야, 왜 내가 그걸 눌러야 돼?",
+    "네가 대신 누르면 되잖아, 손님을 왜 귀찮게 해.",
+    "태도 불량하네, 명찰 이름 외웠으니까 본사에 클레임 넣을 거야."
+   ]
   }
  },
  {
-  "code": "scene_39",
+  "code": "ja_04",
+  "group": "ja",
+  "icon": "set_meal",
   "sort": 39,
-  "ko": {
-   "place": "캠핑장",
-   "roleA": "이용객",
-   "roleB": "관리인",
-   "situation": "비가 쏟아져 예약을 취소하려는데 당일 취소는 환불이 안 된다고 한다."
+  "i18n": {
+   "ja": {
+    "place": "回転寿司",
+    "customer": "お客",
+    "staff": "回転寿司の店員",
+    "opening": "お待たせしました、ご注文のマグロでございます。",
+    "hints": [
+     "ちょっと、パネルの写真と全然ネタの大きさ違うじゃん。",
+     "しかもシャリ冷たいんだけど、これタダにしてよ。",
+     "他の席より明らかに小さいよね？責任者呼んで確認してもらおうか。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "회전초밥집",
+   "opening": "기다리셨습니다, 주문하신 참치 나왔습니다.",
+   "hints": [
+    "잠깐, 주문 화면 사진이랑 회 크기가 완전 다르잖아.",
+    "게다가 밥도 차가운데 이거 그냥 공짜로 해줘요.",
+    "다른 자리보다 대놓고 작잖아? 책임자 불러서 확인 좀 해볼까?"
+   ]
   }
  },
  {
-  "code": "scene_40",
+  "code": "ja_05",
+  "group": "ja",
+  "icon": "train",
   "sort": 40,
-  "ko": {
-   "place": "펜션",
-   "roleA": "투숙객",
-   "roleB": "사장",
-   "situation": "방이 사진보다 훨씬 작고 낡았다. 사장은 사진은 원래 넓게 나온다고 한다."
+  "i18n": {
+   "ja": {
+    "place": "駅の改札",
+    "customer": "乗客",
+    "staff": "駅員",
+    "opening": "申し訳ございません、ただいまトラブルの影響で運転を見合わせております。",
+    "hints": [
+     "俺これから大事な商談なんだけど、遅れたらどう責任取ってくれるの？",
+     "タクシー代出してよ、そっちのせいで遅れてるんだから当然だろ。",
+     "マニュアル通りの謝罪はいらないんだよ、今すぐ動かしてよ。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "전철역 개찰구",
+   "opening": "죄송합니다, 현재 사고 여파로 열차 운행이 중단되었습니다.",
+   "hints": [
+    "나 지금 중요한 미팅 가야 되는데 늦으면 어떻게 책임질 거야?",
+    "택시비 내놔요, 그쪽 때문에 늦는 건데 당연한 거 아냐?",
+    "매뉴얼대로 사과하는 건 필요 없고, 지금 당장 출발시켜요."
+   ]
   }
  },
  {
-  "code": "scene_41",
+  "code": "ja_06",
+  "group": "ja",
+  "icon": "hot_tub",
   "sort": 41,
-  "ko": {
-   "place": "웨딩홀",
-   "roleA": "예비부부",
-   "roleB": "웨딩플래너",
-   "situation": "계약할 때 없던 추가 비용이 줄줄이 붙었다."
+  "i18n": {
+   "ja": {
+    "place": "温泉旅館",
+    "customer": "宿泊客",
+    "staff": "旅館の仲居",
+    "opening": "恐れ入りますが、ご夕食は19時半が最終スタートとなっております。",
+    "hints": [
+     "旅行でゆっくり来てるのに、なんで店に時間縛られなきゃいけないの？",
+     "21時に部屋まで運んでくれればいいだけでしょ、高い宿泊料払ってるんだから。",
+     "おもてなしが売りなんじゃないの？女将さん呼んできてよ。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "온천 료칸",
+   "opening": "죄송하지만 저녁 식사는 19시 30분이 마지막 시작 시간입니다.",
+   "hints": [
+    "여행 와서 쉬려고 왔는데 왜 가게에 시간 통제를 받아야 해요?",
+    "밤 9시에 방으로 가져다주면 될 거 아냐, 비싼 숙박비 냈는데.",
+    "오모테나시(극진한 대접)가 자랑 아니었어? 여주인(오카미) 불러와요."
+   ]
   }
  },
  {
-  "code": "scene_42",
+  "code": "ja_07",
+  "group": "ja",
+  "icon": "shopping_bag",
   "sort": 42,
-  "ko": {
-   "place": "사진관",
-   "roleA": "손님",
-   "roleB": "사진사",
-   "situation": "원본 사진 파일을 받으려면 돈을 더 내라고 한다."
+  "i18n": {
+   "ja": {
+    "place": "デパート",
+    "customer": "お客",
+    "staff": "デパートの販売員",
+    "opening": "ありがとうございます。お渡し用のお手提げ袋は有料になります。",
+    "hints": [
+     "デパートで買い物して袋代取るの？じゃあ1個ずつ全部別々に包装してよ。",
+     "あ、やっぱりさっきの包装紙の色気に入らないからやり直して。",
+     "これぐらいサービスするのが常識でしょ、店長呼んでよ。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "백화점 선물 코너",
+   "opening": "감사합니다. 선물 전달용 쇼핑백은 유료입니다.",
+   "hints": [
+    "백화점에서 쇼핑했는데 봉투 값을 받아요? 그럼 하나씩 전부 개별 포장해줘요.",
+    "아, 역시 아까 그 포장지 색깔 마음에 안 드니까 처음부터 다시 싸줘요.",
+    "이 정도 서비스하는 게 상식 아냐? 점장 불러와요."
+   ]
   }
  },
  {
-  "code": "scene_43",
+  "code": "ja_08",
+  "group": "ja",
+  "icon": "restaurant",
   "sort": 43,
-  "ko": {
-   "place": "네일숍",
-   "roleA": "손님",
-   "roleB": "네일아티스트",
-   "situation": "받은 지 이틀 만에 젤네일이 들떴다. 다시 해 주려면 돈을 내라고 한다."
+  "i18n": {
+   "ja": {
+    "place": "ファミレス",
+    "customer": "お客",
+    "staff": "ファミレスの店員",
+    "opening": "恐れ入りますが、ドリンクバーはご利用される人数分のご注文をお願いしております。",
+    "hints": [
+     "友達のコップから一口飲んだだけでしょ、そんな細かいこと言うの？",
+     "水しか飲んでないのに料金取るの？ずっと監視してたの、気持ち悪いな。",
+     "もういいよ、じゃあ追加払わない代わりに今すぐ帰るから。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "패밀리 레스토랑",
+   "opening": "죄송하지만 드링크바는 이용하시는 인원수대로 주문해 주셔야 합니다.",
+   "hints": [
+    "친구 컵에서 딱 한 모금 마신 건데 그런 걸로 치사하게 따져요?",
+    "물만 마셨는데 돈을 받아요? 계속 감시한 거예요? 기분 나쁘네.",
+    "됐어요, 추가 요금 안 내는 대신 지금 바로 나갈게요."
+   ]
   }
  },
  {
-  "code": "scene_44",
+  "code": "ja_09",
+  "group": "ja",
+  "icon": "tv",
   "sort": 44,
-  "ko": {
-   "place": "꽃집",
-   "roleA": "손님",
-   "roleB": "플로리스트",
-   "situation": "사진 보고 주문한 꽃다발이 사진보다 훨씬 작다."
+  "i18n": {
+   "ja": {
+    "place": "家電量販店",
+    "customer": "お客",
+    "staff": "家電量販店の店員",
+    "opening": "こちらの商品はセール価格ですので、これ以上のお値引きは難しいんです。",
+    "hints": [
+     "ネットだともっと安く売ってるよ？同じ値段にして、さらにポイント10%つけて。",
+     "わざわざ店舗まで来てやってるんだから、それくらい勉強しなよ。",
+     "話のわかる社員に代わってよ、君じゃ話にならないから。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "가전양판점",
+   "opening": "이 상품은 세일가여서 더 이상의 할인은 어렵습니다.",
+   "hints": [
+    "인터넷에선 더 싸게 파는데? 똑같은 가격에 포인트 10%까지 적립해줘요.",
+    "일부러 매장까지 와서 사주는데 그 정도는 깎아줘야지.",
+    "말 통하는 정직원으로 바꿔요, 당신이랑은 말이 안 통하네."
+   ]
   }
  },
  {
-  "code": "scene_45",
+  "code": "ja_10",
+  "group": "ja",
+  "icon": "rice_bowl",
   "sort": 45,
-  "ko": {
-   "place": "동물병원",
-   "roleA": "보호자",
-   "roleB": "수의사",
-   "situation": "진료비가 예상의 세 배가 나왔다. 검사한다는 말은 들었지만 가격은 못 들었다."
+  "i18n": {
+   "ja": {
+    "place": "牛丼屋",
+    "customer": "お客",
+    "staff": "牛丼屋の店員",
+    "opening": "お待たせしました、牛丼並盛りになります。",
+    "hints": [
+     "おい、俺つゆだくって言ったのに全然つゆ入ってないじゃん。",
+     "しかも肉より玉ねぎの方が多いんだけど、肉だけ増やして持ってきて。",
+     "安いからって客なめてるのか？こっちは金払ってんだよ。"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "규동집",
+   "opening": "기다리셨습니다, 규동 보통 사이즈 나왔습니다.",
+   "hints": [
+    "야, 내가 국물 많이(츠유다쿠) 달랬는데 국물이 하나도 없잖아.",
+    "게다가 고기보다 양파가 더 많네, 고기만 더 얹어서 다시 가져와.",
+    "싸다고 손님 무시하냐? 나도 돈 내고 먹는 거라고."
+   ]
   }
  },
  {
-  "code": "scene_46",
+  "code": "es_01",
+  "group": "es",
+  "icon": "lunch_dining",
   "sort": 46,
-  "ko": {
-   "place": "학원",
-   "roleA": "학부모",
-   "roleB": "원장",
-   "situation": "등록 일주일 만에 그만두는데 한 달 치는 환불이 안 된다고 한다."
+  "i18n": {
+   "es": {
+    "place": "Taquería",
+    "customer": "Cliente",
+    "staff": "Taquero",
+    "opening": "¡Buenas noches! ¿Con todo sus tacos? El queso y el guacamole van aparte.",
+    "hints": [
+     "¿Cómo que el guacamole aparte? Si en todos lados te lo regalan.",
+     "Échale más carne, que parecen pura tortilla con cebolla.",
+     "Y regálame dos bolsitas de salsa para llevar, no seas tacaño."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "타케리아",
+   "opening": "안녕하세요! 타코에 기본 토핑 다 넣어드릴까요? 치즈랑 과카몰리는 추가 요금 있습니다.",
+   "hints": [
+    "과카몰리가 왜 추가 요금이에요? 다른 데선 다 공짜로 주잖아요.",
+    "고기 좀 더 얹어줘요, 토르티야에 양파만 가득하네.",
+    "포장용 살사 소스도 두 봉지만 그냥 줘요, 왜 그렇게 짠돌이처럼 굴어."
+   ]
   }
  },
  {
-  "code": "scene_47",
+  "code": "es_02",
+  "group": "es",
+  "icon": "storefront",
   "sort": 47,
-  "ko": {
-   "place": "스터디카페",
-   "roleA": "이용자",
-   "roleB": "관리자",
-   "situation": "옆자리 사람이 계속 통화한다. 관리자는 이미 주의를 줬다고 한다."
+  "i18n": {
+   "es": {
+    "place": "Mercado",
+    "customer": "Cliente",
+    "staff": "Vendedor",
+    "opening": "Pásele, el kilo de mango está a 50 pesos, ya es precio fijo.",
+    "hints": [
+     "¡Qué caro! Dame el kilo en 20 pesos, si allá atrás lo dan más barato.",
+     "A ver, párteme otro para probar... no, ese está muy verde, dame otro.",
+     "Ándale, dame el pilón con dos mangos extra o no te compro nada."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "재래시장",
+   "opening": "어서 오세요, 망고 1kg에 50페소 정찰제입니다.",
+   "hints": [
+    "너무 비싸네! 20페소에 줘요, 저 뒤쪽에선 훨씬 싸게 팔던데.",
+    "어디 맛 좀 보게 하나 더 잘라줘 봐요... 에이 덜 익었네, 다른 걸로 하나 더 줘봐요.",
+    "덤(필론)으로 망고 두 개만 더 얹어줘요, 안 주면 그냥 안 살 거야."
+   ]
   }
  },
  {
-  "code": "scene_48",
+  "code": "es_03",
+  "group": "es",
+  "icon": "deck",
   "sort": 48,
-  "ko": {
-   "place": "PC방",
-   "roleA": "손님",
-   "roleB": "사장",
-   "situation": "게임 중에 컴퓨터가 멈춰서 판을 날렸다. 남은 시간도 그대로 빠졌다."
+  "i18n": {
+   "es": {
+    "place": "Terraza",
+    "customer": "Cliente",
+    "staff": "Mesero",
+    "opening": "Buenas tardes, les informo que el servicio en terraza tiene un pequeño suplemento.",
+    "hints": [
+     "¿Me vas a cobrar por sentarme al sol? Eso es un robo a mano armada.",
+     "Solo vamos a pedir un café para cuatro, y nos vamos a quedar tres horas.",
+     "Tráeme la hoja de reclamaciones ya mismo, quiero hablar con el encargado."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "타파스 바 / 야외 테라스",
+   "opening": "안녕하세요, 야외 테라스 좌석은 소정의 추가 요금이 있습니다.",
+   "hints": [
+    "햇볕 쬐고 앉아있는 걸로 돈을 받아요? 완전 날강도네.",
+    "네 명이서 커피 한 잔만 시키고 세 시간 있다 갈 거예요.",
+    "당장 민원 장부(불만 신고서) 가져와요, 책임자랑 얘기해야겠어."
+   ]
   }
  },
  {
-  "code": "scene_49",
+  "code": "es_04",
+  "group": "es",
+  "icon": "local_convenience_store",
   "sort": 49,
-  "ko": {
-   "place": "노래방",
-   "roleA": "손님",
-   "roleB": "사장",
-   "situation": "30분이 남았는데 마감 시간이라며 나가 달라고 한다."
+  "i18n": {
+   "es": {
+    "place": "Tienda de conveniencia",
+    "customer": "Cliente",
+    "staff": "Cajero",
+    "opening": "Buenas, la otra caja está cerrada y por ahora solo aceptamos efectivo.",
+    "hints": [
+     "Siempre tienen la segunda caja cerrada de adorno, ¡ábrela ya!",
+     "Solo traigo un billete grande para este chicle, es tu problema conseguir cambio.",
+     "Llevo dos minutos esperando, dame mi recarga gratis por hacerme perder el tiempo."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "동네 편의점",
+   "opening": "안녕하세요, 옆 계산대는 닫혀 있고 지금은 현금 결제만 가능합니다.",
+   "hints": [
+    "항상 두 번째 계산대는 장식용으로 닫아놓더라, 당장 열어!",
+    "껌 하나 사는데 큰 지폐밖에 없어, 잔돈 구하는 건 네 일이잖아.",
+    "2분이나 기다렸는데 시간 낭비시킨 값으로 폰 충전 공짜로 해줘."
+   ]
   }
  },
  {
-  "code": "scene_50",
+  "code": "es_05",
+  "group": "es",
+  "icon": "bakery_dining",
   "sort": 50,
-  "ko": {
-   "place": "온라인 쇼핑몰 고객센터",
-   "roleA": "고객",
-   "roleB": "상담원",
-   "situation": "마음이 바뀌어 반품하려는데 왕복 배송비로 1만 원을 내라고 한다."
+  "i18n": {
+   "es": {
+    "place": "Panadería",
+    "customer": "Cliente",
+    "staff": "Panadero",
+    "opening": "Por favor, use las pinzas para agarrar el pan, no las manos.",
+    "hints": [
+     "Apenas lo toqué para ver si estaba suavecito, no exageres.",
+     "Si no me lo voy a llevar, ¿qué tiene? Nadie se va a dar cuenta.",
+     "Sácame uno recién salido del horno, estos de aquí ya tienen cara de ayer."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "빵집",
+   "opening": "손님, 빵을 집으실 때는 손 말고 집게를 사용해 주세요.",
+   "hints": [
+    "말랑한지 살짝 만져보기만 한 건데 유난은.",
+    "안 살 빵이면 좀 어때요? 아무도 모를 텐데.",
+    "방금 오븐에서 나온 걸로 꺼내와요, 여기 있는 건 어제 만든 것처럼 생겼네."
+   ]
+  }
+ },
+ {
+  "code": "es_06",
+  "group": "es",
+  "icon": "beach_access",
+  "sort": 51,
+  "i18n": {
+   "es": {
+    "place": "Club de playa",
+    "customer": "Cliente",
+    "staff": "Mesero de playa",
+    "opening": "Hola, para usar estos camastros hay un consumo mínimo por persona.",
+    "hints": [
+     "La playa es pública, nadie me puede cobrar por acostarme aquí.",
+     "Traigo mi propia hielera con cervezas, solo préstame unos vasos con hielo.",
+     "¿Tú sabes quién soy yo? Si me corres, te arruino el negocio en redes."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "해변 비치 바",
+   "opening": "안녕하세요, 선베드를 이용하시려면 1인당 최소 주문 금액이 있습니다.",
+   "hints": [
+    "해변은 공공장소인데 여기 눕는 걸로 누가 돈을 받아요?",
+    "내 아이스박스에 맥주 챙겨 왔으니까 얼음 든 컵만 좀 빌려줘요.",
+    "내가 누군지 알아요? 여기서 쫓아내면 SNS에 올려서 가게 망하게 할 거야."
+   ]
+  }
+ },
+ {
+  "code": "es_07",
+  "group": "es",
+  "icon": "content_cut",
+  "sort": 52,
+  "i18n": {
+   "es": {
+    "place": "Barbería",
+    "customer": "Cliente",
+    "staff": "Barbero",
+    "opening": "Qué tal, ahorita estamos trabajando solo con cita previa.",
+    "hints": [
+     "Es solo un despunte rápido, te tardas cinco minutos, méteme antes que ese chico.",
+     "Y ya que estoy aquí, arréglame la barba y las cejas por el mismo precio.",
+     "Vengo aquí desde hace meses, deberías darme prioridad sobre los nuevos."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "바버샵",
+   "opening": "안녕하세요, 지금은 사전 예약 손님만 받고 있습니다.",
+   "hints": [
+    "끝부분만 살짝 다듬는 거라 5분이면 되는데 저 친구보다 먼저 해줘요.",
+    "이왕 앉은 김에 수염이랑 눈썹 정리도 같은 가격에 그냥 해줘요.",
+    "내가 여기 몇 달째 다니는데 처음 온 사람보다 나를 먼저 해줘야지."
+   ]
+  }
+ },
+ {
+  "code": "es_08",
+  "group": "es",
+  "icon": "local_pharmacy",
+  "sort": 53,
+  "i18n": {
+   "es": {
+    "place": "Farmacia",
+    "customer": "Cliente",
+    "staff": "Farmacéutico",
+    "opening": "Lo siento, para venderle ese antibiótico necesito la receta médica.",
+    "hints": [
+     "Ya me lo he tomado mil veces, yo sé perfectamente lo que tengo.",
+     "No voy a pagar consulta solo por un papelito, véndemelo por debajo del agua.",
+     "En la farmacia de la esquina nunca me piden nada, qué payasos son aquí."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "약국",
+   "opening": "죄송하지만 그 항생제는 의사 처방전이 있어야 판매할 수 있습니다.",
+   "hints": [
+    "그거 옛날에 천 번도 넘게 먹어봤어요, 내 몸 상태는 내가 제일 잘 알아.",
+    "종이 쪼가리 하나 받으려고 진료비 내기 싫으니까 그냥 몰래 팔아요.",
+    "모퉁이 약국에선 한 번도 안 물어보던데 여긴 왜 이렇게 깐깐해."
+   ]
+  }
+ },
+ {
+  "code": "es_09",
+  "group": "es",
+  "icon": "directions_bus",
+  "sort": 54,
+  "i18n": {
+   "es": {
+    "place": "Autobús",
+    "customer": "Pasajero",
+    "staff": "Chofer",
+    "opening": "El pasaje es exacto y solo puedo bajar pasajeros en la parada oficial.",
+    "hints": [
+     "Bájame aquí en la esquina, no me hagas caminar media cuadra.",
+     "No traigo cambio y tampoco voy a pagar por mi hijo, si va sentado en mis piernas.",
+     "Para eso pagamos impuestos, ¡abre la puerta ahorita o te reporto!"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "시내버스",
+   "opening": "요금은 잔돈에 맞춰 주셔야 하고, 지정 정류장에서만 하차 가능합니다.",
+   "hints": [
+    "그냥 여기 모퉁이에 세워줘요, 반 블록이나 걸어가게 하지 말고.",
+    "잔돈 없고요, 애는 내 무릎에 앉아 갈 건데 왜 요금을 따로 내요?",
+    "이럴 거면 세금을 왜 내, 당장 문 열어 안 그러면 신고한다!"
+   ]
+  }
+ },
+ {
+  "code": "es_10",
+  "group": "es",
+  "icon": "local_pizza",
+  "sort": 55,
+  "i18n": {
+   "es": {
+    "place": "Restaurante",
+    "customer": "Cliente",
+    "staff": "Mesero",
+    "opening": "Buenas noches, ¿ya están listos para ordenar?",
+    "hints": [
+     "Sé que no está en el menú, pero dile al chef que me haga una pasta sin gluten con salsa especial.",
+     "Ah, y somos doce pero queremos cuentas separadas y que nos apliques tres cupones.",
+     "No le vamos a dejar propina porque tardaste demasiado en traer la carta."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "패밀리 레스토랑 / 피자집",
+   "opening": "안녕하세요, 주문할 준비 되셨나요?",
+   "hints": [
+    "메뉴판에 없는 건 아는데, 셰프한테 글루텐 프리 파스타에 특제 소스 만들어달라 해줘요.",
+    "아, 그리고 우리 12명인데 각자 따로 결제하고 쿠폰 세 장 다 중복 적용해줘요.",
+    "메뉴판 가져오는 데 너무 오래 걸렸으니까 팁은 한 푼도 못 줘요."
+   ]
+  }
+ },
+ {
+  "code": "pt_01",
+  "group": "pt",
+  "icon": "outdoor_grill",
+  "sort": 56,
+  "i18n": {
+   "pt": {
+    "place": "Churrascaria",
+    "customer": "Cliente",
+    "staff": "Passador",
+    "opening": "Boa noite! O rodízio está saindo, aceita uma costela ou fraldinha?",
+    "hints": [
+     "Não quero essas carnes baratas não, só passa aqui quando tiver picanha mal passada.",
+     "Paguei caro nesse rodízio, deixa o espeto inteiro aqui na mesa.",
+     "E já aviso que não vou pagar os 10% porque a carne tá demorando demais."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "슈하스카리아",
+   "opening": "안녕하세요! 슈하스코 나왔습니다, 갈비나 프라우지냐 드릴까요?",
+   "hints": [
+    "그런 싼 고기 말고 레어 피카냐 나올 때만 여기로 와요.",
+    "비싼 돈 내고 왔는데 고기 꼬치 통째로 여기 테이블에 두고 가요.",
+    "고기 너무 늦게 나오니까 봉사료 10%는 절대 안 낼 거라고 미리 말해둬요."
+   ]
+  }
+ },
+ {
+  "code": "pt_02",
+  "group": "pt",
+  "icon": "sports_bar",
+  "sort": 57,
+  "i18n": {
+   "pt": {
+    "place": "Boteco",
+    "customer": "Cliente",
+    "staff": "Garçom",
+    "opening": "Aqui está a conta, senhor. Já está incluso o couvert artístico e os 10%.",
+    "hints": [
+     "Couvert artístico? Eu nem pedi pro cara ficar cantando ali no canto, tira isso!",
+     "A cerveja nem tava estupidamente gelada, não vou pagar 10% nenhum.",
+     "Eu conheço o Código de Defesa do Consumidor, chama o gerente agora!"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "동네 바",
+   "opening": "계산서 나왔습니다. 라이브 음악비(쿠베르)랑 봉사료 10% 포함되어 있습니다.",
+   "hints": [
+    "공연비요? 저 구석에서 노래 불러달라고 내가 시킨 적도 없는데 당장 빼요!",
+    "맥주도 제대로 안 시원했는데 무슨 10%를 내요, 못 냅니다.",
+    "나 소비자보호법 다 알고 있거든? 당장 매니저 불러와요!"
+   ]
+  }
+ },
+ {
+  "code": "pt_03",
+  "group": "pt",
+  "icon": "beach_access",
+  "sort": 58,
+  "i18n": {
+   "pt": {
+    "place": "Barraca de praia",
+    "customer": "Cliente",
+    "staff": "Garçom de praia",
+    "opening": "E aí, chefia! A cadeira e o guarda-sol ficam grátis se tiver consumação mínima.",
+    "hints": [
+     "Consumação mínima é ilegal, meu filho! Vou ficar aqui e só pedir uma água.",
+     "A gente trouxe nosso próprio isopor com cerveja, não precisa ficar de cara feia.",
+     "Traz mais quatro cadeiras aí, meus amigos estão chegando e não vão pedir nada."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "해변 파라솔",
+   "opening": "안녕하세요 사장님! 최소 주문 금액 채우시면 의자랑 파라솔 무료입니다.",
+   "hints": [
+    "최소 주문 강요 불법인 거 몰라요? 여기 앉아서 물 한 병만 시킬 거예요.",
+    "우리 아이스박스에 맥주 다 챙겨 왔으니까 인상 쓰지 마요.",
+    "친구들 더 오는데 아무것도 안 시킬 거니까 의자 네 개만 더 가져다줘요."
+   ]
+  }
+ },
+ {
+  "code": "pt_04",
+  "group": "pt",
+  "icon": "icecream",
+  "sort": 59,
+  "i18n": {
+   "pt": {
+    "place": "Açaiteria",
+    "customer": "Cliente",
+    "staff": "Atendente",
+    "opening": "Oi! Esse copo de 500ml dá direito a três acompanhamentos grátis.",
+    "hints": [
+     "Só três? Coloca leite em pó, creme de avelã, paçoca, morango e leite condensado, dá um jeitinho aí.",
+     "Nossa, que miséria de leite condensado, enche isso aí direito!",
+     "Na açaiteria da outra esquina eles deixam montar à vontade pelo mesmo preço."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "아사이 전문점",
+   "opening": "안녕하세요! 500ml 컵은 무료 토핑 3가지까지 선택 가능합니다.",
+   "hints": [
+    "겨우 세 개요? 분유, 헤이즐넛 크림, 파소카, 딸기, 연유 다 넣어줘요, 좀 융통성 있게 해줘요.",
+    "와 연유 뿌리는 거 진짜 쪼잔하네, 제대로 듬뿍 채워줘요!",
+    "저쪽 모퉁이 아사이 집은 똑같은 가격에 마음대로 퍼 담게 해주던데요?"
+   ]
+  }
+ },
+ {
+  "code": "pt_05",
+  "group": "pt",
+  "icon": "bakery_dining",
+  "sort": 60,
+  "i18n": {
+   "pt": {
+    "place": "Padaria",
+    "customer": "Cliente",
+    "staff": "Balconista",
+    "opening": "Bom dia! Vai querer o pão na chapa com manteiga e um pingado?",
+    "hints": [
+     "Esse pão de queijo tá frio, tira uma fornada nova agora só pra mim.",
+     "O café tá muito fraco e o pão tá queimado, faz outro sem me cobrar.",
+     "Todo dia eu gasto aqui e vocês ainda regulam a manteiga, que absurdo."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "브라질 동네 빵집",
+   "opening": "좋은 아침입니다! 버터 바른 구운 빵이랑 핑가두(밀크커피) 드릴까요?",
+   "hints": [
+    "이 팡 지 케이주 식었잖아요, 나 먹게 지금 당장 새로 한 판 구워내요.",
+    "커피는 너무 밍밍하고 빵은 탔잖아요, 돈 받지 말고 새로 만들어줘요.",
+    "내가 매일 여기 와서 돈 쓰는데 버터까지 아끼고 진짜 어이없네."
+   ]
+  }
+ },
+ {
+  "code": "pt_06",
+  "group": "pt",
+  "icon": "storefront",
+  "sort": 61,
+  "i18n": {
+   "pt": {
+    "place": "Feira livre",
+    "customer": "Cliente",
+    "staff": "Feirante",
+    "opening": "Saindo o pastel de carne com queijo! Vai querer caldo de cana também?",
+    "hints": [
+     "Isso aqui é pastel de vento, né? Cadê o recheio que eu não tô vendo?",
+     "Manda um caldo de cana grande de brinde, já que o pastel veio murcho.",
+     "Faz por metade do preço porque já tá na hora da xepa mesmo."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "재래시장 파스텔 가판대",
+   "opening": "고기 치즈 파스텔 나왔습니다! 사탕수수 주스도 같이 드릴까요?",
+   "hints": [
+    "이거 속 빈 공기 파스텔이죠? 속이 어디 있길래 안 보여요?",
+    "파스텔이 눅눅하게 나왔으니까 사탕수수 주스 큰 걸로 하나 서비스로 줘요.",
+    "어차피 마감 떨이(셰파) 시간 다 됐는데 그냥 반값에 줘요."
+   ]
+  }
+ },
+ {
+  "code": "pt_07",
+  "group": "pt",
+  "icon": "spa",
+  "sort": 62,
+  "i18n": {
+   "pt": {
+    "place": "Salão de beleza",
+    "customer": "Cliente",
+    "staff": "Manicure",
+    "opening": "Oi querida, você atrasou 40 minutos e já tenho outra cliente agendada logo depois.",
+    "hints": [
+     "Atraso de 40 minutos não é nada, você dá um jeito de me atender correndo aí.",
+     "Ah, não gostei dessa cor de esmalte depois que pintou tudo, tira e faz francesinha.",
+     "Se não ficar perfeito não vou pagar, e ainda vou falar mal do salão pras minhas amigas."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "네일샵 / 뷰티 살롱",
+   "opening": "고객님, 40분 늦으셨는데 바로 뒤에 다음 예약 손님이 있어요.",
+   "hints": [
+    "40분 늦은 게 뭐 대수라고, 알아서 빨리 내 것부터 해줘요.",
+    "아, 다 바르고 나니까 색깔 별로네, 다 지우고 프렌치 네일로 다시 해줘요.",
+    "완벽하게 안 나오면 돈 안 낼 거고, 친구들한테 여기 가지 말라고 다 소문낼 거예요."
+   ]
+  }
+ },
+ {
+  "code": "pt_08",
+  "group": "pt",
+  "icon": "delivery_dining",
+  "sort": 63,
+  "i18n": {
+   "pt": {
+    "place": "Lanchonete",
+    "customer": "Cliente",
+    "staff": "Atendente",
+    "opening": "Olá, vimos sua reclamação no aplicativo. O pedido chegou certinho no prazo?",
+    "hints": [
+     "Demorou 5 minutos a mais e a batata chegou morna, quero reembolso total.",
+     "Eu já comi o hambúrguer inteiro porque tava com fome, mas isso não muda nada.",
+     "Ou vocês mandam outro combo grátis agora, ou eu boto uma estrela e exponho vocês na internet."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "배달 음식점",
+   "opening": "안녕하세요, 앱에 남기신 문의 보고 연락드렸습니다. 주문하신 음식 제시간에 잘 받으셨나요?",
+   "hints": [
+    "5분이나 늦게 오고 감자튀김도 미지근해요, 전액 환불해줘요.",
+    "배고파서 햄버거는 다 먹긴 했는데 그래도 기분 상한 건 똑같잖아요.",
+    "지금 공짜 세트 하나 더 보내주든가, 아니면 별점 1점 주고 인터넷에 다 까발릴 거예요."
+   ]
+  }
+ },
+ {
+  "code": "pt_09",
+  "group": "pt",
+  "icon": "local_parking",
+  "sort": 64,
+  "i18n": {
+   "pt": {
+    "place": "Estacionamento",
+    "customer": "Motorista",
+    "staff": "Atendente",
+    "opening": "Boa noite! Passou 12 minutos da tolerância, então já fechou a primeira hora.",
+    "hints": [
+     "Doze minutos? Eu só entrei no shopping pra ir no banheiro, não vou pagar isso nunca.",
+     "E olha esse risco aqui no meu para-choque, não tinha antes! Vocês vão pagar.",
+     "Abre essa cancela logo, você sabe com quem tá falando? Sou advogado!"
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "주차장 / 발렛",
+   "opening": "안녕하세요! 무료 회차 시간 12분 지나셔서 기본 1시간 요금이 부과됩니다.",
+   "hints": [
+    "겨우 12분? 화장실만 갔다 왔는데 이걸 왜 내요, 절대 못 냅니다.",
+    "어, 여기 범퍼에 긁힌 자국 원래 없던 건데! 당신들이 물어내요.",
+    "당장 차단기 올려요, 내가 누군지 알아요? 나 변호사야!"
+   ]
+  }
+ },
+ {
+  "code": "pt_10",
+  "group": "pt",
+  "icon": "shopping_cart",
+  "sort": 65,
+  "i18n": {
+   "pt": {
+    "place": "Supermercado",
+    "customer": "Cliente",
+    "staff": "Operador de caixa",
+    "opening": "Senhor, esse aqui é o caixa rápido para até 15 volumes e seu carrinho está cheio.",
+    "hints": [
+     "O caixa normal tá com fila enorme, passa logo isso aí e para de frescura.",
+     "Espera aí, na prateleira tava marcando mais barato, quero levar pelo preço errado.",
+     "Eu que pago seu salário, viu? Passa minhas compras antes que eu faça um escândalo."
+    ]
+   }
+  },
+  "ref_ko": {
+   "place": "마트 급행 계산대",
+   "opening": "손님, 여기는 15개 이하 급행 계산대인데 카트가 가득 차셨어요.",
+   "hints": [
+    "일반 계산대 줄 엄청 길잖아, 유난 떨지 말고 그냥 빨리 찍어줘요.",
+    "잠깐, 진열대엔 더 싸게 적혀 있던데 그 가격으로 줘요.",
+    "내가 당신 월급 주는 사람인 거 알죠? 여기서 난리 피우기 전에 빨리 계산해줘요."
+   ]
   }
  }
 ]

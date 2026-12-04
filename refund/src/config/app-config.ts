@@ -27,11 +27,12 @@ export const DEFAULTS = {
   free_call_sec: 600,
   rules_version: 1,
   self_declared_min_age: 18,
-  scene_image_base_url: 'https://cdn.example.invalid/scenes',
+  /** 이용자끼리 통화 · 구경을 쓸 수 있는 앱 플랫폼 (iOS 는 AI 전용으로 출시하므로 뺀다) */
+  user_call_platforms: ['android'] as string[],
 };
 
 export type ConfigValues = typeof DEFAULTS;
-const PUBLIC_KEYS: (keyof ConfigValues)[] = ['match_confirm_sec', 'heartbeat_interval_ms', 'low_balance_warn_sec', 'opus_bitrate_kbps', 'call_start_notice', 'rules_version'];
+const PUBLIC_KEYS: (keyof ConfigValues)[] = ['match_confirm_sec', 'heartbeat_interval_ms', 'low_balance_warn_sec', 'opus_bitrate_kbps', 'call_start_notice', 'rules_version', 'user_call_platforms'];
 
 export class AppConfig {
   private db: Db | null;

@@ -43,7 +43,7 @@ export async function createApp(o: AppOptions) {
   const voice: VoiceSfu | null = sfu ? new RealtimeVoice({ ...sfu, send: (uid: string, msg: object) => hub.send(Number(uid), msg as Record<string, unknown>), log }) : null;
   if (!voice) log.warn('[voice] REALTIME_SFU_APP_ID / SECRET 이 없어 음성은 꺼져 있다');
   const env = o.env ?? process.env;
-  const scenes = new Scenes(o.db, () => config.get('scene_image_base_url'));
+  const scenes = new Scenes(o.db);
   const seeded = await scenes.seed();
   if (seeded) log.log(`[scenes] 장면 ${seeded}개 추가`);
   const adult = new AdultService(o.db, wallet, o.identityVerifier ?? new UnconfiguredVerifier(), {

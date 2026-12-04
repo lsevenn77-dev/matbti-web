@@ -20,7 +20,7 @@ after(async () => db?.end());
 
 async function newCall(db: Db, id: string, a: number, b: number) {
   const c = await db.query<{ id: string }>(`INSERT INTO calls (public_id, language) VALUES ($1, 'ko') RETURNING id`, [id]);
-  await db.query(`INSERT INTO call_participants (call_id, user_id, role) VALUES ($1, $2, 'A'), ($1, $3, 'B')`, [c.rows[0].id, a, b]);
+  await db.query(`INSERT INTO call_participants (call_id, user_id, role) VALUES ($1, $2, 'customer'), ($1, $3, 'staff')`, [c.rows[0].id, a, b]);
 }
 
 test('엔진 → 정산 → 지갑: 실제 통화 시간만큼만, 각자 빠진다', async (t) => {

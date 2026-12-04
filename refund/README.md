@@ -29,7 +29,8 @@ npm run typecheck
 | 2~3 | HTTP/WebSocket 서버, 개발용 로그인, 매칭 대기열(Redis), 매칭 → 확인 → 통화 → 정산 연결 | 완료 |
 | 1~2 | Cloudflare Realtime 실제 연결 시험 (요금 · 동시 세션 한도 확인 포함) | Cloudflare 키 대기 |
 | 3~4 | Apple · Google · Kakao 로그인, 성인 확인(국내 본인인증 · 해외 자기 신고), 이용 규칙 동의, 장면 50종, 신고 · 차단 · 자동 비공개 | 완료 (본인인증 업체 연동 제외) |
-| 4 | 본인인증 업체 연동, 장면 번역(en · ja · es · pt) | 다음 |
+| 4 | UI 시나리오 지시서 반영: 장면 65개 · 역할별 힌트/첫 대사 · iOS 는 이용자 통화 차단(`user_call_platforms`) | 완료 |
+| 5~ | Android 앱 (`android/`), 본인인증 업체(NHN KCP 예정) 연동 | 진행 중 |
 
 ## 구조
 
@@ -47,7 +48,8 @@ npm run typecheck
 | `src/auth/providers.ts` | Apple · Google ID 토큰 서명 검증(JWKS), Kakao 액세스 토큰 확인 |
 | `src/auth/auth-service.ts` | 로그인(처음이면 가입), 리프레시 토큰 교체 |
 | `src/auth/adult.ts` | 국내 본인인증(CI 해시로 중복 · 재가입 차단, 무료 통화권 10분 CI 당 한 번), 해외 출생 연도 신고, 규칙 동의. 업체는 `IdentityVerifier` 로 연결 |
-| `src/scenes/scenes.ts` · `db/seed/scenes.json` | 장면 50종(장소 · 역할 · 상황). 번역 없으면 영어 → 한국어 |
+| `src/scenes/scenes.ts` · `db/seed/scenes.json` | 장면 65개(공통 15 + 언어권 특화 10 × 5). 언어마다 25개가 보인다. 진상 역할은 힌트 3개(4개 이상이면 무작위 3개), 응대 역할은 첫 대사만 받는다. 이미지 없이 아이콘 이름으로 |
+| `scripts/build-scenes.ts` | 기획 원문(`db/seed/source/scenarios_65.md`)과 공통 번역(`db/seed/common_i18n.json`)으로 `scenes.json` 을 만든다 |
 | `src/safety/safety.ts` | 신고(공개 방송 자동 비공개, 긴급 사유 알림, 신고자 가중치), 차단(매칭 제외 · 통화 종료) |
 | `src/config/app-config.ts` | 운영 값 기본값과 DB(app_config) 덮어쓰기. 앱에 보여도 되는 값만 공개 |
 | `src/voice/call-perms.ts` | 통화 한 건의 음성 권한(참여자 서로 듣기, 공개면 청취자 듣기만). 비공개 전환 시 청취자 구독만 닫힌다 |

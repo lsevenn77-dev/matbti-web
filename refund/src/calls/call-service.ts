@@ -11,6 +11,7 @@ import { CallBilling, type BillingEvent, type EndReason } from '../billing/lease
 import type { CallSettlement } from '../billing/settle.ts';
 import type { AppConfig } from '../config/app-config.ts';
 import { callVoicePerms, type VoicePerm } from '../voice/call-perms.ts';
+import type { Scenes, SceneRole } from '../scenes/scenes.ts';
 
 export type Notify = (userId: number, msg: Record<string, unknown>) => void;
 
@@ -54,12 +55,8 @@ export interface CallServiceDeps {
   config: AppConfig;
   notify: Notify;
   voice?: VoiceSfu | null;
-  /** 장면: 둘 다 '아무 장면'일 때 고르기, 매칭 알림에 넣을 이름 · 역할 · 상황 */
-  scenes?: {
-    randomActiveId(): Promise<number | null>;
-    isActive(id: number): Promise<boolean>;
-    get(id: number, locale: string): Promise<{ place: string; roleA: string; roleB: string; situation: string; imageUrl: string } | null>;
-  };
+  /** 장면: 고를 수 있는지 확인, 둘 다 '전체 랜덤'일 때 고르기, 역할별로 보낼 내용(진상은 힌트, 응대는 첫 대사) */
+  scenes?: Pick<Scenes, 'isAvailable' | 'randomId' | 'forRole'>;
   /** 매칭 전에 성인 확인 · 이용 규칙 동의를 확인한다 */
   canJoin?: (userId: number) => Promise<void>;
   log?: Pick<Console, 'warn' | 'error'>;
@@ -120,7 +117,8 @@ export class CallService {
     if (this.where.has(userId)) throw new ServiceError(409, 'already_in_match_or_call');
     const u = await this.userRow(userId);
     await this.d.canJoin?.(userId);
-    if (opts.sceneId !== null && this.d.scenes && !(await this.d.scenes.isActive(Number(opts.sceneId)))) throw new ServiceError(400, 'bad_scene');
+    // 장면은 그 사람의 대화 언어에서 보이는 것(공통 + 그 언어 특화)만 고를 수 있다
+    if (opts.sceneId !== null && this.d.scenes && !(await this.d.scenes.isAvailable(Number(opts.sceneId), u.language))) throw new ServiceError(400, 'bad_scene');
     if ((await this.d.wallet.balance(userId, 'CALL')) <= 0) throw new ServiceError(402, 'no_call_balance');
     const t: Ticket = { userId: String(userId), lang: u.language, sceneId: opts.sceneId, region: u.country };
     this.languages.add(u.language);
@@ -143,24 +141,22 @@ export class CallService {
   private async createPending(pair: Pair, now: number): Promise<string> {
     const a = Number(pair.a.userId);
     const b = Number(pair.b.userId);
-    const sceneId = pair.sceneId !== null ? Number(pair.sceneId) : ((await this.d.scenes?.randomActiveId()) ?? null);
+    const sceneId = pair.sceneId !== null ? Number(pair.sceneId) : ((await this.d.scenes?.randomId(pair.a.lang)) ?? null);
     const callId = crypto.randomUUID();
     // 공개 방송은 두 사람 모두 동의했을 때만
     const isPublic = Boolean(this.consent.get(a) && this.consent.get(b));
-    // 역할은 무작위로 나눈다
-    const [roleA, roleB] = crypto.randomInt(2) ? ['A', 'B'] : ['B', 'A'];
+    // 진상 · 응대 역할은 무작위로 나눈다
+    const [roleA, roleB]: SceneRole[] = crypto.randomInt(2) ? ['customer', 'staff'] : ['staff', 'customer'];
     const c = await this.d.db.query<{ id: string }>('INSERT INTO calls (public_id, scene_id, language, is_public) VALUES ($1, $2, $3, $4) RETURNING id', [callId, sceneId, pair.a.lang, isPublic]);
     await this.d.db.query('INSERT INTO call_participants (call_id, user_id, role) VALUES ($1, $2, $3), ($1, $4, $5)', [c.rows[0].id, a, roleA, b, roleB]);
     const sec = this.d.config.get('match_confirm_sec');
     this.pending.set(callId, { callId, pair, isPublic, confirmed: new Set(), deadline: now + sec * 1000 });
     this.where.set(a, { callId });
     this.where.set(b, { callId });
-    // 장면 이름 · 역할 · 상황은 대화 언어로 (두 사람의 대화 언어는 같다)
-    const scene = sceneId !== null ? await this.d.scenes?.get(sceneId, pair.a.lang) : null;
+    // 장면은 대화 언어로 (두 사람의 대화 언어는 같다). 진상 역할은 힌트만, 응대 역할은 첫 대사만 받는다
     for (const [uid, role] of [[a, roleA], [b, roleB]] as const) {
-      const mine = scene ? (role === 'A' ? scene.roleA : scene.roleB) : null;
-      const theirs = scene ? (role === 'A' ? scene.roleB : scene.roleA) : null;
-      this.d.notify(uid, { t: 'match', callId, sceneId, scene: scene ?? null, role, myRole: mine, otherRole: theirs, isPublic, confirmBy: now + sec * 1000 });
+      const scene = sceneId !== null ? ((await this.d.scenes?.forRole(sceneId, pair.a.lang, role)) ?? null) : null;
+      this.d.notify(uid, { t: 'match', callId, sceneId, scene, role, isPublic, confirmBy: now + sec * 1000 });
     }
     return callId;
   }

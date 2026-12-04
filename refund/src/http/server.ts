@@ -32,7 +32,7 @@ export interface ServerDeps {
   devAuth?: boolean;
 }
 
-type Handler = (ctx: { userId: number | null; body: any; params: string[]; url: URL }) => Promise<unknown>;
+type Handler = (ctx: { userId: number | null; body: any; params: string[]; url: URL; platform: string }) => Promise<unknown>;
 
 const LANGS = new Set(['ko', 'en', 'ja', 'es', 'pt']);
 
@@ -102,7 +102,8 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
     return { agreed: true };
   });
 
-  route('GET', '/v1/scenes', async ({ url }) => ({ scenes: await d.scenes.list(url.searchParams.get('locale') ?? 'en') }), false);
+  // 대화 언어에서 보이는 장면 25개 (공통 15 + 그 언어 특화 10)
+  route('GET', '/v1/scenes', async ({ url }) => ({ scenes: await d.scenes.list(url.searchParams.get('language') ?? url.searchParams.get('locale') ?? 'en') }), false);
 
   route('POST', '/v1/reports', async ({ userId, body }) =>
     d.safety.report(userId!, { callId: String(body?.call_id ?? ''), reason: String(body?.reason ?? ''), detail: body?.detail, targetRole: body?.target_role }));
@@ -120,8 +121,12 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
     return { ...u, balances: { callSec: call, watchSec: watch }, state: d.calls.state(userId!) };
   });
 
-  route('POST', '/v1/match/requests', async ({ userId, body }) =>
-    d.calls.requestMatch(userId!, { sceneId: body?.scene_id ? String(body.scene_id) : null, publicConsent: Boolean(body?.public_consent) }));
+  // 이용자끼리 통화는 허용된 플랫폼(기본 Android)에서만. 앱은 X-Client-Platform 헤더를 보낸다
+  const assertUserCallPlatform = (platform: string) => {
+    if (!d.config.get('user_call_platforms').includes(platform)) throw new ServiceError(403, 'platform_not_supported');
+  };
+
+  route('POST', '/v1/match/requests', async ({ userId, body, platform }) => (assertUserCallPlatform(platform), d.calls.requestMatch(userId!, { sceneId: body?.scene_id ? String(body.scene_id) : null, publicConsent: Boolean(body?.public_consent) })));
 
   route('DELETE', '/v1/match/requests/current', async ({ userId }) => ({ cancelled: await d.calls.cancelMatch(userId!) }));
 
@@ -161,7 +166,8 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
           return reply(400, { error: 'bad_json' });
         }
       }
-      reply(200, await hit.h({ userId, body, params: hit.match!.slice(1).map(decodeURIComponent), url }));
+      const platform = String(req.headers['x-client-platform'] ?? '').toLowerCase();
+      reply(200, await hit.h({ userId, body, params: hit.match!.slice(1).map(decodeURIComponent), url, platform }));
     } catch (e) {
       if (e instanceof ServiceError) return reply(e.status, { error: e.code });
       if (e instanceof AuthError) return reply(e.code === 'provider_not_configured' ? 503 : 401, { error: e.code });
