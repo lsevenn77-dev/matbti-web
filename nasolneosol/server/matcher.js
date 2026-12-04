@@ -65,7 +65,7 @@ export function buildGroup(entries, slots, anchor = null) {
   return { chosen, cnt, full: cnt.male >= slots.male && cnt.female >= slots.female };
 }
 
-/** 방을 만들 수 있으면 그 12명을, 아니면 null. 먼저 온 사람을 우선한다 */
+/** 방을 만들 수 있으면 그 인원(slots: 6:6 이면 12명, 3:3 이면 6명)을, 아니면 null. 먼저 온 사람을 우선한다 */
 export function formGroup(entries, slots) {
   for (const unit of unitsOf(entries)) {
     const g = buildGroup(entries, slots, unit[0]);

@@ -31,7 +31,7 @@ export const CHARACTERS = [
 export const DEFAULT_CONFIG = {
   configVersion: 'proto-0.1',
 
-  // [확정] 한 방 12명 / [설계 전제] 남 6 · 여 6
+  // [확정] 기본 방 12명 (남 6 · 여 6). 3:3 미니 모드는 GAME_MODES 에서 남 3 · 여 3
   slots: { male: 6, female: 6 },
 
   // [임시] 성인 기준. 가입 연령 정책은 미정 (결정 대기 11번)
@@ -49,7 +49,7 @@ export const DEFAULT_CONFIG = {
     freeRoam: 300, //           [확정] 자유 구경 5분
     introPerSpeaker: 60, //     자기소개 1인 1분
     introQnA: 60, //            소개 뒤 질문 받는 시간 1분 (발표자는 음성으로 답, 질문은 채팅)
-    introGap: 10, //            발표자 교대 (12명 × 10초 = 2분)
+    introGap: 10, //            발표자 교대 (12명 × 10초 = 2분, 3:3 미니는 1분)
     date2: 240, //              2차 데이트 4분 (반대 성별의 첫인상 선택)
     minigame: 150, //           데이트권 보물찾기 (남녀 전원)
     date3Pick: 150, //          3차 데이트 상대 지목 (데이트권 가진 사람이 차례로)
