@@ -1,0 +1,2 @@
+-keepclassmembers class com.refundplease.app.** { *** Companion; }
+-keepclasseswithmembers class com.refundplease.app.** { kotlinx.serialization.KSerializer serializer(...); }
