@@ -14,7 +14,10 @@ data class Session(
 )
 
 @Serializable
-data class Balances(val callSec: Int, val watchSec: Int)
+data class Balances(val callSec: Int, val watchSec: Int, val unlimitedWatch: Boolean = false)
+
+@Serializable
+data class AdultStatus(val method: String, val verified: Boolean, val rulesAgreed: Boolean, val rulesVersion: Int)
 
 @Serializable
 data class Me(
@@ -24,7 +27,53 @@ data class Me(
     val language: String,
     val status: String,
     val balances: Balances,
+    val adult: AdultStatus,
+    val watchingSession: String? = null,
 )
+
+/** 구경 목록 · 구경 화면의 장면 (첫 대사 · 힌트 없음) */
+@Serializable
+data class ListenerScene(val id: Long, val icon: String, val place: String, val roleCustomer: String, val roleStaff: String)
+
+@Serializable
+data class LiveItem(val callId: String, val scene: ListenerScene?, val listeners: Int, val elapsedSec: Int, val full: Boolean = false)
+
+@Serializable
+data class LiveList(val count: Int, val items: List<LiveItem>)
+
+@Serializable
+data class WatchStart(
+    val sessionId: String,
+    val callId: String,
+    val scene: ListenerScene?,
+    val listeners: Int,
+    val elapsedSec: Int,
+    /** 음성 트랙 a · b 가 어느 역할인지 (customer / staff) */
+    val speakers: Map<String, String>,
+    val unlimited: Boolean,
+    val remainingSec: Int? = null,
+    val heartbeatMs: Long = 5000,
+)
+
+@Serializable
+data class Product(
+    @SerialName("product_id") val productId: String,
+    val kind: String,
+    @SerialName("grant_sec") val grantSec: Int? = null,
+    val badge: String? = null,
+)
+
+@Serializable
+data class ProductList(val products: List<Product>)
+
+@Serializable
+data class BlockedUser(@SerialName("public_id") val publicId: String, val nickname: String)
+
+@Serializable
+data class BlockList(val blocks: List<BlockedUser>)
+
+@Serializable
+data class BlockResult(val blockedPublicId: String)
 
 /** 장면 목록 카드 (첫 대사 · 힌트 없음) */
 @Serializable
@@ -83,4 +132,7 @@ sealed interface ServerEvent {
     data class PublicStopped(val callId: String) : ServerEvent
     data class Error(val error: String, val callId: String?) : ServerEvent
     data class Voice(val raw: JsonObject) : ServerEvent
+    data class Listeners(val callId: String, val count: Int) : ServerEvent
+    data class WatchLease(val sessionId: String, val remainingSec: Int?, val ended: Boolean, val unlimited: Boolean) : ServerEvent
+    data class WatchEnd(val sessionId: String, val callId: String, val reason: String) : ServerEvent
 }

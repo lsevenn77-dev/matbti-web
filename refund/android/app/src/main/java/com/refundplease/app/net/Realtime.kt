@@ -40,6 +40,9 @@ fun parseServerEvent(text: String): ServerEvent? {
         "public_stopped" -> ServerEvent.PublicStopped(s("callId") ?: return null)
         "error" -> ServerEvent.Error(s("error") ?: "", s("callId"))
         "voice" -> ServerEvent.Voice(o)
+        "listeners" -> ServerEvent.Listeners(s("callId") ?: return null, i("count") ?: 0)
+        "watch_lease" -> ServerEvent.WatchLease(s("sessionId") ?: return null, i("remainingSec"), b("ended") ?: false, b("unlimited") ?: false)
+        "watch_end" -> ServerEvent.WatchEnd(s("sessionId") ?: return null, s("callId") ?: "", s("reason") ?: "")
         else -> null
     }
 }
@@ -64,6 +67,8 @@ class Realtime(private val base: String, private val http: OkHttpClient) {
     }
 
     fun heartbeat(callId: String): Boolean = ws?.send(buildJsonObject { put("t", "hb"); put("callId", callId) }.toString()) ?: false
+
+    fun watchHeartbeat(sessionId: String): Boolean = ws?.send(buildJsonObject { put("t", "whb"); put("sessionId", sessionId) }.toString()) ?: false
 
     fun close() {
         ws?.close(1000, null)

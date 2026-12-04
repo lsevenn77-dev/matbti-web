@@ -43,9 +43,10 @@ class Api(
         }
     }
 
-    suspend fun devLogin(language: String, country: String, grantCallSec: Int): Session =
+    /** 개발용 로그인. verified=false 면 본인인증 · 규칙 동의 화면부터 */
+    suspend fun devLogin(language: String, country: String, grantCallSec: Int, grantWatchSec: Int = 0, verified: Boolean = true): Session =
         call("POST", "/v1/auth/dev", buildJsonObject {
-            put("language", language); put("country", country); put("grantCallSec", grantCallSec)
+            put("language", language); put("country", country); put("grantCallSec", grantCallSec); put("grantWatchSec", grantWatchSec); put("verified", verified)
         }) { json.decodeFromString(it) }
 
     suspend fun refresh(refreshToken: String): Session =
@@ -72,6 +73,36 @@ class Api(
 
     suspend fun stopPublic(callId: String) = call("POST", "/v1/calls/$callId/public/stop", null) { }
 
-    suspend fun report(callId: String, reason: String) =
-        call("POST", "/v1/reports", buildJsonObject { put("call_id", callId); put("reason", reason) }) { }
+    suspend fun report(callId: String, reason: String, targetRole: String? = null) =
+        call("POST", "/v1/reports", buildJsonObject {
+            put("call_id", callId); put("reason", reason); targetRole?.let { put("target_role", it) }
+        }) { }
+
+    suspend fun block(callId: String, targetRole: String? = null): BlockResult =
+        call("POST", "/v1/blocks", buildJsonObject { put("call_id", callId); targetRole?.let { put("target_role", it) } }) { json.decodeFromString(it) }
+
+    suspend fun blocks(): List<BlockedUser> = call("GET", "/v1/blocks", null) { json.decodeFromString<BlockList>(it).blocks }
+
+    suspend fun unblock(publicId: String) = call("DELETE", "/v1/blocks/$publicId", null) { }
+
+    suspend fun live(language: String, sort: String): LiveList = call("GET", "/v1/live?language=$language&sort=$sort", null) { json.decodeFromString(it) }
+
+    suspend fun startWatch(callId: String): WatchStart = call("POST", "/v1/live/$callId/watch", null) { json.decodeFromString(it) }
+
+    suspend fun endWatch(sessionId: String) = call("POST", "/v1/watch/$sessionId/end", null) { }
+
+    suspend fun products(): List<Product> = call("GET", "/v1/store/products", null) { json.decodeFromString<ProductList>(it).products }
+
+    suspend fun rewardIntent() = call("POST", "/v1/ads/reward-intent", null) { }
+
+    suspend fun agreeRules(version: Int) = call("POST", "/v1/me/rules-agreement", buildJsonObject { put("version", version) }) { }
+
+    suspend fun verifyKr(token: String) = call("POST", "/v1/me/adult-verification", buildJsonObject { put("token", token) }) { }
+
+    suspend fun declareAge(birthYear: Int) =
+        call("POST", "/v1/me/adult-verification", buildJsonObject { put("method", "self_declared"); put("birth_year", birthYear) }) { }
+
+    suspend fun logout() = call("POST", "/v1/auth/logout", null) { }
+
+    suspend fun deleteAccount() = call("DELETE", "/v1/me", null) { }
 }

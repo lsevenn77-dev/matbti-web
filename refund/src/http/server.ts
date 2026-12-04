@@ -94,6 +94,21 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
     return d.auth.login(p, String(body?.credential ?? ''), { country: body?.country, language: body?.language, nickname: body?.nickname });
   }, false);
 
+  // 로그아웃: 이 계정의 리프레시 토큰을 모두 무효로
+  route('POST', '/v1/auth/logout', async ({ userId }) => {
+    await d.auth.logoutAll(userId!);
+    return { ok: true };
+  });
+
+  // 탈퇴: 계정을 탈퇴 상태로 바꾸고 로그인을 끊는다. 남은 유료 통화권은 소멸(약관 고지).
+  // 본인인증 CI 해시 · 차단 기록은 무료 통화권 중복 수령 · 제재 회피 방지를 위해 남긴다 (설계서 7절)
+  route('DELETE', '/v1/me', async ({ userId }) => {
+    if (d.calls.state(userId!)) throw new ServiceError(409, 'in_match_or_call');
+    await d.db.query(`UPDATE users SET status = 'deleted', deleted_at = now(), nickname = '탈퇴한 회원' WHERE id = $1`, [userId]);
+    await d.auth.logoutAll(userId!);
+    return { deleted: true };
+  });
+
   route('GET', '/v1/me/adult-verification', async ({ userId }) => d.adult.status(userId!));
 
   route('POST', '/v1/me/adult-verification', async ({ userId, body }) => {

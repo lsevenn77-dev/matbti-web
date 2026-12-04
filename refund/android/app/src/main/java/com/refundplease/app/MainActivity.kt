@@ -2,65 +2,81 @@ package com.refundplease.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.refundplease.app.ui.*
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(SystemBarStyle.dark(C.Bg.toArgb()), SystemBarStyle.dark(C.Bg.toArgb()))
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent {
-            RefundTheme {
-                val s by vm.state.collectAsStateWithLifecycle()
-                var reporting by remember { mutableStateOf(false) }
-                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                        when (val sc = s.screen) {
-                            Screen.Login -> LoginScreen(s.busy, vm::devLogin)
-                            Screen.Home -> HomeScreen(
-                                remainingSec = s.me?.balances?.callSec ?: 0,
-                                onFight = vm::openScenes,
-                                onWatch = vm::openWatch,
-                                onCharge = {}, // 인앱 결제(4차)에서 연결
-                                onSettings = {},
-                            )
-                            Screen.Scenes -> SceneListScreen(s.scenes, s.publicConsent, vm::setPublicConsent, { vm.startMatch(it) }, vm::goHome)
-                            is Screen.Waiting -> WaitingScreen(sc.scene, { vm.cancelMatch() })
-                            is Screen.Confirm -> ConfirmScreen(sc.scene, sc.isPublic, sc.confirmBy, sc.accepted, { vm.confirm(true) }, { vm.confirm(false) })
-                            is Screen.Call -> CallScreen(
-                                call = sc.call,
-                                level = 0f, // 음성 연결 뒤 실제 음량
-                                onMute = vm::toggleMute,
-                                onSpeaker = vm::toggleSpeaker,
-                                onToggleHints = vm::toggleHints,
-                                onStopPublic = { vm.stopPublic() },
-                                onReport = { reporting = true },
-                                onEnd = { vm.endCall() },
-                            )
-                            is Screen.Ended -> EndedScreen(onHome = vm::goHome, onAgain = vm::openScenes)
-                            Screen.Watch -> WatchPlaceholder(vm::goHome)
-                        }
-                        if (reporting) ReportDialog(onPick = { vm.report(it); reporting = false }, onDismiss = { reporting = false })
-                        Box(Modifier.align(Alignment.BottomCenter)) { ErrorBar(s.error, vm::clearError) }
-                    }
-                }
+        setContent { RefundTheme { App(vm) } }
+    }
+}
+
+@Composable
+fun App(vm: AppViewModel) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val me = s.me
+    val b = me?.balances
+    Box(Modifier.fillMaxSize().background(C.Bg).safeDrawingPadding()) {
+        when (val sc = s.screen) {
+            Screen.Login -> LoginScreen(s.busy, vm::socialLogin, vm::devLogin)
+            Screen.VerifyKr -> VerifyKrScreen(s.busy, { vm.verifyKr() })
+            Screen.AgeDeclare -> AgeDeclareScreen(s.busy) { vm.declareAge(it) }
+            Screen.Rules -> RulesScreen(s.busy, readOnly = me?.adult?.rulesAgreed == true, onAgree = { vm.agreeRules() }, onBack = vm::openSettings)
+            Screen.Home -> HomeScreen(
+                callSec = b?.callSec ?: 0, watchSec = b?.watchSec ?: 0, unlimitedWatch = b?.unlimitedWatch == true,
+                live = s.live, sort = s.sort,
+                onCharge = { vm.openCharge() }, onSettings = vm::openSettings, onFight = vm::openScenes,
+                onWatch = { vm.watch(it) }, onAi = vm::showAiNotice, onSort = { vm.setSort(it) },
+            )
+            Screen.Scenes -> ScenesScreen(s.scenes, s.publicConsent, vm::setPublicConsent, { vm.startMatch(it) }, vm::goHome)
+            is Screen.Waiting -> WaitingScreen(sc.scene, sc.since, s.publicConsent) { vm.cancelMatch() }
+            is Screen.Confirm -> ConfirmScreen(sc.scene, sc.isPublic, sc.confirmBy, sc.totalMs, sc.accepted, { vm.confirm(true) }, { vm.confirm(false) })
+            is Screen.Call -> {
+                CallScreen(sc.call, level = 0f, vm::toggleMute, vm::toggleSpeaker, vm::toggleHints, { vm.openReport(sc.call.callId) }, { vm.stopPublic() }, { vm.endCall() })
+                sc.call.reconnectingSince?.let { ReconnectOverlay(it, vm::retryConnection, { vm.reconnectTimedOut() }) }
             }
+            is Screen.Ended -> EndedScreen(sc.summary, vm::openScenes, vm::goHome, { vm.openReport(sc.summary.callId) }, { vm.openBlock(sc.summary.callId) })
+            Screen.OutOfBalance -> OutOfBalanceScreen({ vm.openCharge() }, vm::openWatchAd, vm::goHome)
+            is Screen.Spectate -> SpectateScreen(sc.watch, speakingRole = null, levels = emptyMap(), onBack = { vm.leaveWatch() }, onAd = vm::openWatchAd, onFight = vm::openScenes, onNext = { vm.nextRoom() }, onReport = vm::openSpectateReport, onLeave = { vm.leaveWatch() })
+            Screen.WatchAd -> WatchAdScreen(b?.watchSec ?: 0, PriceBook.of("watch_unlimited_monthly"), vm::goHome, { vm.watchAd() }, vm::openWatchPass)
+            Screen.WatchPass -> WatchPassScreen(PriceBook.of("watch_unlimited_monthly"), vm::goHome) { vm.buy("watch_unlimited_monthly") }
+            Screen.Charge -> ChargeScreen(b?.callSec ?: 0, b?.watchSec ?: 0, b?.unlimitedWatch == true, s.products, vm::goHome, vm::openWatchPass, vm::buy)
+            Screen.Settings -> SettingsScreen(me?.nickname ?: "", me?.adult?.method == "kr_identity" && me.adult.verified, me?.language ?: "en", b?.callSec ?: 0, b?.unlimitedWatch == true, null, vm::goHome, { vm.openCharge() }, vm::openWatchPass, { vm.openBlocked() }, vm::openRules, { vm.logout() }, vm::askDelete)
+            Screen.Blocked -> BlockedScreen(s.blocked, vm::openSettings) { vm.unblock(it) }
         }
+        when (val d = s.dialog) {
+            is Dialog.ReportCall -> ReportCallSheet({ r, block -> vm.report(d.callId, r, block) }, vm::closeDialog)
+            is Dialog.ReportSpectate -> ReportSpectateSheet(d.scene, { role, r -> vm.report(d.callId, r, false, role) }, vm::closeDialog)
+            is Dialog.BlockOnly -> BlockOnlySheet({ vm.block(d.callId) }, vm::closeDialog)
+            Dialog.DeleteAccount -> DeleteAccountSheet({ vm.deleteAccount() }, vm::closeDialog)
+            null -> Unit
+        }
+        s.toast?.let { t ->
+            LaunchedEffect(t) { delay(2800); vm.toast(null) }
+            Snackbar(Modifier.align(Alignment.BottomCenter).padding(12.dp), containerColor = C.Card, contentColor = C.Text) { Text(stringResource(t)) }
+        }
+    }
+    // 뒤로 가기: 통화 · 확인 중에는 막고(종료 버튼으로), 나머지는 메인으로
+    BackHandler(enabled = s.dialog != null || s.screen !in listOf(Screen.Home, Screen.Login) && s.screen !is Screen.Call && s.screen !is Screen.Confirm) {
+        if (s.dialog != null) vm.closeDialog() else if (s.screen is Screen.Spectate) vm.leaveWatch() else vm.goHome()
     }
 }

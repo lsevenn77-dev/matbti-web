@@ -39,6 +39,10 @@ android {
         compose = true
         buildConfig = true
     }
+    lint {
+        // ja · es · pt 화면 글자 번역은 다음 단계 (그전까지 영어로 보인다)
+        disable += "MissingTranslation"
+    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Robolectric 이 Android 런타임을 받을 저장소 (Maven Central 요청 제한 회피)
