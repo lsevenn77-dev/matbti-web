@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=49" />
+  <link rel="stylesheet" href="/style.css?v=50" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body>
@@ -135,7 +135,7 @@
             <img class="hero-logo" src="/img/logo.webp" alt="나솔너솔" />
             <p class="hero-tag">나도 솔로, 너도 솔로</p>
             <div class="wait-box">
-              <div class="wait-title">게임 대기 현황</div>
+              <div class="wait-title">게임 대기 현황 <span id="wait-mode"></span></div>
               <div class="wait-counts">
                 <span class="m"><i aria-hidden="true">👤</i> 남자 <b><span id="q-male">0</span>/<span id="q-male-need">6</span></b></span>
                 <span class="f"><i aria-hidden="true">👤</i> 여자 <b><span id="q-female">0</span>/<span id="q-female-need">6</span></b></span>
@@ -146,6 +146,10 @@
           <div class="hero-actions">
             <div class="party-bar" id="party-bar"></div>
             <label id="server-label" hidden>게임 서버 <select id="game-server" aria-label="게임 서버"></select></label>
+            <div class="mode-pick" id="mode-pick" role="group" aria-label="게임 모드">
+              <button type="button" data-mode="full"><b>6:6</b><small>오리지널</small></button>
+              <button type="button" data-mode="mini"><b>3:3</b><small>미니</small></button>
+            </div>
             <button type="button" class="enter-btn" id="btn-queue"><span aria-hidden="true">🎮</span> 게임 입장</button>
             <div class="mic-check" id="mic-check" hidden>
               <span class="mic-status" id="mic-status">🎙 자기소개·데이트는 목소리로 대화해요</span>
@@ -158,7 +162,7 @@
         <div class="pcard-lg steps">
           <div class="steps-title">✨ 게임 진행 방식</div>
           <ol class="steps-list">
-            <li><i aria-hidden="true">👥</i><b>입장</b><span>남녀 6명씩 12명이 모이면 바로 시작해요.</span></li>
+            <li><i aria-hidden="true">👥</i><b>입장</b><span>6:6 오리지널(12명) 또는 3:3 미니(6명)를 골라 모이면 바로 시작해요.</span></li>
             <li><i aria-hidden="true">💗</i><b>인연 찾기</b><span>첫인상·데이트·자기소개로 서로를 알아가요.</span></li>
             <li><i aria-hidden="true">💌</i><b>최종 선택</b><span>마음에 드는 상대를 골라요.</span></li>
             <li><i aria-hidden="true">💬</i><b>메시지</b><span>서로 선택한 상대와 메시지를 주고받아요.</span></li>
@@ -386,7 +390,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=67"></script>
+  <script type="module" src="/app.js?v=69"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
 </body>
 </html>

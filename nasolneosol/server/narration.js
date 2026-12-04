@@ -41,7 +41,8 @@ export function narrate(room, event, data = {}) {
 
   if (event === 'phase') {
     const ph = data.phase;
-    if (ph === 'intro') out.push(pickOne(rng, ['오늘, 열두 명의 솔로가 | **인연마을**에 모였다', '설렘 반, 긴장 반… | 열두 명의 솔로, **인연마을** 입성']));
+    const cnt = room.participants?.size === 6 ? '여섯' : '열두'; // 3:3 미니 방은 6명
+    if (ph === 'intro') out.push(pickOne(rng, [`오늘, ${cnt} 명의 솔로가 | **인연마을**에 모였다`, `설렘 반, 긴장 반… | ${cnt} 명의 솔로, **인연마을** 입성`]));
     if (ph === 'firstVote') out.push(pickOne(rng, ['첫인상 선택… | 단 **1분**이면 충분하다?!', '첫인상, | 과연 **누구에게** 마음이 갔을까']));
     if (ph === 'date1' || ph === 'date2') {
       const groups = room.dates[ph] ?? [];
@@ -88,7 +89,10 @@ export function narrate(room, event, data = {}) {
       const pair = ([a, b]) => `${A(a)}·${A(b)}`;
       if (n >= 3) out.push(`이게 무슨 일이죠?! | 최종 커플이 무려 **${n}쌍!!**`);
       else if (n === 2) out.push(named ? `최종 커플 **2쌍** 탄생!! | ${room.matches.map(pair).join(', ')} **축하합니다**` : '최종 커플 **2쌍** 탄생!! | 축하합니다');
-      else if (n === 1) out.push(named ? `열두 명 중 **단 1쌍**… | ${pair(room.matches[0])}, **최종 커플 탄생!!**` : '열두 명 중 **단 1쌍**… | 최종 커플 **탄생!!**');
+      else if (n === 1) {
+        const cnt = room.participants?.size === 6 ? '여섯' : '열두';
+        out.push(named ? `${cnt} 명 중 **단 1쌍**… | ${pair(room.matches[0])}, **최종 커플 탄생!!**` : `${cnt} 명 중 **단 1쌍**… | 최종 커플 **탄생!!**`);
+      }
       else out.push('오늘 밤 인연마을… | **아무도 웃지 못했다**');
     }
   }

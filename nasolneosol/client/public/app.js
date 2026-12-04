@@ -401,6 +401,12 @@ function showLobby(status) {
   $('#btn-edit-2').hidden = false;
   $('#btn-delete-account').hidden = false;
   if (status) {
+    // 게임 모드 (6:6 오리지널 / 3:3 미니): 대기 중이면 대기 중인 모드, 아니면 고른 모드의 대기 인원을 보여 준다
+    st.queueStatus = status;
+    if (status.inQueue && status.mode) st.mode = status.mode;
+    const ms = !status.inQueue && status.modes?.[gameMode()];
+    if (ms) status = { ...status, male: ms.male, female: ms.female, need: ms.need, more: null };
+    renderModePick(status);
     $('#q-male').textContent = status.male;
     $('#q-female').textContent = status.female;
     $('#q-male-need').textContent = status.need.male;
@@ -424,7 +430,7 @@ function showLobby(status) {
         ? `대기 중이야. ${parts.join(', ')} 더 오면 시작해.${others > 0 ? ` (나이 조건이 안 맞는 대기자 ${others}명은 다른 방)` : ''}`
         : '곧 시작해!';
     } else {
-      $('#queue-msg').textContent = need <= 0 ? `${G[mine]} 자리는 다 찼어. 대기하면 다음 방에 들어가.` : '12명이 모이면 바로 시작해. (선착순 · 나이 조건이 서로 맞는 사람끼리)';
+      $('#queue-msg').textContent = need <= 0 ? `${G[mine]} 자리는 다 찼어. 대기하면 다음 방에 들어가.` : `${status.need.male + status.need.female}명이 모이면 바로 시작해. (선착순 · 나이 조건이 서로 맞는 사람끼리)`;
     }
   }
   renderWallet();
@@ -1062,9 +1068,41 @@ async function refreshServerStatus() {
   setTimeout(refreshServerStatus,5000+Math.random()*4000);
 }
 refreshServerStatus();
+// 게임 모드 고르기 (기기에 기억)
+function gameMode() {
+  if (!st.mode) {
+    try {
+      st.mode = localStorage.getItem('nsns_mode') === 'mini' ? 'mini' : 'full';
+    } catch {
+      st.mode = 'full';
+    }
+  }
+  return st.mode;
+}
+function renderModePick(status) {
+  const mode = gameMode();
+  for (const b of document.querySelectorAll('#mode-pick [data-mode]')) {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.disabled = !!status?.inQueue && !on; // 대기 중에는 모드를 바꿀 수 없다 (대기 취소 후 변경)
+  }
+  $('#wait-mode').textContent = `· ${mode === 'mini' ? '3:3 미니' : '6:6 오리지널'}`;
+}
+for (const b of document.querySelectorAll('#mode-pick [data-mode]')) {
+  b.addEventListener('click', () => {
+    if (st.queueStatus?.inQueue) return;
+    st.mode = b.dataset.mode;
+    try {
+      localStorage.setItem('nsns_mode', st.mode);
+    } catch {}
+    if (st.queueStatus) showLobby(st.queueStatus);
+    else renderModePick(null);
+  });
+}
 $('#btn-queue').addEventListener('click', () => {
   const joining = !$('#btn-queue').dataset.in;
-  sendWs({ t: joining ? 'queue.join' : 'queue.leave' });
+  sendWs(joining ? { t: 'queue.join', mode: gameMode() } : { t: 'queue.leave' });
   // 입장할 때 마이크를 아직 허용하지 않았으면 대기실에서 미리 묻는다 (허용만 받고 바로 끈다)
   if (joining && realVoice()) {
     voice.enabled = true;
@@ -1072,7 +1110,7 @@ $('#btn-queue').addEventListener('click', () => {
   }
 });
 $('#btn-bots').addEventListener('click', async () => {
-  if (!$('#btn-queue').dataset.in) sendWs({ t: 'queue.join' });
+  if (!$('#btn-queue').dataset.in) sendWs({ t: 'queue.join', mode: gameMode() });
   setTimeout(() => fetch('/api/dev/fill-bots', { method: 'POST' }), 300);
 });
 
@@ -2222,6 +2260,8 @@ function pcard(p, { sel = false, off = false, tag = '' } = {}) {
   return `<div class="pcard${sel ? ' sel' : ''}${off ? ' off' : ''}" data-pid="${p.id}">${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<img src="${esc(p.photoUrl)}" alt="${esc(p.alias)} 프로필 사진" loading="lazy" /><div>${esc(p.alias)}</div></div>`;
 }
 
+/** 초 → '2분', '1분 30초' */
+const mins = (sec) => (sec % 60 ? (sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`) : `${sec / 60}분`);
 function renderPanel() {
   const v = st.view;
   const el = $('#panel');
@@ -2332,12 +2372,12 @@ function renderIntro(stage) {
       return `<div class="box"><h3>❓ 질문 시간 · 채팅으로 온 질문에 말로 답해 줘 (모의)</h3>
         <button class="btn primary" id="btn-intro-done">질문 받기 마치기</button></div>`;
     }
-    return `<div class="box"><h3>🎙 내 차례 · 1분 자기소개 (모의)</h3>
-      <p class="muted small">하는 일 · 사는 동네 · 주말 · 이상형. 끝나면 1분 질문 시간이 이어져.</p><button class="btn primary" id="btn-intro-done">소개 마치기 → 질문 받기</button></div>`;
+    return `<div class="box"><h3>🎙 내 차례 · ${mins(v.settings.introSec ?? 60)} 자기소개 (모의)</h3>
+      <p class="muted small">하는 일 · 사는 동네 · 주말 · 이상형. 끝나면 ${mins(v.settings.qnaSec ?? 60)} 질문 시간이 이어져.</p><button class="btn primary" id="btn-intro-done">소개 마치기 → 질문 받기</button></div>`;
   }
   if (!it.speakerId) return `<div class="box"><h3>다음 발표자 준비 중…</h3></div>`;
   if (it.qna) return `<div class="box"><p><b>❓ 질문 시간!</b> ${esc(name(it.speakerId))}에게 궁금한 걸 아래 채팅으로 물어봐.</p></div>`;
-  return `<div class="box"><p>${esc(name(it.speakerId))}의 소개를 듣는 중. 소개가 끝나면 1분 질문 시간이 있어.</p></div>`;
+  return `<div class="box"><p>${esc(name(it.speakerId))}의 소개를 듣는 중. 소개가 끝나면 ${mins(v.settings.qnaSec ?? 60)} 질문 시간이 있어.</p></div>`;
 }
 
 // ───────────── 3차 데이트 사다리타기 ─────────────

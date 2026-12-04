@@ -145,6 +145,25 @@ export const PRESETS = {
   threeDates: { randomDate: { enabled: false } },
 };
 
+/**
+ * 게임 모드 (대기실에서 고른다). 진행 방식은 같고 인원만 다르다.
+ * 3:3 미니는 사람이 적은 대신 자기소개를 1인 2분 → 3분으로 (말하기 +1분, 질문 시간은 같음)
+ */
+export const GAME_MODES = {
+  full: { label: '6:6 오리지널', slots: { male: 6, female: 6 } },
+  mini: { label: '3:3 미니', slots: { male: 3, female: 3 }, introExtraSec: 60 },
+};
+export const modeOf = (m) => (Object.hasOwn(GAME_MODES, String(m)) ? m : 'full');
+/** 서버 기본 설정 + 모드 → 그 모드 방의 설정 */
+export function modeConfig(base, mode) {
+  const m = GAME_MODES[modeOf(mode)];
+  return makeConfig(base, {
+    mode: modeOf(mode),
+    slots: m.slots,
+    durations: { introPerSpeaker: base.durations.introPerSpeaker + (m.introExtraSec ?? 0) },
+  });
+}
+
 function deepMerge(base, over) {
   if (!over || typeof over !== 'object') return base;
   const out = Array.isArray(base) ? [...base] : { ...base };

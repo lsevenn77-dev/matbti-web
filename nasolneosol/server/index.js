@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { makeConfig, PRESETS, estimateMinutes } from './config.js';
+import { makeConfig, PRESETS, estimateMinutes, GAME_MODES, modeOf, modeConfig } from './config.js';
 import { RoomWorker } from './room-worker-client.js';
 import { makeGate } from './capacity.js';
 import { Room } from './room.js';
@@ -97,6 +97,8 @@ export function createServer(opts = {}) {
   let roomSeq = 0;
   let botSeq = 0;
   const size = config.slots.male + config.slots.female;
+  // 모드별 방 설정 (6:6 오리지널 / 3:3 미니). 서버 수용 인원 계산(size)은 큰 방 기준으로 보수적으로 센다
+  const modeCfg = Object.fromEntries(Object.keys(GAME_MODES).map((m) => [m, m === 'full' ? { ...config, mode: 'full' } : modeConfig(config, m)]));
   const managed = env.CAPACITY_MANAGED === '1';
   const ids = managed ? (env.GAME_SERVERS || '1,2').split(',').map(x=>x.trim()) : ['1'];
   if (new Set(ids).size !== ids.length || ids.some(id=>!/^\d{1,4}$/.test(id))) throw new Error('Invalid GAME_SERVERS');
@@ -204,15 +206,24 @@ export function createServer(opts = {}) {
   }
 
   function queueStatus(userId) {
-    const g = { male: 0, female: 0 };
-    const selected = queue.find(q=>q.userId===userId)?.serverId ?? first;
-    const entries = queueEntries().filter(q=>(q.serverId ?? first)===selected);
-    for (const q of entries) g[q.gender]++;
+    const mine = queue.find(q=>q.userId===userId);
+    const selected = mine?.serverId ?? first;
+    const mode = modeOf(mine?.mode);
+    const all = queueEntries().filter(q=>(q.serverId ?? first)===selected);
+    // 모드별 대기 인원 (대기실에서 고른 모드의 숫자를 보여 준다)
+    const modes = {};
+    for (const m of Object.keys(GAME_MODES)) {
+      const c = { male: 0, female: 0 };
+      for (const q of all) if (modeOf(q.mode) === m) c[q.gender]++;
+      modes[m] = { ...c, need: modeCfg[m].slots, label: GAME_MODES[m].label };
+    }
+    const entries = all.filter((q) => modeOf(q.mode) === mode);
+    const g = { male: modes[mode].male, female: modes[mode].female };
     const me = entries.find((q) => q.userId === userId);
-    const st = { serverId: selected, serverStatus: capacity(selected).status, inQueue: !!me, male: g.male, female: g.female, need: config.slots, total: { ...g } };
+    const st = { serverId: selected, serverStatus: capacity(selected).status, inQueue: !!me, mode, modes, male: g.male, female: g.female, need: modeCfg[mode].slots, total: { ...g } };
     if (me) {
       // 내 나이 조건과 서로 맞는 사람만 센 인원과 남은 인원
-      const n = needFor(entries, config.slots, me);
+      const n = needFor(entries, modeCfg[mode].slots, me);
       st.male = n.matched.male;
       st.female = n.matched.female;
       st.more = { male: n.male, female: n.female };
@@ -220,13 +231,14 @@ export function createServer(opts = {}) {
     return st;
   }
 
-  function joinQueue(user, serverId=first) {
+  function joinQueue(user, serverId=first, mode='full') {
+    mode = modeOf(mode);
     if (!gates.has(serverId)) return send(user.id,{t:"queueError",error:"서버를 다시 선택해 줘"});
     if (userRoom.has(user.id) || queue.some((q) => q.userId === user.id)) return;
     const party = partyOf(user.id);
     if (needsBirthDate(user)) return send(user.id, { t: 'queueError', error: BIRTH_MSG, needBirthDate: true });
     refreshAge(user);
-    if (party) return joinQueueParty(user, party, serverId);
+    if (party) return joinQueueParty(user, party, serverId, mode);
     const blocked = leaveBlockMsg(user);
     if (blocked) return send(user.id, { t: 'queueError', error: blocked });
     const gate = capacity(serverId);
@@ -236,13 +248,13 @@ export function createServer(opts = {}) {
       const adLeft = entryStatus(user).adCanWatch;
       return send(user.id, { t: 'queueError', noEntry: true, adLeft, error: adLeft ? `오늘 입장을 다 썼어. 광고를 보면 1회 더 입장할 수 있어 (오늘 ${adLeft}번 남음)` : '오늘 입장을 다 썼어. 내일 다시 와 줘!' });
     }
-    queue.push({ serverId, userId: user.id, gender: user.profile.gender, at: Date.now() });
+    queue.push({ serverId, mode, userId: user.id, gender: user.profile.gender, at: Date.now() });
     tryFormRoom();
     broadcastQueue();
   }
 
   /** 동반 입장: 일행 모두 조건이 될 때만 함께 대기열에 넣는다 */
-  function joinQueueParty(user, party, serverId) {
+  function joinQueueParty(user, party, serverId, mode = 'full') {
     const err = (m) => send(user.id, { t: 'queueError', error: m, party: true });
     for (const id of party.members) {
       const u = store.get(id);
@@ -250,7 +262,7 @@ export function createServer(opts = {}) {
       if (!u) return err('함께 입장하는 친구를 찾을 수 없어');
       if (userRoom.has(id)) return err('함께 입장하는 친구가 아직 게임 중이야');
       if (!u.isBot && !isOnline(id)) return err('함께 입장하는 친구가 접속해 있지 않아');
-      if (queue.some(q => q.userId === id && (q.serverId !== serverId || q.partyId !== party.id))) return err('함께 입장하는 친구가 다른 대기열에 있어');
+      if (queue.some(q => q.userId === id && (q.serverId !== serverId || q.partyId !== party.id || modeOf(q.mode) !== mode))) return err('함께 입장하는 친구가 다른 대기열에 있어');
       if (needsBirthDate(u)) return err(id === user.id ? BIRTH_MSG : '함께 입장하는 친구가 아직 생년월일을 입력하지 않았어');
       refreshAge(u);
       const blocked = leaveBlockMsg(u, id === user.id ? '' : '함께 입장하는 친구가 ');
@@ -265,7 +277,7 @@ export function createServer(opts = {}) {
     const at = Date.now();
     for (const id of party.members) {
       if (queue.some((q) => q.userId === id)) continue;
-      queue.push({ serverId, userId: id, gender: store.get(id).profile.gender, at, partyId: party.id });
+      queue.push({ serverId, mode, userId: id, gender: store.get(id).profile.gender, at, partyId: party.id });
     }
     tryFormRoom();
     broadcastQueue();
@@ -383,12 +395,16 @@ export function createServer(opts = {}) {
     for (const id of ids) tryServer(id);
   }
   function tryServer(serverId) {
+    for (const mode of Object.keys(GAME_MODES)) tryServerMode(serverId, mode);
+  }
+  function tryServerMode(serverId, mode) {
+    const config = modeCfg[mode];
     if (capacity(serverId, 0, true).reason) return;
     // 선착순 + 나이 조건: 방 안의 모든 남녀 쌍이 서로의 나이 범위 안에 들어야 한다
     // 입장권이 남아 있는 사람만 (대기 중에 날짜가 바뀌는 등)
     const ok = (id) => { const u = store.get(id); return !!u && canEnter(u) && !leaveState(u).blockedUntil; };
     // 동반 입장 일행은 한 명이라도 입장권이 없으면 일행 전체를 이번 방 후보에서 뺀다
-    const group = formGroup(queueEntries().filter(q=>(q.serverId ?? first)===serverId).filter((q) => (q.partyId ? queue.filter((x) => x.partyId === q.partyId).every((x) => ok(x.userId)) : ok(q.userId))), config.slots);
+    const group = formGroup(queueEntries().filter(q=>(q.serverId ?? first)===serverId && modeOf(q.mode)===mode).filter((q) => (q.partyId ? queue.filter((x) => x.partyId === q.partyId).every((x) => ok(x.userId)) : ok(q.userId))), config.slots);
     if (!group) return;
     const ids = new Set(group.map((c) => c.userId));
     const chosen = queue.filter((q) => ids.has(q.userId));
@@ -1346,6 +1362,7 @@ export function createServer(opts = {}) {
           estimateMinutes: estimateMinutes(config),
           dateRounds: config.randomDate.enabled ? 4 : 3,
           slots: config.slots,
+          modes: Object.fromEntries(Object.entries(GAME_MODES).map(([m, x]) => [m, { label: x.label, slots: modeCfg[m].slots, minutes: estimateMinutes(modeCfg[m]) }])),
           minAge: config.minAge,
           adultConsentText: ADULT_CONSENT_TEXT,
           voice: rtVoice ? 'sfu' : 'mock',
@@ -1377,16 +1394,18 @@ export function createServer(opts = {}) {
           lo = Math.max(lo, pf.age - (Number.isInteger(pf.ageDown) ? pf.ageDown : 99));
           hi = Math.min(hi, pf.age + (Number.isInteger(pf.ageUp) ? pf.ageUp : 99));
         }
+        // 사람 대기자가 고른 모드에 맞춰 채운다 (여러 모드면 먼저 온 사람 기준)
+        const mode = modeOf(humans[0]?.mode);
         const g = { male: 0, female: 0 };
-        for (const q of queue) g[q.gender]++;
+        for (const q of queue) if (modeOf(q.mode) === mode) g[q.gender]++;
         for (const gender of ['male', 'female']) {
-          for (let i = g[gender]; i < config.slots[gender]; i++) {
+          for (let i = g[gender]; i < modeCfg[mode].slots[gender]; i++) {
             const n = ++botSeq;
             const prof = botProfile(gender, n);
             if (lo <= hi) prof.age = lo + Math.floor(Math.random() * (hi - lo + 1));
             prof.photoUrl = store.savePhoto(botPhotoSvg(prof.botLabel, n), 'image/svg+xml');
             const bot = store.createUser(prof, { isBot: true });
-            queue.push({ userId: bot.id, gender, at: Date.now() });
+            queue.push({ userId: bot.id, mode, gender, at: Date.now() });
           }
         }
         tryFormRoom();
@@ -1468,7 +1487,7 @@ export function createServer(opts = {}) {
         }
         return;
       }
-      if (msg.t === 'queue.join') return joinQueue(user, msg.serverId);
+      if (msg.t === 'queue.join') return joinQueue(user, msg.serverId, msg.mode);
       if (msg.t === 'queue.leave') return leaveQueue(user.id);
       if (msg.t === 'party.invite' || msg.t === 'party.respond' || msg.t === 'party.leave') {
         try {

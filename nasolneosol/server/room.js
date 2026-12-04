@@ -55,7 +55,8 @@ export class Room {
         gender: g,
         slotIndex: idx,
         alias: ALIASES[g][idx],
-        characterId: CHARACTERS[slot % CHARACTERS.length].id,
+        // 캐릭터는 성별마다 고정 6개 (남 c01~c06, 여 c07~c12). 3:3 방은 앞의 3개씩
+        characterId: CHARACTERS[((g === 'male' ? 0 : 6) + idx) % CHARACTERS.length].id,
         profile: m.profile, // 비공개 필드 포함 — viewFor 에서만 걸러서 내보낸다
         // 꾸미기: 서버(index.js)가 산 것만 걸러서 넘긴다 (styleForRoom). 시험 등에서 직접 만들면 프로필 값 그대로
         style: m.style ?? (m.profile.style ? { name: m.profile.style.name, chat: m.profile.style.chat } : null),
@@ -946,6 +947,9 @@ export class Room {
         profileReveal: this.cfg.profileReveal,
         allowAbstain: this.cfg.firstVote.allowAbstain,
         contactExchange: this.cfg.contactExchange.enabled,
+        mode: this.cfg.mode ?? 'full',
+        introSec: this.cfg.durations.introPerSpeaker, // 자기소개 1인 말하기 시간 (3:3 미니는 더 김)
+        qnaSec: this.cfg.durations.introQnA ?? 0,
       },
     };
 
