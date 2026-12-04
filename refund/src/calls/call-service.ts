@@ -19,6 +19,7 @@ export type Notify = (userId: number, msg: Record<string, unknown>) => void;
 export interface VoiceSfu {
   sync(userId: string, perm: VoicePerm): void;
   handle(userId: string, msg: unknown, perm?: VoicePerm): void;
+  drop(userId: string): void;
   dropRoom(roomId: string): void;
 }
 
@@ -35,6 +36,8 @@ export class ServiceError extends Error {
 interface Pending {
   callId: string;
   pair: Pair;
+  sceneId: number | null;
+  roles: [SceneRole, SceneRole];
   isPublic: boolean;
   confirmed: Set<number>;
   deadline: number;
@@ -43,8 +46,24 @@ interface Pending {
 interface Live {
   callId: string;
   users: [number, number];
+  /** users 와 같은 순서의 역할 */
+  roles: [SceneRole, SceneRole];
+  sceneId: number | null;
+  lang: string;
+  startedAt: number;
   isPublic: boolean;
   listeners: Set<number>;
+}
+
+/** 구경 목록에 쓰는 진행 중 공개 통화 */
+export interface LiveCallInfo {
+  callId: string;
+  sceneId: number | null;
+  lang: string;
+  users: [number, number];
+  roles: [SceneRole, SceneRole];
+  listeners: number;
+  startedAt: number;
 }
 
 export interface CallServiceDeps {
@@ -59,6 +78,8 @@ export interface CallServiceDeps {
   scenes?: Pick<Scenes, 'isAvailable' | 'randomId' | 'forRole'>;
   /** 매칭 전에 성인 확인 · 이용 규칙 동의를 확인한다 */
   canJoin?: (userId: number) => Promise<void>;
+  /** 공개 방송이 끝났을 때(통화 종료 · 공개 중단): 구경 중인 사람들을 정리한다 */
+  onPublicClosed?: (callId: string, reason: 'call_ended' | 'public_stopped') => void;
   log?: Pick<Console, 'warn' | 'error'>;
 }
 
@@ -150,7 +171,7 @@ export class CallService {
     const c = await this.d.db.query<{ id: string }>('INSERT INTO calls (public_id, scene_id, language, is_public) VALUES ($1, $2, $3, $4) RETURNING id', [callId, sceneId, pair.a.lang, isPublic]);
     await this.d.db.query('INSERT INTO call_participants (call_id, user_id, role) VALUES ($1, $2, $3), ($1, $4, $5)', [c.rows[0].id, a, roleA, b, roleB]);
     const sec = this.d.config.get('match_confirm_sec');
-    this.pending.set(callId, { callId, pair, isPublic, confirmed: new Set(), deadline: now + sec * 1000 });
+    this.pending.set(callId, { callId, pair, sceneId, roles: [roleA, roleB], isPublic, confirmed: new Set(), deadline: now + sec * 1000 });
     this.where.set(a, { callId });
     this.where.set(b, { callId });
     // 장면은 대화 언어로 (두 사람의 대화 언어는 같다). 진상 역할은 힌트만, 응대 역할은 첫 대사만 받는다
@@ -198,7 +219,7 @@ export class CallService {
     const b = Number(p.pair.b.userId);
     const [ba, bb] = await Promise.all([this.d.wallet.balance(a, 'CALL'), this.d.wallet.balance(b, 'CALL')]);
     this.billing.open(p.callId, { userId: a, budgetSec: ba }, { userId: b, budgetSec: bb }, now);
-    this.live.set(p.callId, { callId: p.callId, users: [a, b], isPublic: p.isPublic, listeners: new Set() });
+    this.live.set(p.callId, { callId: p.callId, users: [a, b], roles: p.roles, sceneId: p.sceneId, lang: p.pair.a.lang, startedAt: now, isPublic: p.isPublic, listeners: new Set() });
     await this.d.matcher.exclude(String(a), String(b), this.d.config.get('rematch_cooldown_min') * 60_000);
     const notice = this.d.config.get('call_start_notice');
     for (const uid of [a, b]) {
@@ -267,17 +288,57 @@ export class CallService {
     l.isPublic = false;
     await this.d.db.query('UPDATE calls SET is_public = false WHERE public_id = $1', [callId]);
     this.syncVoice(callId);
-    for (const uid of [...l.users, ...l.listeners]) this.d.notify(uid, { t: 'public_stopped', callId });
+    for (const uid of l.users) this.d.notify(uid, { t: 'public_stopped', callId });
+    this.d.onPublicClosed?.(callId, 'public_stopped');
+    for (const uid of [...l.listeners]) this.removeListener(callId, uid);
+  }
+
+  /** 구경 서비스가 만들어진 뒤 연결한다 */
+  setOnPublicClosed(fn: CallServiceDeps['onPublicClosed']): void {
+    this.d.onPublicClosed = fn;
+  }
+
+  /** 진행 중인 공개 통화 (그 언어) */
+  liveCalls(lang: string): LiveCallInfo[] {
+    return [...this.live.values()]
+      .filter((l) => l.isPublic && l.lang === lang)
+      .map((l) => ({ callId: l.callId, sceneId: l.sceneId, lang: l.lang, users: l.users, roles: l.roles, listeners: l.listeners.size, startedAt: l.startedAt }));
+  }
+
+  liveCall(callId: string): LiveCallInfo | null {
+    const l = this.live.get(callId);
+    return l ? { callId, sceneId: l.sceneId, lang: l.lang, users: l.users, roles: l.roles, listeners: l.listeners.size, startedAt: l.startedAt } : null;
+  }
+
+  private notifyListenerCount(l: Live): void {
+    for (const uid of [...l.users, ...l.listeners]) this.d.notify(uid, { t: 'listeners', callId: l.callId, count: l.listeners.size });
+  }
+
+  /** 청취자 추가: SFU 에서 두 사람의 음성을 구독하게 한다 (청취자는 송출 권한 없음) */
+  addListener(callId: string, userId: number): void {
+    const l = this.live.get(callId);
+    if (!l || !l.isPublic) throw new ServiceError(404, 'no_public_call');
+    l.listeners.add(userId);
+    this.syncVoice(callId);
+    this.notifyListenerCount(l);
+  }
+
+  removeListener(callId: string, userId: number): void {
+    const l = this.live.get(callId);
+    if (!l || !l.listeners.delete(userId)) return;
+    this.d.voice?.drop(String(userId));
+    this.notifyListenerCount(l);
   }
 
   private onEnded(callId: string, reason: EndReason): void {
     const l = this.live.get(callId);
     if (!l) return;
     this.live.delete(callId);
-    for (const uid of [...l.users, ...l.listeners]) {
+    for (const uid of l.users) {
       if (this.where.get(uid)?.callId === callId) this.where.delete(uid);
       this.d.notify(uid, { t: 'call_end', callId, reason });
     }
+    if (l.isPublic) this.d.onPublicClosed?.(callId, 'call_ended');
     this.d.voice?.dropRoom(callId);
   }
 
@@ -301,6 +362,7 @@ export class CallService {
 
   /** 진행 중인 통화 (신고 · 차단에서 씀) */
   info(callId: string): { users: [number, number]; isPublic: boolean; listeners: number } | null {
+    // 구경 목록 · 신고에서 쓴다
     const l = this.live.get(callId);
     return l ? { users: l.users, isPublic: l.isPublic, listeners: l.listeners.size } : null;
   }

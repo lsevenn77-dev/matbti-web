@@ -14,6 +14,7 @@ import { SocialAuth } from './auth/providers.ts';
 import { AdultService, UnconfiguredVerifier, type IdentityVerifier } from './auth/adult.ts';
 import { Scenes } from './scenes/scenes.ts';
 import { Safety } from './safety/safety.ts';
+import { WatchService } from './watch/watch.ts';
 // @ts-expect-error 나솔너솔에서 가져온 JS 모듈 (타입 없음)
 import { RealtimeVoice, loadSfuConfig } from './voice/realtime-voice.js';
 
@@ -57,9 +58,10 @@ export async function createApp(o: AppOptions) {
   const list = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   const social = new SocialAuth({ appleAudiences: list(env.APPLE_AUDIENCES), googleAudiences: list(env.GOOGLE_AUDIENCES), kakaoAppId: env.KAKAO_APP_ID || undefined }, o.fetcher);
   const auth = new AuthService(o.db, tokens, social);
+  const watch = new WatchService({ db: o.db, wallet, calls, scenes, config, notify: (u, m) => hub.send(u, m), canJoin: (u) => adult.assertCanJoin(u), log });
   const safety = new Safety(o.db, calls, matcher, config, (m, d) => log.warn(`[운영자 알림] ${m}`, d));
   await safety.restoreBlocks();
-  const server = createServer({ db: o.db, wallet, tokens, config, calls, auth, adult, scenes, safety, devAuth: o.devAuth }, hub);
+  const server = createServer({ db: o.db, wallet, tokens, config, calls, auth, adult, scenes, safety, watch, devAuth: o.devAuth }, hub);
 
   // 재시작 전에 진행 중이던 통화는 마지막 정산까지만 빼고 끝낸다
   const orphans = await settlement.closeOrphans((id) => calls.billing.has(id), Date.now());
@@ -69,7 +71,7 @@ export async function createApp(o: AppOptions) {
   const timer = setInterval(() => {
     if (ticking) return;
     ticking = true;
-    calls.tick().catch((e) => log.error('[tick]', e)).finally(() => (ticking = false));
+    Promise.all([calls.tick(), watch.tick()]).catch((e) => log.error('[tick]', e)).finally(() => (ticking = false));
   }, 1000);
   const cfgTimer = setInterval(() => config.refresh().catch((e) => log.error('[config]', e)), 30_000);
 
@@ -81,12 +83,14 @@ export async function createApp(o: AppOptions) {
     adult,
     scenes,
     safety,
+    watch,
     config,
     tokens,
     async close() {
       clearInterval(timer);
       clearInterval(cfgTimer);
       await calls.flush();
+      await watch.flush();
       await new Promise<void>((r) => server.close(() => r()));
     },
   };

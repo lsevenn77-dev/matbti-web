@@ -29,6 +29,9 @@ export const DEFAULTS = {
   self_declared_min_age: 18,
   /** 이용자끼리 통화 · 구경을 쓸 수 있는 앱 플랫폼 (iOS 는 AI 전용으로 출시하므로 뺀다) */
   user_call_platforms: ['android'] as string[],
+  watch_max_listeners: 100,
+  watch_disconnect_grace_ms: 15_000,
+  ad_reward_watch_sec: 600,
 };
 
 export type ConfigValues = typeof DEFAULTS;

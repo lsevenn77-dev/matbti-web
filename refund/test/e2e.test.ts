@@ -42,8 +42,8 @@ async function api(method: string, path: string, token?: string, body?: unknown,
 }
 
 /** 로그인하고 WebSocket 을 연다. next(t) 는 그 종류의 다음 메시지를 기다린다 */
-async function client(grantCallSec: number, country = 'KR') {
-  const { body } = await api('POST', '/v1/auth/dev', undefined, { nickname: 'n', country, language: 'ko', grantCallSec });
+async function client(grantCallSec: number, country = 'KR', extra: Record<string, unknown> = {}) {
+  const { body } = await api('POST', '/v1/auth/dev', undefined, { nickname: 'n', country, language: 'ko', grantCallSec, ...extra });
   const ws = new WebSocket(`${base.replace('http', 'ws')}/v1/ws?token=${encodeURIComponent(body.token)}`);
   const inbox: any[] = [];
   const waiters: { t: string; resolve: (m: any) => void }[] = [];
@@ -220,4 +220,76 @@ test('공개 방송: 서로 다른 신고자 2명(참여자 + 청취자)이면 �
   assert.equal(blocks.length, 1);
   assert.equal((await api('DELETE', `/v1/blocks/${blk.body.blockedPublicId}`, b.token)).body.unblocked, true);
   for (const c of [a, b, l, x]) c.ws.close();
+});
+
+/** 두 사람을 공개 통화로 연결한다 */
+async function publicCall() {
+  const a = await client(600);
+  const b = await client(600);
+  await api('POST', '/v1/match/requests', a.token, { public_consent: true });
+  await api('POST', '/v1/match/requests', b.token, { public_consent: true });
+  const m = await a.next('match');
+  await b.next('match');
+  await api('POST', `/v1/calls/${m.callId}/confirm`, a.token, { accept: true });
+  await api('POST', `/v1/calls/${m.callId}/confirm`, b.token, { accept: true });
+  await a.next('call_start');
+  await b.next('call_start');
+  return { a, b, callId: m.callId as string };
+}
+
+test('구경하기: 목록 → 입장 → 구경권 차감 → 통화가 끝나면 함께 끝', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const { a, b, callId } = await publicCall();
+  const l = await client(0, 'KR', { grantWatchSec: 300 });
+  const live = (await api('GET', '/v1/live?language=ko', l.token)).body;
+  const item = live.items.find((x: any) => x.callId === callId);
+  assert.ok(item, '진행 중 공개 통화가 목록에 나온다');
+  assert.ok(item.scene.place && item.scene.roleCustomer && item.scene.roleStaff);
+  assert.equal(item.scene.hints, undefined, '목록에는 힌트가 없다');
+  assert.equal((await api('GET', '/v1/live?language=ko', a.token)).body.items.some((x: any) => x.callId === callId), false, '내 통화는 목록에서 빠진다');
+  const w = await api('POST', `/v1/live/${callId}/watch`, l.token);
+  assert.equal(w.status, 200);
+  assert.equal(w.body.remainingSec, 300);
+  assert.deepEqual(new Set(Object.values(w.body.speakers)), new Set(['customer', 'staff']));
+  assert.equal((await a.next('listeners')).count, 1, '참여자에게 청취자 수가 간다');
+  l.ws.send(JSON.stringify({ t: 'whb', sessionId: w.body.sessionId }));
+  assert.equal((await l.next('watch_lease')).remainingSec, 300);
+  await new Promise((r) => setTimeout(r, 2100));
+  l.ws.send(JSON.stringify({ t: 'whb', sessionId: w.body.sessionId }));
+  const lease = await l.next('watch_lease');
+  assert.ok(lease.remainingSec <= 298 && lease.remainingSec >= 297, `남은 구경 ${lease.remainingSec}`);
+  await api('POST', `/v1/calls/${callId}/end`, a.token);
+  const we = await l.next('watch_end');
+  assert.equal(we.reason, 'call_ended');
+  await app.watch.flush();
+  await new Promise((r) => setTimeout(r, 200));
+  const left = (await api('GET', '/v1/me', l.token)).body.balances.watchSec;
+  assert.ok(left >= 297 && left <= 298, `구경권 ${left}`);
+  for (const c of [a, b, l]) c.ws.close();
+});
+
+test('구경 게이트: 구경권 없으면 402, 무제한 구경권이면 차감 없음, 공개 중단 시 청취 종료', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const { a, b, callId } = await publicCall();
+  const poor = await client(0);
+  assert.deepEqual(await api('POST', `/v1/live/${callId}/watch`, poor.token), { status: 402, body: { error: 'no_watch_balance' } });
+  const vip = await client(0, 'KR', { unlimitedWatch: true });
+  const w = await api('POST', `/v1/live/${callId}/watch`, vip.token);
+  assert.equal(w.body.unlimited, true);
+  assert.equal(w.body.remainingSec, null);
+  assert.equal((await api('GET', '/v1/me', vip.token)).body.balances.unlimitedWatch, true);
+  await api('POST', `/v1/calls/${callId}/public/stop`, b.token);
+  assert.equal((await vip.next('watch_end')).reason, 'public_stopped');
+  assert.equal((await api('GET', '/v1/live?language=ko', vip.token)).body.items.some((x: any) => x.callId === callId), false);
+  for (const c of [a, b, poor, vip]) c.ws.close();
+});
+
+test('공개 상황극이 없으면 광고 보상 시작을 막는다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const u = await client(0, 'US');
+  await db!.query(`UPDATE users SET language = 'pt' WHERE id = $1`, [u.userId]);
+  assert.deepEqual(await api('POST', '/v1/ads/reward-intent', u.token), { status: 409, body: { error: 'no_public_calls' } });
+  const p = (await api('GET', '/v1/store/products', u.token)).body.products;
+  assert.equal(p.find((x: any) => x.product_id === 'call_30min').badge, 'default');
+  u.ws.close();
 });

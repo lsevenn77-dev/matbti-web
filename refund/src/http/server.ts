@@ -17,6 +17,7 @@ import { AuthError } from '../auth/providers.ts';
 import type { AdultService } from '../auth/adult.ts';
 import type { Scenes } from '../scenes/scenes.ts';
 import type { Safety } from '../safety/safety.ts';
+import type { WatchService } from '../watch/watch.ts';
 
 export interface ServerDeps {
   db: Db;
@@ -28,6 +29,7 @@ export interface ServerDeps {
   adult: AdultService;
   scenes: Scenes;
   safety: Safety;
+  watch: WatchService;
   /** 개발용 로그인 (POST /v1/auth/dev). 운영에서는 끈다 */
   devAuth?: boolean;
 }
@@ -75,6 +77,11 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
       }
       const grant = Number(body?.grantCallSec ?? 0);
       if (grant > 0) await d.wallet.grant({ userId: s.userId, kind: 'CALL', source: 'admin', seconds: Math.floor(grant), idemKey: `dev-grant:${s.userId}` });
+      const watchGrant = Number(body?.grantWatchSec ?? 0);
+      if (watchGrant > 0) await d.wallet.grant({ userId: s.userId, kind: 'WATCH', source: 'admin', seconds: Math.floor(watchGrant), idemKey: `dev-grant-watch:${s.userId}` });
+      if (body?.unlimitedWatch) {
+        await d.db.query(`INSERT INTO subscriptions (user_id, product_id, platform, purchase_token, status, expires_at) VALUES ($1, 'watch_unlimited_monthly', 'google', $2, 'active', now() + interval '30 days')`, [s.userId, `dev-${s.userId}`]);
+      }
       return s;
     }, false);
   }
@@ -105,6 +112,30 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
   // 대화 언어에서 보이는 장면 25개 (공통 15 + 그 언어 특화 10)
   route('GET', '/v1/scenes', async ({ url }) => ({ scenes: await d.scenes.list(url.searchParams.get('language') ?? url.searchParams.get('locale') ?? 'en') }), false);
 
+  // 지금 싸우는 중 (진행 중 공개 상황극). 로그인하면 내 통화 · 차단 관계인 방은 빠진다
+  route('GET', '/v1/live', async ({ userId, url }) => {
+    const sort = url.searchParams.get('sort') === 'recent' ? 'recent' : 'listeners';
+    return d.watch.list(userId, url.searchParams.get('language') ?? 'en', sort);
+  });
+  route('POST', '/v1/live/:id/watch', async ({ userId, params, platform }) => (assertUserCallPlatform(platform), d.watch.start(userId!, params[0])));
+  route('POST', '/v1/watch/:id/end', async ({ userId, params }) => {
+    await d.watch.end(userId!, params[0]);
+    return { ended: true };
+  });
+
+  // 판매 상품 (가격은 앱이 Google Play 에서 받아 보여 준다)
+  route('GET', '/v1/store/products', async () => ({
+    products: (await d.db.query('SELECT product_id, kind, grant_sec, badge FROM products WHERE active ORDER BY sort_order')).rows,
+  }));
+
+  // 광고 보고 구경권 받기: 지금 들을 수 있는 공개 상황극이 없으면 광고를 시작하지 못하게 한다
+  route('POST', '/v1/ads/reward-intent', async ({ userId }) => {
+    const me = (await d.db.query<{ language: string }>('SELECT language FROM users WHERE id = $1', [userId])).rows[0];
+    const live = await d.watch.list(userId, me?.language ?? 'en');
+    if (live.count === 0) throw new ServiceError(409, 'no_public_calls');
+    return { customData: `${userId}.${Date.now()}`, rewardSec: d.config.get('ad_reward_watch_sec') };
+  });
+
   route('POST', '/v1/reports', async ({ userId, body }) =>
     d.safety.report(userId!, { callId: String(body?.call_id ?? ''), reason: String(body?.reason ?? ''), detail: body?.detail, targetRole: body?.target_role }));
 
@@ -117,8 +148,19 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
   route('GET', '/v1/me', async ({ userId }) => {
     const u = (await d.db.query('SELECT public_id, nickname, country, language, status FROM users WHERE id = $1', [userId])).rows[0];
     if (!u) throw new ServiceError(404, 'user_not_found');
-    const [call, watch] = await Promise.all([d.wallet.balance(userId!, 'CALL'), d.wallet.balance(userId!, 'WATCH')]);
-    return { ...u, balances: { callSec: call, watchSec: watch }, state: d.calls.state(userId!) };
+    const [call, watch, unlimited, adult] = await Promise.all([
+      d.wallet.balance(userId!, 'CALL'),
+      d.wallet.balance(userId!, 'WATCH'),
+      d.watch.hasUnlimited(userId!),
+      d.adult.status(userId!),
+    ]);
+    return {
+      ...u,
+      balances: { callSec: call, watchSec: watch, unlimitedWatch: unlimited },
+      adult,
+      state: d.calls.state(userId!),
+      watchingSession: d.watch.current(userId!),
+    };
   });
 
   // 이용자끼리 통화는 허용된 플랫폼(기본 Android)에서만. 앱은 X-Client-Platform 헤더를 보낸다
@@ -177,6 +219,12 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
   });
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64_000 });
+  // 서버를 닫을 때 열린 실시간 연결도 끊는다 (그래야 close 가 끝난다)
+  const close = server.close.bind(server);
+  server.close = ((cb?: (err?: Error) => void) => {
+    for (const c of wss.clients) c.terminate();
+    return close(cb);
+  }) as typeof server.close;
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
     const userId = url.pathname === '/v1/ws' ? d.tokens.verify(url.searchParams.get('token')) : null;
@@ -196,6 +244,8 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
         try {
           if (msg.t === 'hb' && typeof msg.callId === 'string') {
             ws.send(JSON.stringify({ t: 'lease', callId: msg.callId, ...d.calls.heartbeat(userId, msg.callId) }));
+          } else if (msg.t === 'whb' && typeof msg.sessionId === 'string') {
+            ws.send(JSON.stringify({ t: 'watch_lease', ...d.watch.heartbeat(userId, msg.sessionId) }));
           } else if (msg.t === 'voice') {
             d.calls.voiceMessage(userId, msg);
           }
