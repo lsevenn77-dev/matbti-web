@@ -34,9 +34,9 @@
     <string name="rule1_t">ロールプレイはロールプレイ</string>
     <string name="rule1_d">本気で演じても、最後はマナーよくあいさつ。</string>
     <string name="rule2_t">一線を越えた発言はすぐ制裁</string>
-    <string name="rule2_d">ひどい暴言・セクハラ・個人情報の要求は即停止。</string>
-    <string name="rule3_t">公開は双方の同意がある時だけ</string>
-    <string name="rule3_d">観戦許可は初期オフ、2人ともオンで公開。</string>
+    <string name="rule2_d">セクハラ・脅迫・差別・個人情報の要求は、どのモードでも即停止。</string>
+    <string name="rule3_t">激しい表現は合意した非公開でだけ</string>
+    <string name="rule3_d">公開ルームは基本マナー。荒い口調は2人が同意した非公開ルームだけ。</string>
     <string name="rule4_t">嫌ならいつでも通報・ブロック</string>
     <string name="rule4_d">通話中は公開停止・通報、終了後はブロックできます。</string>
     <string name="rules_check">ルールを確認し、マナーよく参加します</string>
@@ -227,4 +227,13 @@
     <string name="my_ratings_value">演技 %1$s · 面白さ %2$s</string>
     <string name="no_ratings">まだありません</string>
     <string name="language_saved">会話の言語を変更しました。</string>
+    <string name="choose_mode">モードを選ぶ</string>
+    <string name="mode_public">公開</string>
+    <string name="mode_public_desc">他の人が聞けます。基本マナー（ひどい暴言は禁止）が適用されます。</string>
+    <string name="mode_intense">非公開・激しい感情表現</string>
+    <string name="mode_intense_desc">2人だけの通話です。お互い同意しているので、怒鳴る・激しい抗議・荒い口調もOK。</string>
+    <string name="intense_consent">激しい感情表現に同意します</string>
+    <string name="intense_still_banned">それでも禁止：セクハラ・脅迫・差別・個人情報の要求・役の外での人格攻撃</string>
+    <string name="badge_intense">非公開・激しめ</string>
+    <string name="mode_matching_note">同じモードを選んだ人とだけつながります。</string>
 </resources>

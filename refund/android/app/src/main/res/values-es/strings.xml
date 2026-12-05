@@ -34,9 +34,9 @@
     <string name="rule1_t">Es solo un juego de rol</string>
     <string name="rule1_d">Métete en el papel, pero despídete con respeto.</string>
     <string name="rule2_t">Pasarse de la raya tiene sanción</string>
-    <string name="rule2_d">Insultos graves, acoso o pedir datos personales: suspensión inmediata.</string>
-    <string name="rule3_t">Pública solo si ambos aceptan</string>
-    <string name="rule3_d">Los oyentes están desactivados; ambos deben activarlos.</string>
+    <string name="rule2_d">Acoso, amenazas, discriminación o pedir datos personales: suspensión en cualquier modo.</string>
+    <string name="rule3_t">Lo intenso, solo si ambos aceptan</string>
+    <string name="rule3_d">Las salas públicas mantienen modales básicos; el tono duro, solo en privadas acordadas.</string>
     <string name="rule4_t">Reporta o bloquea cuando quieras</string>
     <string name="rule4_d">Durante la llamada: dejar de compartir o reportar; al terminar: bloquear.</string>
     <string name="rules_check">He leído las reglas y jugaré limpio</string>
@@ -227,4 +227,13 @@
     <string name="my_ratings_value">Actuación %1$s · Diversión %2$s</string>
     <string name="no_ratings">Aún no hay</string>
     <string name="language_saved">Idioma de conversación cambiado.</string>
+    <string name="choose_mode">Elige un modo</string>
+    <string name="mode_public">Pública</string>
+    <string name="mode_public_desc">Otros pueden escuchar. Rigen las normas básicas: nada de insultos graves.</string>
+    <string name="mode_intense">Privada · intensa</string>
+    <string name="mode_intense_desc">Solo ustedes dos. Gritos y tono duro están permitidos porque ambos aceptaron.</string>
+    <string name="intense_consent">Acepto la expresión emocional intensa</string>
+    <string name="intense_still_banned">Sigue prohibido: acoso sexual, amenazas, discriminación, pedir datos personales y ataques personales reales.</string>
+    <string name="badge_intense">Privada · intensa</string>
+    <string name="mode_matching_note">Solo te emparejamos con quien eligió el mismo modo.</string>
 </resources>

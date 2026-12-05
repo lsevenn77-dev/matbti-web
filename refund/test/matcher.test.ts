@@ -22,7 +22,7 @@ beforeEach(async () => {
 });
 after(() => r?.disconnect());
 
-const T = (userId: string, role: 'customer' | 'staff' | null = null, region = 'KR', lang = 'ko') => ({ userId, lang, role, region });
+const T = (userId: string, role: 'customer' | 'staff' | null = null, region = 'KR', lang = 'ko', mode: 'public' | 'private_intense' = 'public') => ({ userId, lang, mode, role, region });
 
 test('먼저 온 사람은 기다리고, 다음 사람과 맞는다', async (t) => {
   if (!r) return t.skip('Redis 없음');
@@ -31,13 +31,17 @@ test('먼저 온 사람은 기다리고, 다음 사람과 맞는다', async (t) 
   assert.ok(p);
   assert.deepEqual([p.a.userId, p.b.userId], ['b', 'a']);
   assert.equal(p.b.waitedMs, 1000);
-  assert.equal(await r.zcard('mq:ko'), 0);
+  assert.equal(await r.zcard('mq:ko:public'), 0);
 });
 
-test('언어가 다르면 맞지 않는다', async (t) => {
+test('언어가 다르거나 모드(공개 / 비공개 격한 표현)가 다르면 맞지 않는다', async (t) => {
   if (!r) return t.skip('Redis 없음');
   await m.join(T('a', null, 'KR', 'ko'), 0);
   assert.equal(await m.join(T('b', null, 'US', 'en'), 0), null);
+  assert.equal(await m.join(T('c', null, 'KR', 'ko', 'private_intense'), 0), null, '공개를 고른 a 와 비공개(격한 표현)를 고른 c 는 맞지 않는다');
+  const p = await m.join(T('d', null, 'KR', 'ko', 'private_intense'), 10);
+  assert.equal(p?.b.userId, 'c');
+  assert.equal(p?.b.mode, 'private_intense');
 });
 
 test('역할: 원하는 역할이 서로 맞는 사람을 먼저, 5초가 지나면 겹쳐도 맞춘다', async (t) => {
@@ -47,10 +51,10 @@ test('역할: 원하는 역할이 서로 맞는 사람을 먼저, 5초가 지나
   const p = await m.join(T('c', 'staff'), 200);
   assert.equal(p?.b.userId, 'a', '진상을 원하는 a 와 응대를 원하는 c 가 맞는다');
   assert.equal(p?.b.role, 'customer');
-  assert.deepEqual(await m.sweep('ko', 3000), [], 'b 혼자');
+  assert.deepEqual(await m.sweep('ko:public', 3000), [], 'b 혼자');
   await m.join(T('d', 'customer'), 4000);
-  assert.deepEqual(await m.sweep('ko', 4500), [], '같은 역할끼리는 5초 안에 맞추지 않는다');
-  const late = await m.sweep('ko', 5200); // b 가 5.1초 → 겹쳐도 맞춘다
+  assert.deepEqual(await m.sweep('ko:public', 4500), [], '같은 역할끼리는 5초 안에 맞추지 않는다');
+  const late = await m.sweep('ko:public', 5200); // b 가 5.1초 → 겹쳐도 맞춘다
   assert.equal(late.length, 1);
 });
 
@@ -65,8 +69,8 @@ test('처음 3초는 같은 지역 우선, 그 뒤에는 다른 지역과도', a
   if (!r) return t.skip('Redis 없음');
   await m.join(T('kr', null, 'KR'), 0);
   assert.equal(await m.join(T('jp', null, 'JP'), 1000), null, '둘 다 3초 안: 지역이 달라 대기');
-  assert.deepEqual(await m.sweep('ko', 2000), []);
-  const ps = await m.sweep('ko', 3500); // kr 은 3.5초, jp 는 2.5초 → 한쪽이 3초를 넘었으니 맞는다
+  assert.deepEqual(await m.sweep('ko:public', 2000), []);
+  const ps = await m.sweep('ko:public', 3500); // kr 은 3.5초, jp 는 2.5초 → 한쪽이 3초를 넘었으니 맞는다
   assert.equal(ps.length, 1);
   assert.deepEqual(new Set([ps[0].a.userId, ps[0].b.userId]), new Set(['kr', 'jp']));
 });
@@ -91,7 +95,7 @@ test('차단했거나 최근에 만난 사람과는 맞지 않는다', async (t)
   await m.join(T('c'), 0);
   assert.equal(await m.join(T('a'), 10_000), null);
   await m.unblock('a', 'b');
-  const p = await m.sweep('ko', 11_000);
+  const p = await m.sweep('ko:public', 11_000);
   assert.ok(p.some((x) => [x.a.userId, x.b.userId].sort().join() === 'a,b'));
 });
 
@@ -102,7 +106,7 @@ test('대기 취소와 거절 후 원래 순서로 되돌리기', async (t) => {
   assert.equal(await m.leave('a'), false);
   await m.join(T('b'), 500);
   await m.requeue(T('a'), 0);
-  assert.deepEqual(await r.zrange('mq:ko', 0, -1), ['a', 'b']);
+  assert.deepEqual(await r.zrange('mq:ko:public', 0, -1), ['a', 'b']);
 });
 
 test('동시에 몰려도 한 사람이 두 번 맞지 않는다', async (t) => {
@@ -112,7 +116,7 @@ test('동시에 몰려도 한 사람이 두 번 맞지 않는다', async (t) => 
   const paired = res.filter((x) => x !== null).flatMap((p) => [p!.a.userId, p!.b.userId]);
   assert.equal(paired.length, 100);
   assert.equal(new Set(paired).size, 100);
-  assert.equal(await r.zcard('mq:ko'), 1);
+  assert.equal(await r.zcard('mq:ko:public'), 1);
 });
 
 test('역할 나누기: 원하는 역할대로, 겹치면 무작위', () => {

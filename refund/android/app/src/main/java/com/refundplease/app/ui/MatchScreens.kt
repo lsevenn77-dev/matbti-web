@@ -2,6 +2,9 @@ package com.refundplease.app.ui
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -28,33 +31,45 @@ val LANGUAGES = listOf("ko" to "한국어", "en" to "English", "ja" to "日本�
 fun languageName(code: String) = LANGUAGES.firstOrNull { it.first == code }?.second ?: code
 
 /**
- * 06 새 상황극: 상대 언어 고르기 + 구경 허용(기본 꺼짐) + 시작.
- * 상황은 고르지 않는다(늘 무작위). 역할은 지난번의 반대가 먼저 배정된다
+ * 06 새 상황극: 상대 언어 + 방식(공개 / 비공개 · 격한 감정 표현 합의) 고르고 시작.
+ * 방식은 기본 선택이 없다. 비공개 · 격한 표현은 동의 체크가 있어야 시작된다. 상황은 늘 무작위, 역할은 지난번의 반대 우선
  */
 @Composable
-fun MatchSetupScreen(language: String, onLanguage: (String) -> Unit, publicConsent: Boolean, onConsent: (Boolean) -> Unit, onStart: () -> Unit, onBack: () -> Unit) {
+fun MatchSetupScreen(language: String, onLanguage: (String) -> Unit, mode: String?, onMode: (String) -> Unit, intenseConsent: Boolean, onIntenseConsent: (Boolean) -> Unit, onStart: () -> Unit, onBack: () -> Unit) {
+    val canStart = mode == "public" || (mode == "private_intense" && intenseConsent)
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.setup_title), onBack)
-        Column(Modifier.weight(1f).padding(horizontal = Gutter)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Gutter)) {
             Panel(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Rounded.Shuffle, 44.dp, C.Red, C.RedTint)
+                    IconTile(Icons.Rounded.Shuffle, 40.dp, C.Red, C.RedTint)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(stringResource(R.string.setup_random), style = MaterialTheme.typography.titleSmall, color = C.Text)
-                        Spacer(Modifier.height(2.dp))
                         Text(stringResource(R.string.setup_role_note), style = MaterialTheme.typography.bodySmall, color = C.Sub)
                     }
                 }
             }
+            SectionTitle(stringResource(R.string.choose_mode))
+            ModeCard(Icons.Rounded.Headphones, stringResource(R.string.mode_public), stringResource(R.string.mode_public_desc), C.Purple, mode == "public") { onMode("public") }
+            Spacer(Modifier.height(8.dp))
+            ModeCard(Icons.Rounded.Whatshot, stringResource(R.string.mode_intense), stringResource(R.string.mode_intense_desc), C.Red, mode == "private_intense") { onMode("private_intense") }
+            if (mode == "private_intense") {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(C.Deep).clickable { onIntenseConsent(!intenseConsent) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(intenseConsent, onIntenseConsent, colors = CheckboxDefaults.colors(checkedColor = C.Red, uncheckedColor = C.Caption))
+                    Column {
+                        Text(stringResource(R.string.intense_consent), style = MaterialTheme.typography.titleSmall, color = C.Text)
+                        Text(stringResource(R.string.intense_still_banned), style = MaterialTheme.typography.bodySmall, color = C.Caption)
+                    }
+                }
+            }
+            Text(stringResource(R.string.mode_matching_note), style = MaterialTheme.typography.bodySmall, color = C.Caption, modifier = Modifier.padding(top = 8.dp))
             SectionTitle(stringResource(R.string.partner_language))
-            Text(stringResource(R.string.partner_language_desc), style = MaterialTheme.typography.bodySmall, color = C.Caption)
-            Spacer(Modifier.height(10.dp))
             LANGUAGES.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (code, name) ->
                         val on = code == language
-                        Panel(Modifier.weight(1f).height(48.dp), color = if (on) C.RedTint else C.Card, border = if (on) C.Red else C.Border, onClick = { onLanguage(code) }) {
+                        Panel(Modifier.weight(1f).height(46.dp), color = if (on) C.RedTint else C.Card, border = if (on) C.Red else C.Border, onClick = { onLanguage(code) }) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(name, style = MaterialTheme.typography.titleSmall, color = if (on) C.Text else C.Sub)
                             }
@@ -63,37 +78,48 @@ fun MatchSetupScreen(language: String, onLanguage: (String) -> Unit, publicConse
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+            Text(stringResource(R.string.partner_language_desc), style = MaterialTheme.typography.bodySmall, color = C.Caption)
+            Spacer(Modifier.height(12.dp))
         }
         Column(Modifier.background(C.Deep).padding(horizontal = Gutter, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Lock, null, tint = C.Text, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.public_consent), style = MaterialTheme.typography.titleSmall, color = C.Text)
-                        Spacer(Modifier.width(6.dp))
-                        Pill(stringResource(R.string.public_default_off), C.Purple, C.PurpleTint)
-                    }
-                    Text(stringResource(R.string.public_consent_desc), style = MaterialTheme.typography.bodySmall, color = C.Caption)
-                }
-                Switch(publicConsent, onConsent, colors = SwitchDefaults.colors(checkedTrackColor = C.Purple))
-            }
-            Spacer(Modifier.height(12.dp))
-            BigButton(stringResource(R.string.start_match), onStart, icon = Icons.Rounded.Mic)
+            BigButton(stringResource(R.string.start_match), onStart, enabled = canStart, icon = Icons.Rounded.Mic)
         }
     }
 }
 
+@Composable
+private fun ModeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, desc: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+    Panel(Modifier.fillMaxWidth(), color = if (selected) color.copy(alpha = 0.14f) else C.Card, border = if (selected) color else C.Border, onClick = onClick) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(icon, 40.dp, color, color.copy(alpha = 0.16f))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = C.Text)
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = C.Sub)
+            }
+            RadioButton(selected, null, colors = RadioButtonDefaults.colors(selectedColor = color, unselectedColor = C.Caption))
+        }
+    }
+}
+
+/** 방식 배지: 공개 / 비공개 · 격한 표현 */
+@Composable
+fun ModePill(mode: String, listeners: Int? = null) {
+    if (mode == "private_intense") Pill(stringResource(R.string.badge_intense), C.Red, C.RedTint, icon = Icons.Rounded.Whatshot)
+    else if (listeners != null) Pill(stringResource(R.string.public_listeners, listeners), icon = Icons.Rounded.Circle)
+    else Pill(stringResource(R.string.mode_public), C.Purple, C.PurpleTint, icon = Icons.Rounded.Headphones)
+}
+
 /** 07 매칭 대기: 펄스 레이더, 대기 시간, 차감 없음 안내, 취소 */
 @Composable
-fun WaitingScreen(language: String, since: Long, publicConsent: Boolean, onCancel: () -> Unit) {
+fun WaitingScreen(language: String, since: Long, mode: String, onCancel: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(since) { while (true) { delay(1000); now = System.currentTimeMillis() } }
     val pulse = rememberInfiniteTransition(label = "pulse")
     val k by pulse.animateFloat(0.85f, 1.25f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "k")
     Column(Modifier.fillMaxSize().padding(Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Pill(stringResource(if (publicConsent) R.string.waiting_public else R.string.waiting_private), C.Sub, C.Card, icon = if (publicConsent) Icons.Rounded.Headphones else Icons.Rounded.Lock)
+            ModePill(mode)
             Spacer(Modifier.weight(1f))
             Text(stringResource(R.string.waiting_elapsed, clock(((now - since) / 1000).toInt())), style = MaterialTheme.typography.bodySmall.merge(Tnum), color = C.Caption)
         }
@@ -116,7 +142,7 @@ fun WaitingScreen(language: String, since: Long, publicConsent: Boolean, onCance
 
 /** 08 매칭 확인: 장소, 내 역할(진상 레드 / 응대 퍼플) vs 상대 역할, 서버가 정한 공개 여부, 남은 시간 막대 */
 @Composable
-fun ConfirmScreen(scene: SceneForRole?, isPublic: Boolean, confirmBy: Long, totalMs: Long, accepted: Boolean, onAccept: () -> Unit, onDecline: () -> Unit) {
+fun ConfirmScreen(scene: SceneForRole?, mode: String, confirmBy: Long, totalMs: Long, accepted: Boolean, onAccept: () -> Unit, onDecline: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(confirmBy) { while (now < confirmBy) { delay(100); now = System.currentTimeMillis() } }
     val leftMs = (confirmBy - now).coerceAtLeast(0)
@@ -139,9 +165,8 @@ fun ConfirmScreen(scene: SceneForRole?, isPublic: Boolean, confirmBy: Long, tota
         Panel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (isPublic) Icons.Rounded.Headphones else Icons.Rounded.Lock, null, tint = C.Sub, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(if (isPublic) R.string.room_public else R.string.room_private), style = MaterialTheme.typography.titleSmall, color = C.Text, modifier = Modifier.weight(1f))
+                    ModePill(mode)
+                    Spacer(Modifier.weight(1f))
                     Text(stringResource(R.string.choose_within, ((leftMs + 999) / 1000).toInt()), style = MaterialTheme.typography.labelMedium.merge(Tnum), color = C.Red)
                 }
                 Spacer(Modifier.height(10.dp))

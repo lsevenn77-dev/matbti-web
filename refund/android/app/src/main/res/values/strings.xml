@@ -34,9 +34,9 @@
     <string name="rule1_t">It\'s only role-play</string>
     <string name="rule1_d">Get into it, but say goodbye politely at the end.</string>
     <string name="rule2_t">Crossing the line gets you sanctioned</string>
-    <string name="rule2_d">Severe abuse, sexual harassment or asking for personal info leads to suspension.</string>
-    <string name="rule3_t">Public only if both agree</string>
-    <string name="rule3_d">Listeners are off by default and need both of you to allow them.</string>
+    <string name="rule2_d">Sexual harassment, threats, discrimination or asking for personal info means suspension, in any mode.</string>
+    <string name="rule3_t">Intense talk only when both agree</string>
+    <string name="rule3_d">Public rooms keep basic manners. Rough talk is for private rooms you both agreed to.</string>
     <string name="rule4_t">Report or block anytime</string>
     <string name="rule4_d">Stop public, report or block during or after the call.</string>
     <string name="rules_check">I\'ve read the rules and will play fair</string>
@@ -228,4 +228,13 @@
     <string name="my_ratings_value">Acting %1$s · Fun %2$s</string>
     <string name="no_ratings">None yet</string>
     <string name="language_saved">Conversation language changed.</string>
+    <string name="choose_mode">Choose a mode</string>
+    <string name="mode_public">Public</string>
+    <string name="mode_public_desc">Others can listen. Standard manners apply: no severe swearing.</string>
+    <string name="mode_intense">Private · intense</string>
+    <string name="mode_intense_desc">Just the two of you. Shouting and rough, heated talk are OK because you both agreed.</string>
+    <string name="intense_consent">I agree to intense emotional expression</string>
+    <string name="intense_still_banned">Still banned: sexual harassment, threats, discrimination, asking for personal info, real personal attacks.</string>
+    <string name="badge_intense">Private · intense</string>
+    <string name="mode_matching_note">You\'ll only be matched with someone who chose the same mode.</string>
 </resources>

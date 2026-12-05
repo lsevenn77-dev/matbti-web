@@ -101,31 +101,41 @@ class ScreensTest {
     @Test fun s06_matchSetup_randomScene_partnerLanguage() {
         var lang = ""
         var started = 0
-        show("06_match_setup") { MatchSetupScreen("ko", { lang = it }, false, {}, { started++ }, {}) }
+        val mode = androidx.compose.runtime.mutableStateOf<String?>(null)
+        val consent = androidx.compose.runtime.mutableStateOf(false)
+        show("06_match_setup") { MatchSetupScreen("ko", { lang = it }, mode.value, { mode.value = it }, consent.value, { consent.value = it }, { started++ }, {}) }
         rule.onNodeWithText("상황은 매번 무작위로 정해져요.").assertIsDisplayed()
-        rule.onNodeWithText("日本語").performClick()
+        rule.onNodeWithText("랜덤 상황극 시작").assertIsNotEnabled() // 방식은 기본 선택 없음
+        rule.onNodeWithText("비공개 · 격한 감정 표현").performClick()
+        assertEquals("private_intense", mode.value)
+        rule.onNodeWithText("랜덤 상황극 시작").assertIsNotEnabled() // 동의 체크 전
+        rule.onNodeWithText("격한 감정 표현에 동의해요").assertIsDisplayed().performClick()
+        assertEquals(true, consent.value)
+        rule.onNodeWithText("日本語").performScrollTo().performClick()
         assertEquals("ja", lang)
-        rule.onNodeWithText("랜덤 상황극 시작").performClick()
+        rule.onNodeWithText("랜덤 상황극 시작").assertIsEnabled().performClick()
         assertEquals(1, started)
     }
 
-    @Test fun s07_waiting() = show("07_waiting") { WaitingScreen("ja", now - 7_000, false) {} }
+    @Test fun s06b_matchSetup_intenseSelected() = show("06b_match_setup_intense") { MatchSetupScreen("ko", {}, "private_intense", {}, true, {}, {}, {}) }
+
+    @Test fun s07_waiting() = show("07_waiting") { WaitingScreen("ja", now - 7_000, "private_intense") {} }
 
     @Test fun s08_confirm() {
-        show("08_confirm") { ConfirmScreen(cust, false, now + 5_000, 8_000, false, {}, {}) }
-        rule.onNodeWithText("비공개 방").assertIsDisplayed()
+        show("08_confirm") { ConfirmScreen(cust, "private_intense", now + 5_000, 8_000, false, {}, {}) }
+        rule.onNodeWithText("비공개 · 격한 표현").assertIsDisplayed()
         rule.onNodeWithText("참여하기").assertIsDisplayed()
     }
 
     @Test fun s09_callCustomer() {
-        show("09_call_customer") { CallScreen(CallUi("c", cust, true, "", now - 83_000, 517, listeners = 48, hintsOpen = true), 0.7f, {}, {}, {}, {}, {}, {}) }
+        show("09_call_customer") { CallScreen(CallUi("c", cust, true, "", startedAt = now - 83_000, remainingSec = 517, listeners = 48, hintsOpen = true), 0.7f, {}, {}, {}, {}, {}, {}) }
         rule.onNodeWithText("진상 힌트").assertIsDisplayed()
         rule.onNodeWithText("공개 중단").assertIsDisplayed()
         rule.onNodeWithText("첫마디 예시").assertDoesNotExist()
     }
 
     @Test fun s10_callStaff_canAlsoStopPublic() {
-        show("10_call_staff") { CallScreen(CallUi("c", staff, true, "", now - 45_000, 30, listeners = 48, hintsOpen = true, warnSec = 30), 0.4f, {}, {}, {}, {}, {}, {}) }
+        show("10_call_staff") { CallScreen(CallUi("c", staff, true, "", startedAt = now - 45_000, remainingSec = 30, listeners = 48, hintsOpen = true, warnSec = 30), 0.4f, {}, {}, {}, {}, {}, {}) }
         rule.onNodeWithText("첫마디 예시").assertIsDisplayed()
         rule.onNodeWithText("진상 힌트").assertDoesNotExist()
         rule.onNodeWithText("공개 중단").assertIsDisplayed()
@@ -208,7 +218,7 @@ class ScreensTest {
 
     @Test fun s20_outOfBalance() = show("20_out_of_balance") { OutOfBalanceScreen({}, {}, {}) }
 
-    @Test fun s21_reconnect() = show("21_reconnect") { Box(Modifier.fillMaxSize()) { CallScreen(CallUi("c", cust, false, "", now - 83_000, 517), 0f, {}, {}, {}, {}, {}, {}); ReconnectOverlay(now, {}, {}) } }
+    @Test fun s21_reconnect() = show("21_reconnect") { Box(Modifier.fillMaxSize()) { CallScreen(CallUi("c", cust, false, "", mode = "private_intense", startedAt = now - 83_000, remainingSec = 517), 0f, {}, {}, {}, {}, {}, {}); ReconnectOverlay(now, {}, {}) } }
 
-    @Test fun publicConsentIsOffByDefault() = assertFalse(UiState().publicConsent)
+    @Test fun modeHasNoDefault() { assertEquals(null, UiState().mode); assertFalse(UiState().intenseConsent) }
 }

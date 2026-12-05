@@ -20,6 +20,7 @@ import type { Safety } from '../safety/safety.ts';
 import type { WatchService } from '../watch/watch.ts';
 import type { Ratings } from '../calls/ratings.ts';
 import { CONVERSATION_LANGS } from '../calls/call-service.ts';
+import type { CallMode } from '../match/matcher.ts';
 
 export interface ServerDeps {
   db: Db;
@@ -197,7 +198,7 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
     if (!d.config.get('user_call_platforms').includes(platform)) throw new ServiceError(403, 'platform_not_supported');
   };
 
-  route('POST', '/v1/match/requests', async ({ userId, body, platform }) => (assertUserCallPlatform(platform), d.calls.requestMatch(userId!, { publicConsent: Boolean(body?.public_consent), language: body?.language ? String(body.language) : null })));
+  route('POST', '/v1/match/requests', async ({ userId, body, platform }) => (assertUserCallPlatform(platform), d.calls.requestMatch(userId!, { mode: String(body?.mode ?? '') as CallMode, language: body?.language ? String(body.language) : null })));
 
   route('DELETE', '/v1/match/requests/current', async ({ userId }) => ({ cancelled: await d.calls.cancelMatch(userId!) }));
 

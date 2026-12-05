@@ -44,7 +44,8 @@ fun CallScreen(call: CallUi, level: Float, onMute: () -> Unit, onSpeaker: () -> 
             Icon(sceneIcon(scene?.icon ?: ""), null, tint = accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(scene?.place ?: "", style = MaterialTheme.typography.titleLarge, color = C.Text, modifier = Modifier.weight(1f))
-            if (call.isPublic) Pill(stringResource(R.string.public_listeners, call.listeners), icon = Icons.Rounded.Circle)
+            if (call.isPublic) ModePill("public", call.listeners)
+            else if (call.mode == "private_intense") ModePill("private_intense")
             else Pill(stringResource(R.string.private_badge), C.Sub, C.Card, icon = Icons.Rounded.Lock)
         }
         if (scene != null) {

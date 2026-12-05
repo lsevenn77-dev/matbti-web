@@ -132,7 +132,7 @@ data class ApiErrorBody(val error: String)
 
 /** 서버 → 앱 WebSocket 알림 */
 sealed interface ServerEvent {
-    data class Match(val callId: String, val scene: SceneForRole?, val role: String, val isPublic: Boolean, val confirmBy: Long, val rematchOf: String? = null) : ServerEvent
+    data class Match(val callId: String, val scene: SceneForRole?, val role: String, val isPublic: Boolean, val confirmBy: Long, val rematchOf: String? = null, val mode: String = if (isPublic) "public" else "private_intense") : ServerEvent
     data class RematchRequested(val callId: String) : ServerEvent
     data class RematchExpired(val callId: String) : ServerEvent
     data class MatchCancelled(val callId: String, val reason: String, val requeued: Boolean) : ServerEvent

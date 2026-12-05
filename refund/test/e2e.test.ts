@@ -76,7 +76,7 @@ test('인증 없이는 거절, 설정은 공개', async (t) => {
 test('통화권이 없으면 매칭에 들어갈 수 없다', async (t) => {
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
   const a = await client(0);
-  assert.deepEqual(await api('POST', '/v1/match/requests', a.token, {}), { status: 402, body: { error: 'no_call_balance' } });
+  assert.deepEqual(await api('POST', '/v1/match/requests', a.token, { mode: 'private_intense' }), { status: 402, body: { error: 'no_call_balance' } });
   a.ws.close();
 });
 
@@ -84,8 +84,8 @@ test('매칭 → 확인 → 통화 → 종료, 통화한 시간만큼 둘 다 �
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
   const a = await client(600);
   const b = await client(600);
-  assert.equal((await api('POST', '/v1/match/requests', a.token, { public_consent: true })).body.status, 'waiting');
-  const r = await api('POST', '/v1/match/requests', b.token, { public_consent: true });
+  assert.equal((await api('POST', '/v1/match/requests', a.token, { mode: 'public' })).body.status, 'waiting');
+  const r = await api('POST', '/v1/match/requests', b.token, { mode: 'public' });
   assert.equal(r.body.status, 'matched');
   const [ma, mb] = await Promise.all([a.next('match'), b.next('match')]);
   assert.equal(ma.callId, mb.callId);
@@ -133,14 +133,14 @@ test('한쪽이 거절하면 다른 쪽은 대기열로 돌아가고, 시간 초
   const a = await client(600);
   const b = await client(600);
   const c = await client(600);
-  await api('POST', '/v1/match/requests', a.token, {});
-  await api('POST', '/v1/match/requests', b.token, {});
+  await api('POST', '/v1/match/requests', a.token, { mode: 'private_intense' });
+  await api('POST', '/v1/match/requests', b.token, { mode: 'private_intense' });
   const { callId } = await a.next('match');
   await api('POST', `/v1/calls/${callId}/confirm`, b.token, { accept: false });
   assert.equal((await a.next('match_cancelled')).requeued, true);
   assert.equal((await b.next('match_cancelled')).requeued, false);
   // a 는 다시 대기 중 → c 와 맞는다. c 만 확인하고 a 는 응답하지 않음
-  await api('POST', '/v1/match/requests', c.token, {});
+  await api('POST', '/v1/match/requests', c.token, { mode: 'private_intense' });
   const m2 = await c.next('match');
   await api('POST', `/v1/calls/${m2.callId}/confirm`, c.token, { accept: true });
   assert.equal((await a.next('match_cancelled', 5000)).reason, 'confirm_timeout');
@@ -153,7 +153,7 @@ test('한쪽이 거절하면 다른 쪽은 대기열로 돌아가고, 시간 초
 test('성인 확인 · 규칙 동의 전에는 매칭할 수 없다', async (t) => {
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
   const { body } = await api('POST', '/v1/auth/dev', undefined, { country: 'KR', language: 'ko', grantCallSec: 600, verified: false });
-  assert.deepEqual(await api('POST', '/v1/match/requests', body.token, {}), { status: 403, body: { error: 'adult_verification_required' } });
+  assert.deepEqual(await api('POST', '/v1/match/requests', body.token, { mode: 'private_intense' }), { status: 403, body: { error: 'adult_verification_required' } });
   assert.equal((await api('POST', '/v1/me/adult-verification', body.token, { token: 'x' })).status, 503, '본인인증 업체 연결 전');
 });
 
@@ -162,8 +162,8 @@ test('상황은 늘 무작위, 역할은 지난번의 반대로 번갈아 맡는
   const a = await client(600);
   const b = await client(600);
   async function oneCall(): Promise<{ ma: any; mb: any }> {
-    await api('POST', '/v1/match/requests', a.token, { scene_id: 1 }); // 장면을 보내도 무시된다
-    await api('POST', '/v1/match/requests', b.token, {});
+    await api('POST', '/v1/match/requests', a.token, { scene_id: 1, mode: 'private_intense' }); // 장면을 보내도 무시된다
+    await api('POST', '/v1/match/requests', b.token, { mode: 'private_intense' });
     const ma = await a.next('match');
     const mb = await b.next('match');
     await api('POST', `/v1/calls/${ma.callId}/confirm`, a.token, { accept: true });
@@ -196,14 +196,14 @@ test('상대 언어 고르기: 이번 통화만 다른 언어로, 설정에서 �
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
   const a = await client(600); // 대화 언어 ko
   const b = await client(600);
-  assert.equal((await api('POST', '/v1/match/requests', a.token, { language: 'xx' })).body.error, 'bad_language');
-  await api('POST', '/v1/match/requests', a.token, { language: 'ja' });
-  await api('POST', '/v1/match/requests', b.token, {}); // ko → a 와 맞지 않는다
+  assert.equal((await api('POST', '/v1/match/requests', a.token, { language: 'xx', mode: 'public' })).body.error, 'bad_language');
+  await api('POST', '/v1/match/requests', a.token, { language: 'ja', mode: 'public' });
+  await api('POST', '/v1/match/requests', b.token, { mode: 'public' }); // ko → a 와 맞지 않는다
   assert.equal((await api('GET', '/v1/me', b.token)).body.state.queue, 'ko');
   await api('DELETE', '/v1/match/requests/current', b.token);
   assert.equal((await api('PATCH', '/v1/me', b.token, { language: 'ja' })).status, 200);
   assert.equal((await api('GET', '/v1/me', b.token)).body.language, 'ja');
-  await api('POST', '/v1/match/requests', b.token, {});
+  await api('POST', '/v1/match/requests', b.token, { mode: 'public' });
   const m = await a.next('match');
   assert.ok(m.scene.place, '일본어 장면');
   assert.equal((await api('GET', '/v1/scenes?language=ja')).body.scenes.some((x: any) => x.place === m.scene.place), true);
@@ -217,8 +217,8 @@ test('반대 역할로 한 번 더 + 연기 · 재미 점수', async (t) => {
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
   const a = await client(600);
   const b = await client(600);
-  await api('POST', '/v1/match/requests', a.token, {});
-  await api('POST', '/v1/match/requests', b.token, {});
+  await api('POST', '/v1/match/requests', a.token, { mode: 'private_intense' });
+  await api('POST', '/v1/match/requests', b.token, { mode: 'private_intense' });
   const ma = await a.next('match');
   await b.next('match');
   await api('POST', `/v1/calls/${ma.callId}/confirm`, a.token, { accept: true });
@@ -261,8 +261,9 @@ test('반대 역할로 한 번 더 + 연기 · 재미 점수', async (t) => {
 test('iOS 앱에서는 이용자끼리 매칭할 수 없다', async (t) => {
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
   const a = await client(600);
-  assert.deepEqual(await api('POST', '/v1/match/requests', a.token, {}, 'ios'), { status: 403, body: { error: 'platform_not_supported' } });
-  assert.equal((await api('POST', '/v1/match/requests', a.token, {}, '')).status, 403, '플랫폼을 밝히지 않으면 거절');
+  assert.deepEqual(await api('POST', '/v1/match/requests', a.token, { mode: 'public' }, 'ios'), { status: 403, body: { error: 'platform_not_supported' } });
+  assert.equal((await api('POST', '/v1/match/requests', a.token, { mode: 'public' }, '')).status, 403, '플랫폼을 밝히지 않으면 거절');
+  assert.equal((await api('POST', '/v1/match/requests', a.token, {})).body.error, 'bad_mode', '모드는 반드시 고른다');
   assert.deepEqual((await api('GET', '/v1/config')).body.user_call_platforms, ['android']);
   a.ws.close();
 });
@@ -272,8 +273,8 @@ test('공개 방송: 서로 다른 신고자 2명(참여자 + 청취자)이면 �
   const a = await client(600);
   const b = await client(600);
   const l = await client(0);
-  await api('POST', '/v1/match/requests', a.token, { public_consent: true });
-  await api('POST', '/v1/match/requests', b.token, { public_consent: true });
+  await api('POST', '/v1/match/requests', a.token, { mode: 'public' });
+  await api('POST', '/v1/match/requests', b.token, { mode: 'public' });
   const m = await a.next('match');
   await api('POST', `/v1/calls/${m.callId}/confirm`, a.token, { accept: true });
   await api('POST', `/v1/calls/${m.callId}/confirm`, b.token, { accept: true });
@@ -305,8 +306,8 @@ test('공개 방송: 서로 다른 신고자 2명(참여자 + 청취자)이면 �
 async function publicCall() {
   const a = await client(600);
   const b = await client(600);
-  await api('POST', '/v1/match/requests', a.token, { public_consent: true });
-  await api('POST', '/v1/match/requests', b.token, { public_consent: true });
+  await api('POST', '/v1/match/requests', a.token, { mode: 'public' });
+  await api('POST', '/v1/match/requests', b.token, { mode: 'public' });
   const m = await a.next('match');
   await b.next('match');
   await api('POST', `/v1/calls/${m.callId}/confirm`, a.token, { accept: true });
@@ -371,4 +372,23 @@ test('공개 상황극이 없으면 광고 보상 시작을 막는다', async (t
   const p = (await api('GET', '/v1/store/products', u.token)).body.products;
   assert.deepEqual(p.map((x: any) => x.product_id), ['call_10min', 'call_60min', 'watch_unlimited_monthly']);
   u.ws.close();
+});
+
+test('모드: 비공개(격한 표현 합의)는 구경 목록에 나오지 않고, 통화 기록에 모드가 남는다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(600);
+  const b = await client(600);
+  await api('POST', '/v1/match/requests', a.token, { mode: 'private_intense' });
+  await api('POST', '/v1/match/requests', b.token, { mode: 'private_intense' });
+  const m = await a.next('match');
+  assert.equal(m.mode, 'private_intense');
+  assert.equal(m.isPublic, false);
+  await api('POST', `/v1/calls/${m.callId}/confirm`, a.token, { accept: true });
+  await api('POST', `/v1/calls/${m.callId}/confirm`, b.token, { accept: true });
+  await a.next('call_start');
+  const l = await client(0, 'KR', { grantWatchSec: 60 });
+  assert.equal((await api('GET', '/v1/live?language=ko', l.token)).body.items.some((x: any) => x.callId === m.callId), false);
+  assert.equal((await db!.query('SELECT mode FROM calls WHERE public_id = $1', [m.callId])).rows[0].mode, 'private_intense');
+  await api('POST', `/v1/calls/${m.callId}/end`, a.token);
+  for (const c of [a, b, l]) c.ws.close();
 });

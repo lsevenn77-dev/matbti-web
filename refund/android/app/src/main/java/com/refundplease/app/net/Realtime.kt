@@ -33,6 +33,7 @@ fun parseServerEvent(text: String): ServerEvent? {
             isPublic = b("isPublic") ?: false,
             confirmBy = l("confirmBy") ?: 0,
             rematchOf = s("rematchOf"),
+            mode = s("mode") ?: if (b("isPublic") == true) "public" else "private_intense",
         )
         "rematch_requested" -> ServerEvent.RematchRequested(s("callId") ?: return null)
         "rematch_expired" -> ServerEvent.RematchExpired(s("callId") ?: return null)

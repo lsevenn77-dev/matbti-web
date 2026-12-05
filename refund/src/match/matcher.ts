@@ -1,6 +1,7 @@
 // 매칭 대기열 (설계서 5절)
 //
-// - 대화 언어마다 대기열 하나: zset mq:{lang} (점수 = 들어온 시각 ms), 회원 정보는 hash mu:{userId} {lang, role, region, ts}
+// - 대화 언어 × 통화 모드마다 대기열 하나: zset mq:{lang}:{mode} (점수 = 들어온 시각 ms), 회원 정보는 hash mu:{userId} {lang, mode, role, region, ts}
+// - 모드: public(공개, 구경 허용) / private_intense(비공개, 격한 감정 표현에 서로 합의). 같은 모드끼리만 맞춘다
 // - 상황(장면)은 고르지 않는다. 늘 무작위 (UI 결정 2026-12-05)
 // - 역할 번갈아 하기: 지난 통화에서 진상이었으면 이번엔 응대를 원한다(role). 원하는 역할이 서로 맞는 사람을 먼저 찾고,
 //   들어온 지 roleFirstMs(기본 5초) 가 지나면 역할이 겹쳐도 맞춘다 (그때는 한쪽이 원하지 않은 역할을 맡는다)
@@ -23,9 +24,16 @@ export interface MatchConfig {
 
 export const DEFAULT_MATCH: MatchConfig = { regionFirstMs: 3000, roleFirstMs: 5000, scanLimit: 200, cooldownMs: 30 * 60_000 };
 
+export type CallMode = 'public' | 'private_intense';
+export const CALL_MODES: CallMode[] = ['public', 'private_intense'];
+
+/** 대기열 이름 (언어 × 모드) */
+export const queueOf = (lang: string, mode: CallMode) => `${lang}:${mode}`;
+
 export interface Ticket {
   userId: string;
   lang: string;
+  mode: CallMode;
   region: string;
   /** 이번에 원하는 역할 (null = 상관없음) */
   role: RolePref;
@@ -36,13 +44,14 @@ export interface Pair {
   b: Ticket & { waitedMs: number };
 }
 
-// ARGV: userId, lang, role('' = 상관없음), region, now, regionFirstMs, roleFirstMs, scanLimit, enqueueIfNone('1'/'0')
+// ARGV: userId, queue(lang:mode), role('' = 상관없음), region, now, regionFirstMs, roleFirstMs, scanLimit, enqueueIfNone('1'/'0'), lang, mode
 // 반환: 상대 userId, '' (못 찾고 대기열에 넣음/남김) 또는 'gone' (대기열에 없는 사람을 다시 맞추려 함)
 // 고르는 순서: 같은 지역 + 역할 맞음 > 역할 맞음 > 같은 지역 > 나머지 (같으면 오래 기다린 사람). 제한 시간 안에는 조건을 지킨다
 const MATCH_LUA = `
-local uid, lang, role, region = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
+local uid, queue, role, region = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
+local lang, mode = ARGV[10], ARGV[11]
 local now, rfirst, rolefirst, limit, enqueue = tonumber(ARGV[5]), tonumber(ARGV[6]), tonumber(ARGV[7]), tonumber(ARGV[8]), ARGV[9]
-local q = 'mq:' .. lang
+local q = 'mq:' .. queue
 local myTs = now
 local mine = redis.call('ZSCORE', q, uid)
 if mine then
@@ -79,7 +88,7 @@ if best then
 end
 if not mine then
   redis.call('ZADD', q, now, uid)
-  redis.call('HSET', 'mu:' .. uid, 'lang', lang, 'role', role, 'region', region, 'ts', now)
+  redis.call('HSET', 'mu:' .. uid, 'lang', lang, 'mode', mode, 'role', role, 'region', region, 'ts', now)
 end
 return ''
 `;
@@ -108,33 +117,33 @@ export class Matcher {
   private async ticketOf(userId: string): Promise<(Ticket & { ts: number }) | null> {
     const h = await this.redis.hgetall(`mu:${userId}`);
     if (!h.lang) return null;
-    return { userId, lang: h.lang, role: (h.role || null) as RolePref, region: h.region, ts: Number(h.ts) };
+    return { userId, lang: h.lang, mode: (h.mode || 'public') as CallMode, role: (h.role || null) as RolePref, region: h.region, ts: Number(h.ts) };
   }
 
   private async pair(t: Ticket & { ts?: number }, other: string, now: number): Promise<Pair> {
     const o = await this.ticketOf(other);
     await this.redis.del(`mu:${other}`);
-    const b = o ?? { userId: other, lang: t.lang, role: null, region: '', ts: now };
+    const b = o ?? { userId: other, lang: t.lang, mode: t.mode, role: null, region: '', ts: now };
     return {
-      a: { userId: t.userId, lang: t.lang, role: t.role, region: t.region, waitedMs: now - (t.ts ?? now) },
-      b: { userId: b.userId, lang: b.lang, role: b.role, region: b.region, waitedMs: now - b.ts },
+      a: { userId: t.userId, lang: t.lang, mode: t.mode, role: t.role, region: t.region, waitedMs: now - (t.ts ?? now) },
+      b: { userId: b.userId, lang: b.lang, mode: b.mode, role: b.role, region: b.region, waitedMs: now - b.ts },
     };
   }
 
   /** 대기열에 들어간다. 바로 맞는 상대가 있으면 그 짝을 돌려준다 */
   async join(t: Ticket, now = Date.now()): Promise<Pair | null> {
-    const other = await this.run([t.userId, t.lang, t.role ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.roleFirstMs, this.cfg.scanLimit, '1']);
+    const other = await this.run([t.userId, queueOf(t.lang, t.mode), t.role ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.roleFirstMs, this.cfg.scanLimit, '1', t.lang, t.mode]);
     return other ? this.pair(t, other, now) : null;
   }
 
   /** 기다리는 사람들을 오래된 순으로 다시 맞춰 본다 (지역 우선 시간이 지난 사람이 맞을 수 있다). 1초마다 부른다 */
-  async sweep(lang: string, now = Date.now(), max = 50): Promise<Pair[]> {
+  async sweep(queue: string, now = Date.now(), max = 50): Promise<Pair[]> {
     const out: Pair[] = [];
-    const waiting = await this.redis.zrange(`mq:${lang}`, 0, max - 1);
+    const waiting = await this.redis.zrange(`mq:${queue}`, 0, max - 1);
     for (const uid of waiting) {
       const t = await this.ticketOf(uid);
       if (!t) continue;
-      const other = await this.run([uid, lang, t.role ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.roleFirstMs, this.cfg.scanLimit, '0']);
+      const other = await this.run([uid, queue, t.role ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.roleFirstMs, this.cfg.scanLimit, '0', t.lang, t.mode]);
       if (other && other !== 'gone') out.push(await this.pair(t, other, now));
     }
     return out;
@@ -144,7 +153,7 @@ export class Matcher {
   async leave(userId: string): Promise<boolean> {
     const t = await this.ticketOf(userId);
     if (!t) return false;
-    await this.redis.multi().zrem(`mq:${t.lang}`, userId).del(`mu:${userId}`).exec();
+    await this.redis.multi().zrem(`mq:${queueOf(t.lang, t.mode)}`, userId).del(`mu:${userId}`).exec();
     return true;
   }
 
@@ -152,8 +161,8 @@ export class Matcher {
   async requeue(t: Ticket, originalTs: number): Promise<void> {
     await this.redis
       .multi()
-      .zadd(`mq:${t.lang}`, originalTs, t.userId)
-      .hset(`mu:${t.userId}`, { lang: t.lang, role: t.role ?? '', region: t.region, ts: originalTs })
+      .zadd(`mq:${queueOf(t.lang, t.mode)}`, originalTs, t.userId)
+      .hset(`mu:${t.userId}`, { lang: t.lang, mode: t.mode, role: t.role ?? '', region: t.region, ts: originalTs })
       .exec();
   }
 

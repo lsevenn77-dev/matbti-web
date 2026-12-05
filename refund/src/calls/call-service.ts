@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import type { Db } from '../db/pool.ts';
 import type { Wallet } from '../wallet/wallet.ts';
-import type { Matcher, Pair, RolePref, Ticket } from '../match/matcher.ts';
+import { CALL_MODES, queueOf, type CallMode, type Matcher, type Pair, type RolePref, type Ticket } from '../match/matcher.ts';
 import { CallBilling, type BillingEvent, type EndReason } from '../billing/lease.ts';
 import type { CallSettlement } from '../billing/settle.ts';
 import type { AppConfig } from '../config/app-config.ts';
@@ -49,6 +49,7 @@ interface Pending {
   pair: Pair;
   sceneId: number | null;
   roles: [SceneRole, SceneRole];
+  mode: CallMode;
   isPublic: boolean;
   confirmed: Set<number>;
   deadline: number;
@@ -61,6 +62,7 @@ interface Live {
   roles: [SceneRole, SceneRole];
   sceneId: number | null;
   lang: string;
+  mode: CallMode;
   startedAt: number;
   isPublic: boolean;
   listeners: Set<number>;
@@ -100,13 +102,13 @@ export class CallService {
   private pending = new Map<string, Pending>();
   private live = new Map<string, Live>();
   /** 막 끝난 통화 (반대 역할로 한 번 더 하기용) */
-  private recent = new Map<string, { users: [number, number]; roles: [SceneRole, SceneRole]; sceneId: number | null; lang: string; isPublic: boolean; endedAt: number; wants: Set<number> }>();
+  private recent = new Map<string, { users: [number, number]; roles: [SceneRole, SceneRole]; sceneId: number | null; lang: string; mode: CallMode; endedAt: number; wants: Set<number> }>();
   /** userId → 대기 중인 언어 · 확인 대기 · 통화 중인 callId */
   private where = new Map<number, { queue?: string; callId?: string }>();
   /** 처음 대기열에 들어온 시각 (거절당한 쪽을 원래 순서로 돌려놓기 위해) */
   private queuedAt = new Map<number, number>();
-  private consent = new Map<number, boolean>();
-  private languages = new Set<string>();
+  /** 매칭을 돌릴 대기열 (언어 × 모드) */
+  private queues = new Set<string>();
   private chain: Promise<void> = Promise.resolve();
 
   constructor(d: CallServiceDeps) {
@@ -162,16 +164,20 @@ export class CallService {
    * 매칭 신청. 상황은 고르지 않는다(늘 무작위). language 를 주면 이번 통화만 그 언어로(상대 언어 고르기),
    * 없으면 설정의 대화 언어
    */
-  async requestMatch(userId: number, opts: { publicConsent: boolean; language?: string | null }, now = Date.now()): Promise<{ status: 'waiting' | 'matched'; callId?: string }> {
+  /**
+   * mode: public = 공개(구경 허용, 기본 매너 규칙) / private_intense = 비공개(서로 합의한 격한 감정 표현).
+   * 같은 모드를 고른 사람끼리만 맞춘다. 공개 여부는 모드로 정해진다
+   */
+  async requestMatch(userId: number, opts: { mode: CallMode; language?: string | null }, now = Date.now()): Promise<{ status: 'waiting' | 'matched'; callId?: string }> {
+    if (!CALL_MODES.includes(opts.mode)) throw new ServiceError(400, 'bad_mode');
     if (this.where.has(userId)) throw new ServiceError(409, 'already_in_match_or_call');
     const u = await this.userRow(userId);
     await this.d.canJoin?.(userId);
     const lang = opts.language ?? u.language;
     if (!CONVERSATION_LANGS.includes(lang)) throw new ServiceError(400, 'bad_language');
     if ((await this.d.wallet.balance(userId, 'CALL')) <= 0) throw new ServiceError(402, 'no_call_balance');
-    const t: Ticket = { userId: String(userId), lang, region: u.country, role: await this.nextRolePref(userId) };
-    this.languages.add(lang);
-    this.consent.set(userId, opts.publicConsent);
+    const t: Ticket = { userId: String(userId), lang, mode: opts.mode, region: u.country, role: await this.nextRolePref(userId) };
+    this.queues.add(queueOf(lang, opts.mode));
     this.queuedAt.set(userId, now);
     this.where.set(userId, { queue: lang });
     const pair = await this.d.matcher.join(t, now);
@@ -187,26 +193,27 @@ export class CallService {
     return this.d.matcher.leave(String(userId));
   }
 
-  private async createPending(pair: Pair, now: number, fixed?: { sceneId: number | null; roles: [SceneRole, SceneRole]; isPublic: boolean; rematchOf: string }): Promise<string> {
+  private async createPending(pair: Pair, now: number, fixed?: { sceneId: number | null; roles: [SceneRole, SceneRole]; mode: CallMode; rematchOf: string }): Promise<string> {
     const a = Number(pair.a.userId);
     const b = Number(pair.b.userId);
     // 상황은 늘 무작위 (반대 역할로 한 번 더 할 때만 같은 상황)
     const sceneId = fixed ? fixed.sceneId : ((await this.d.scenes?.randomId(pair.a.lang)) ?? null);
     const callId = crypto.randomUUID();
     // 공개 방송은 두 사람 모두 동의했을 때만
-    const isPublic = fixed ? fixed.isPublic : Boolean(this.consent.get(a) && this.consent.get(b));
+    const mode: CallMode = fixed ? fixed.mode : pair.a.mode;
+    const isPublic = mode === 'public';
     // 역할: 각자 원하는 역할(지난번의 반대)을 먼저 맞추고, 겹치거나 상관없으면 무작위
     const [roleA, roleB]: SceneRole[] = fixed ? fixed.roles : assignRoles(pair.a.role, pair.b.role);
-    const c = await this.d.db.query<{ id: string }>('INSERT INTO calls (public_id, scene_id, language, is_public) VALUES ($1, $2, $3, $4) RETURNING id', [callId, sceneId, pair.a.lang, isPublic]);
+    const c = await this.d.db.query<{ id: string }>('INSERT INTO calls (public_id, scene_id, language, is_public, mode) VALUES ($1, $2, $3, $4, $5) RETURNING id', [callId, sceneId, pair.a.lang, isPublic, mode]);
     await this.d.db.query('INSERT INTO call_participants (call_id, user_id, role) VALUES ($1, $2, $3), ($1, $4, $5)', [c.rows[0].id, a, roleA, b, roleB]);
     const sec = this.d.config.get('match_confirm_sec');
-    this.pending.set(callId, { callId, pair, sceneId, roles: [roleA, roleB], isPublic, confirmed: new Set(), deadline: now + sec * 1000 });
+    this.pending.set(callId, { callId, pair, sceneId, roles: [roleA, roleB], mode, isPublic, confirmed: new Set(), deadline: now + sec * 1000 });
     this.where.set(a, { callId });
     this.where.set(b, { callId });
     // 장면은 대화 언어로 (두 사람의 대화 언어는 같다). 진상 역할은 힌트만, 응대 역할은 첫 대사만 받는다
     for (const [uid, role] of [[a, roleA], [b, roleB]] as const) {
       const scene = sceneId !== null ? ((await this.d.scenes?.forRole(sceneId, pair.a.lang, role)) ?? null) : null;
-      this.d.notify(uid, { t: 'match', callId, sceneId, scene, role, isPublic, confirmBy: now + sec * 1000, rematchOf: fixed?.rematchOf });
+      this.d.notify(uid, { t: 'match', callId, sceneId, scene, role, isPublic, mode, confirmBy: now + sec * 1000, rematchOf: fixed?.rematchOf });
     }
     return callId;
   }
@@ -248,7 +255,7 @@ export class CallService {
     const b = Number(p.pair.b.userId);
     const [ba, bb] = await Promise.all([this.d.wallet.balance(a, 'CALL'), this.d.wallet.balance(b, 'CALL')]);
     this.billing.open(p.callId, { userId: a, budgetSec: ba }, { userId: b, budgetSec: bb }, now);
-    this.live.set(p.callId, { callId: p.callId, users: [a, b], roles: p.roles, sceneId: p.sceneId, lang: p.pair.a.lang, startedAt: now, isPublic: p.isPublic, listeners: new Set() });
+    this.live.set(p.callId, { callId: p.callId, users: [a, b], roles: p.roles, sceneId: p.sceneId, lang: p.pair.a.lang, mode: p.mode, startedAt: now, isPublic: p.isPublic, listeners: new Set() });
     await this.d.matcher.exclude(String(a), String(b), this.d.config.get('rematch_cooldown_min') * 60_000);
     const notice = this.d.config.get('call_start_notice');
     for (const uid of [a, b]) {
@@ -363,7 +370,7 @@ export class CallService {
     const l = this.live.get(callId);
     if (!l) return;
     this.live.delete(callId);
-    this.recent.set(callId, { users: l.users, roles: l.roles, sceneId: l.sceneId, lang: l.lang, isPublic: l.isPublic, endedAt: Date.now(), wants: new Set() });
+    this.recent.set(callId, { users: l.users, roles: l.roles, sceneId: l.sceneId, lang: l.lang, mode: l.mode, endedAt: Date.now(), wants: new Set() });
     for (const uid of l.users) {
       if (this.where.get(uid)?.callId === callId) this.where.delete(uid);
       this.d.notify(uid, { t: 'call_end', callId, reason });
@@ -395,8 +402,8 @@ export class CallService {
     this.recent.delete(callId);
     const flip = (x: SceneRole): SceneRole => (x === 'customer' ? 'staff' : 'customer');
     const roles: [SceneRole, SceneRole] = [flip(r.roles[0]), flip(r.roles[1])];
-    const t = (uid: number, role: SceneRole) => ({ userId: String(uid), lang: r.lang, region: '', role, waitedMs: 0 });
-    const newId = await this.createPending({ a: t(a, roles[0]), b: t(b, roles[1]) }, now, { sceneId: r.sceneId, roles, isPublic: r.isPublic, rematchOf: callId });
+    const t = (uid: number, role: SceneRole) => ({ userId: String(uid), lang: r.lang, mode: r.mode, region: '', role, waitedMs: 0 });
+    const newId = await this.createPending({ a: t(a, roles[0]), b: t(b, roles[1]) }, now, { sceneId: r.sceneId, roles, mode: r.mode, rematchOf: callId });
     // 두 사람이 이미 원했으니 확인 단계 없이 바로 시작한다
     const p = this.pending.get(newId)!;
     p.confirmed.add(a).add(b);
@@ -418,8 +425,8 @@ export class CallService {
       await this.cancelPending(p, users.filter((u) => !p.confirmed.has(u)), 'confirm_timeout');
     }
     this.enqueue(this.billing.tick(now));
-    for (const lang of this.languages) {
-      for (const pair of await this.d.matcher.sweep(lang, now)) await this.createPending(pair, now);
+    for (const q of this.queues) {
+      for (const pair of await this.d.matcher.sweep(q, now)) await this.createPending(pair, now);
     }
   }
 

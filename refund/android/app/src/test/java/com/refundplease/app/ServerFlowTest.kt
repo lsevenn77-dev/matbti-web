@@ -54,8 +54,8 @@ class ServerFlowTest {
         }
         assertEquals(25, a.api.scenes("ko").size)
 
-        assertEquals("waiting", a.api.requestMatch(true, "ko").status)
-        assertEquals("matched", b.api.requestMatch(true).status)
+        assertEquals("waiting", a.api.requestMatch("public", "ko").status)
+        assertEquals("matched", b.api.requestMatch("public").status)
         val ma = a.next<ServerEvent.Match>()
         val mb = b.next<ServerEvent.Match>()
         assertNotNull(ma.scene!!.place) // 상황은 서버가 무작위로

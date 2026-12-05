@@ -59,10 +59,13 @@ class Api(
     suspend fun scenes(language: String): List<SceneCard> =
         call("GET", "/v1/scenes?language=$language", null) { json.decodeFromString<SceneList>(it).scenes }
 
-    /** 매칭 신청. 상황은 서버가 무작위로 고른다. language: 이번 통화의 상대 언어 (없으면 설정의 대화 언어) */
-    suspend fun requestMatch(publicConsent: Boolean, language: String? = null): MatchResult =
+    /**
+     * 매칭 신청. 상황은 서버가 무작위로 고른다.
+     * mode: public(공개) / private_intense(비공개, 서로 합의한 격한 감정 표현). language: 이번 통화의 상대 언어
+     */
+    suspend fun requestMatch(mode: String, language: String? = null): MatchResult =
         call("POST", "/v1/match/requests", buildJsonObject {
-            put("public_consent", publicConsent); language?.let { put("language", it) }
+            put("mode", mode); language?.let { put("language", it) }
         }) { json.decodeFromString(it) }
 
     suspend fun setLanguage(language: String) = call("PATCH", "/v1/me", buildJsonObject { put("language", language) }) { }

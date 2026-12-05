@@ -47,9 +47,9 @@ fun App(vm: AppViewModel) {
                 onCharge = { vm.openCharge() }, onSettings = vm::openSettings, onFight = vm::openScenes,
                 onWatch = { vm.watch(it) }, onAi = vm::showAiNotice, onSort = { vm.setSort(it) },
             )
-            Screen.MatchSetup -> MatchSetupScreen(s.matchLanguage ?: me?.language ?: "en", vm::setMatchLanguage, s.publicConsent, vm::setPublicConsent, { vm.startMatch() }, vm::goHome)
-            is Screen.Waiting -> WaitingScreen(sc.language, sc.since, s.publicConsent) { vm.cancelMatch() }
-            is Screen.Confirm -> ConfirmScreen(sc.scene, sc.isPublic, sc.confirmBy, sc.totalMs, sc.accepted, { vm.confirm(true) }, { vm.confirm(false) })
+            Screen.MatchSetup -> MatchSetupScreen(s.matchLanguage ?: me?.language ?: "en", vm::setMatchLanguage, s.mode, vm::setMode, s.intenseConsent, vm::setIntenseConsent, { vm.startMatch() }, vm::goHome)
+            is Screen.Waiting -> WaitingScreen(sc.language, sc.since, s.mode ?: "public") { vm.cancelMatch() }
+            is Screen.Confirm -> ConfirmScreen(sc.scene, sc.mode, sc.confirmBy, sc.totalMs, sc.accepted, { vm.confirm(true) }, { vm.confirm(false) })
             is Screen.Call -> {
                 CallScreen(sc.call, level = 0f, vm::toggleMute, vm::toggleSpeaker, vm::toggleHints, { vm.openReport(sc.call.callId) }, { vm.stopPublic() }, { vm.endCall() })
                 sc.call.reconnectingSince?.let { ReconnectOverlay(it, vm::retryConnection, { vm.reconnectTimedOut() }) }

@@ -26,7 +26,7 @@ sealed interface Screen {
     /** 새 상황극: 상대 언어 · 구경 허용 고르고 시작 (상황은 고르지 않는다, 늘 무작위) */
     data object MatchSetup : Screen
     data class Waiting(val language: String, val since: Long) : Screen
-    data class Confirm(val callId: String, val scene: SceneForRole?, val isPublic: Boolean, val confirmBy: Long, val totalMs: Long, val accepted: Boolean = false) : Screen
+    data class Confirm(val callId: String, val scene: SceneForRole?, val isPublic: Boolean, val confirmBy: Long, val totalMs: Long, val accepted: Boolean = false, val mode: String = "public") : Screen
     data class Call(val call: CallUi) : Screen
     data class Ended(val summary: CallSummary, val rated: Boolean = false, val rematch: Rematch = Rematch.None) : Screen
     data object OutOfBalance : Screen
@@ -55,6 +55,8 @@ data class CallUi(
     val scene: SceneForRole?,
     val isPublic: Boolean,
     val notice: String,
+    /** public / private_intense */
+    val mode: String = "public",
     /** 경과 시간 표시용 (차감은 서버가 잰다) */
     val startedAt: Long,
     val remainingSec: Int,
@@ -91,8 +93,10 @@ data class UiState(
     val matchLanguage: String? = null,
     val live: LiveList = LiveList(0, emptyList()),
     val sort: String = "listeners",
-    /** 구경 허용: 기본 꺼짐. 실제 공개 여부는 서버가 두 사람 동의로 정해 내려 준다 */
-    val publicConsent: Boolean = false,
+    /** 통화 방식: null = 아직 안 고름(기본 선택 없음), public = 공개, private_intense = 비공개 · 격한 감정 표현 합의 */
+    val mode: String? = null,
+    /** 비공개 · 격한 표현은 동의 체크가 있어야 시작할 수 있다 */
+    val intenseConsent: Boolean = false,
     val products: List<Product> = emptyList(),
     val blocked: List<BlockedUser> = emptyList(),
     @StringRes val toast: Int? = null,
@@ -324,13 +328,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── 직접 싸우기 ──
 
-    fun setPublicConsent(v: Boolean) = _state.update { it.copy(publicConsent = v) }
+    fun setMode(m: String) = _state.update { it.copy(mode = m) }
+    fun setIntenseConsent(v: Boolean) = _state.update { it.copy(intenseConsent = v) }
 
     /** 매칭 시작. 상황은 서버가 무작위로, 역할은 지난번의 반대를 먼저 */
     fun startMatch() = viewModelScope.launch {
         val lang = s.matchLanguage ?: s.me?.language ?: "en"
+        val mode = s.mode ?: return@launch
+        if (mode == "private_intense" && !s.intenseConsent) return@launch
         go(Screen.Waiting(lang, System.currentTimeMillis()))
-        if (req { api.requestMatch(s.publicConsent, lang) } == null) go(Screen.MatchSetup)
+        if (req { api.requestMatch(mode, lang) } == null) go(Screen.MatchSetup)
     }
 
     fun cancelMatch() = viewModelScope.launch {
@@ -439,14 +446,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is ServerEvent.Match -> {
                 val total = (e.confirmBy - System.currentTimeMillis()).coerceAtLeast(1000)
                 // 한 번 더(rematchOf)는 두 사람이 이미 원했으므로 확인 없이 곧 시작된다
-                go(Screen.Confirm(e.callId, e.scene, e.isPublic, e.confirmBy, total, accepted = e.rematchOf != null))
+                go(Screen.Confirm(e.callId, e.scene, e.isPublic, e.confirmBy, total, accepted = e.rematchOf != null, mode = e.mode))
             }
             is ServerEvent.MatchCancelled -> if (e.requeued) go(Screen.Waiting((s.screen as? Screen.Waiting)?.language ?: s.me?.language ?: "en", System.currentTimeMillis())) else go(Screen.MatchSetup)
             is ServerEvent.RematchRequested -> updateEnded { if (it.summary.callId == e.callId && it.rematch == Rematch.None) it.copy(rematch = Rematch.Requested) else it }
             is ServerEvent.RematchExpired -> updateEnded { if (it.summary.callId == e.callId) it.copy(rematch = Rematch.Expired) else it }
             is ServerEvent.CallStart -> {
                 val c = s.screen as? Screen.Confirm
-                go(Screen.Call(CallUi(e.callId, c?.scene, c?.isPublic ?: false, e.notice, System.currentTimeMillis(), e.remainingSec)))
+                go(Screen.Call(CallUi(e.callId, c?.scene, c?.isPublic ?: false, e.notice, c?.mode ?: "public", System.currentTimeMillis(), e.remainingSec)))
                 startLoop { (s.screen as? Screen.Call)?.call?.let { realtime.heartbeat(it.callId) } }
             }
             is ServerEvent.Lease -> updateCall { it.copy(remainingSec = e.remainingSec, warnSec = if (e.warn) e.remainingSec else it.warnSec) }
