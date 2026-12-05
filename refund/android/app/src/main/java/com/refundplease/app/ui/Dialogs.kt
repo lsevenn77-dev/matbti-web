@@ -138,3 +138,14 @@ fun DeleteAccountSheet(onDelete: () -> Unit, onDismiss: () -> Unit) {
         }
     }
 }
+
+/** 설정: 기본 대화 언어 (매칭할 상대 언어) */
+@Composable
+fun LanguageSheet(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    Sheet(onDismiss) {
+        Text(stringResource(R.string.conversation_language), style = MaterialTheme.typography.titleMedium, color = C.Text)
+        Text(stringResource(R.string.partner_language_desc), style = MaterialTheme.typography.bodySmall, color = C.Caption)
+        Spacer(Modifier.height(8.dp))
+        LANGUAGES.forEach { (code, name) -> RadioRow(name, code == current, { onPick(code) }) }
+    }
+}

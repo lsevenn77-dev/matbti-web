@@ -110,7 +110,7 @@ private fun Balance(icon: androidx.compose.ui.graphics.vector.ImageVector, color
 
 /** 16 설정 및 계정 관리 */
 @Composable
-fun SettingsScreen(nickname: String, verified: Boolean, language: String, callSec: Int, unlimited: Boolean, blockedCount: Int?, onBack: () -> Unit, onCharge: () -> Unit, onPass: () -> Unit, onBlocked: () -> Unit, onRules: () -> Unit, onLogout: () -> Unit, onDelete: () -> Unit) {
+fun SettingsScreen(nickname: String, verified: Boolean, language: String, callSec: Int, unlimited: Boolean, ratings: com.refundplease.app.net.RatingSummary?, blockedCount: Int?, onBack: () -> Unit, onLanguage: () -> Unit, onCharge: () -> Unit, onPass: () -> Unit, onBlocked: () -> Unit, onRules: () -> Unit, onLogout: () -> Unit, onDelete: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.settings), onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Gutter)) {
@@ -123,9 +123,15 @@ fun SettingsScreen(nickname: String, verified: Boolean, language: String, callSe
                 }
             }
             Group(stringResource(R.string.settings_usage)) {
-                Row1(stringResource(R.string.conversation_language), languageName(language), null)
+                Row1(stringResource(R.string.conversation_language), languageName(language), onLanguage)
                 Row1(stringResource(R.string.top_up_row), stringResource(R.string.left_suffix, clock(callSec)), onCharge)
                 Row1(stringResource(R.string.pass_title), stringResource(if (unlimited) R.string.pass_status_active else R.string.pass_status_none), onPass)
+                Row1(
+                    stringResource(R.string.my_ratings),
+                    if (ratings == null || ratings.count == 0) stringResource(R.string.no_ratings)
+                    else stringResource(R.string.my_ratings_value, "★" + (ratings.acting ?: 0.0), "★" + (ratings.funScore ?: 0.0)),
+                    null,
+                )
             }
             Group(stringResource(R.string.settings_safety)) {
                 Row1(stringResource(R.string.blocked_users), blockedCount?.let { stringResource(R.string.blocked_count, it) } ?: "", onBlocked)
@@ -141,7 +147,6 @@ fun SettingsScreen(nickname: String, verified: Boolean, language: String, callSe
     }
 }
 
-private fun languageName(code: String) = when (code) { "ko" -> "한국어"; "ja" -> "日本語"; "es" -> "Español"; "pt" -> "Português"; else -> "English" }
 
 @Composable
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {

@@ -18,6 +18,8 @@ import type { AdultService } from '../auth/adult.ts';
 import type { Scenes } from '../scenes/scenes.ts';
 import type { Safety } from '../safety/safety.ts';
 import type { WatchService } from '../watch/watch.ts';
+import type { Ratings } from '../calls/ratings.ts';
+import { CONVERSATION_LANGS } from '../calls/call-service.ts';
 
 export interface ServerDeps {
   db: Db;
@@ -30,6 +32,7 @@ export interface ServerDeps {
   scenes: Scenes;
   safety: Safety;
   watch: WatchService;
+  ratings: Ratings;
   /** 개발용 로그인 (POST /v1/auth/dev). 운영에서는 끈다 */
   devAuth?: boolean;
 }
@@ -160,19 +163,30 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
 
   route('GET', '/v1/config', async () => d.config.publicValues(), false);
 
+  // 설정: 대화 언어(기본으로 매칭할 상대 언어)
+  route('PATCH', '/v1/me', async ({ userId, body }) => {
+    if (body?.language !== undefined) {
+      if (!CONVERSATION_LANGS.includes(String(body.language))) throw new ServiceError(400, 'bad_language');
+      await d.db.query('UPDATE users SET language = $2 WHERE id = $1', [userId, String(body.language)]);
+    }
+    return { ok: true };
+  });
+
   route('GET', '/v1/me', async ({ userId }) => {
     const u = (await d.db.query('SELECT public_id, nickname, country, language, status FROM users WHERE id = $1', [userId])).rows[0];
     if (!u) throw new ServiceError(404, 'user_not_found');
-    const [call, watch, unlimited, adult] = await Promise.all([
+    const [call, watch, unlimited, adult, ratings] = await Promise.all([
       d.wallet.balance(userId!, 'CALL'),
       d.wallet.balance(userId!, 'WATCH'),
       d.watch.hasUnlimited(userId!),
       d.adult.status(userId!),
+      d.ratings.summary(userId!),
     ]);
     return {
       ...u,
       balances: { callSec: call, watchSec: watch, unlimitedWatch: unlimited },
       adult,
+      ratings,
       state: d.calls.state(userId!),
       watchingSession: d.watch.current(userId!),
     };
@@ -183,11 +197,20 @@ export function createServer(d: ServerDeps, hub: Hub): http.Server {
     if (!d.config.get('user_call_platforms').includes(platform)) throw new ServiceError(403, 'platform_not_supported');
   };
 
-  route('POST', '/v1/match/requests', async ({ userId, body, platform }) => (assertUserCallPlatform(platform), d.calls.requestMatch(userId!, { sceneId: body?.scene_id ? String(body.scene_id) : null, publicConsent: Boolean(body?.public_consent) })));
+  route('POST', '/v1/match/requests', async ({ userId, body, platform }) => (assertUserCallPlatform(platform), d.calls.requestMatch(userId!, { publicConsent: Boolean(body?.public_consent), language: body?.language ? String(body.language) : null })));
 
   route('DELETE', '/v1/match/requests/current', async ({ userId }) => ({ cancelled: await d.calls.cancelMatch(userId!) }));
 
   route('POST', '/v1/calls/:id/confirm', async ({ userId, params, body }) => d.calls.confirm(userId!, params[0], body?.accept !== false));
+
+  // 반대 역할로 한 번 더 (통화가 끝난 뒤 잠깐 동안)
+  route('POST', '/v1/calls/:id/rematch', async ({ userId, params, platform }) => (assertUserCallPlatform(platform), d.calls.requestRematch(userId!, params[0])));
+
+  // 상대 평가: 연기 점수 · 재미 점수 (1~5)
+  route('POST', '/v1/calls/:id/rating', async ({ userId, params, body }) => {
+    await d.ratings.rate(userId!, params[0], Number(body?.acting), Number(body?.fun));
+    return { rated: true };
+  });
 
   route('POST', '/v1/calls/:id/end', async ({ userId, params }) => {
     await d.calls.end(userId!, params[0]);

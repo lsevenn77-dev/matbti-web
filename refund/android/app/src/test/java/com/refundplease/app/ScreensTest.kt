@@ -98,14 +98,18 @@ class ScreensTest {
         assertEquals(1, fight)
     }
 
-    @Test fun s06_scenes() {
-        var picked: SceneCard? = scenes[0]
-        show("06_scenes") { ScenesScreen(scenes, false, {}, { picked = it }, {}) }
-        rule.onNodeWithText("아무 장면이나").performClick()
-        assertEquals(null, picked)
+    @Test fun s06_matchSetup_randomScene_partnerLanguage() {
+        var lang = ""
+        var started = 0
+        show("06_match_setup") { MatchSetupScreen("ko", { lang = it }, false, {}, { started++ }, {}) }
+        rule.onNodeWithText("상황은 매번 무작위로 정해져요.").assertIsDisplayed()
+        rule.onNodeWithText("日本語").performClick()
+        assertEquals("ja", lang)
+        rule.onNodeWithText("랜덤 상황극 시작").performClick()
+        assertEquals(1, started)
     }
 
-    @Test fun s07_waiting() = show("07_waiting") { WaitingScreen(scenes[4], now - 7_000, false) {} }
+    @Test fun s07_waiting() = show("07_waiting") { WaitingScreen("ja", now - 7_000, false) {} }
 
     @Test fun s08_confirm() {
         show("08_confirm") { ConfirmScreen(cust, false, now + 5_000, 8_000, false, {}, {}) }
@@ -130,11 +134,26 @@ class ScreensTest {
     @Test fun s11_ended_reportAndBlockSeparate() {
         var report = 0
         var block = 0
-        show("11_ended") { EndedScreen(CallSummary("c", cust, 222, 378), {}, {}, { report++ }, { block++ }) }
-        rule.onNodeWithText("신고하기").performClick()
-        rule.onNodeWithText("이 사용자 차단").performClick()
+        var rated: Pair<Int, Int>? = null
+        var rematch = 0
+        show("11_ended") { EndedScreen(CallSummary("c", cust, 222, 378), false, Rematch.None, { a, f -> rated = a to f }, { rematch++ }, {}, {}, { report++ }, { block++ }) }
+        rule.onNodeWithText("평가 보내기").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("연기 점수 4").performClick()
+        rule.onNodeWithContentDescription("재미 점수 5").performClick()
+        rule.onNodeWithText("평가 보내기").performClick()
+        assertEquals(4 to 5, rated)
+        rule.onNodeWithText("반대 역할로 한 번 더").performClick()
+        assertEquals(1, rematch)
+        rule.onNodeWithText("신고하기").performScrollTo().performClick()
+        rule.onNodeWithText("이 사용자 차단").performScrollTo().performClick()
         assertEquals(1, report)
         assertEquals(1, block)
+    }
+
+    @Test fun s11b_ended_partnerWantsRematch() {
+        show("11b_ended_rematch_requested") { EndedScreen(CallSummary("c", cust, 222, 378), true, Rematch.Requested, { _, _ -> }, {}, {}, {}, {}, {}) }
+        rule.onNodeWithText("상대가 반대 역할로 한 번 더 하고 싶어 해요!").assertIsDisplayed()
+        rule.onNodeWithText("평가를 보냈어요.").assertIsDisplayed()
     }
 
     @Test fun s12_spectate() {
@@ -155,11 +174,17 @@ class ScreensTest {
         rule.onNodeWithText("₩5,500").assertIsDisplayed()
     }
 
-    @Test fun s16_settings() = show("16_settings") { SettingsScreen("회원1234", true, "ko", 600, false, 2, {}, {}, {}, {}, {}, {}, {}) }
+    @Test fun s16_settings() {
+        var lang = 0
+        show("16_settings") { SettingsScreen("회원1234", true, "ko", 600, false, RatingSummary(3, 4.3, 4.7), 2, {}, { lang++ }, {}, {}, {}, {}, {}, {}) }
+        rule.onNodeWithText("연기 ★4.3 · 재미 ★4.7").assertIsDisplayed()
+        rule.onNodeWithText("대화 언어").performClick()
+        assertEquals(1, lang)
+    }
 
     @Test fun s17_reportCall() {
         var sent: Pair<String, Boolean>? = null
-        show("17_report_call") { Box(Modifier.fillMaxSize()) { EndedScreen(CallSummary("c", cust, 222, 378), {}, {}, {}, {}); ReportCallSheet({ r, b -> sent = r to b }, {}) } }
+        show("17_report_call") { Box(Modifier.fillMaxSize()) { EndedScreen(CallSummary("c", cust, 222, 378), false, Rematch.None, { _, _ -> }, {}, {}, {}, {}, {}); ReportCallSheet({ r, b -> sent = r to b }, {}) } }
         rule.onNodeWithText("협박 · 공포감 조성").performClick()
         rule.onNodeWithText("신고 및 차단").performClick()
         assertEquals("threat" to true, sent)
@@ -176,7 +201,7 @@ class ScreensTest {
 
     @Test fun s19_blockOnly() {
         var blocked = 0
-        show("19_block_only") { Box(Modifier.fillMaxSize()) { EndedScreen(CallSummary("c", cust, 222, 378), {}, {}, {}, {}); BlockOnlySheet({ blocked++ }, {}) } }
+        show("19_block_only") { Box(Modifier.fillMaxSize()) { EndedScreen(CallSummary("c", cust, 222, 378), false, Rematch.None, { _, _ -> }, {}, {}, {}, {}, {}); BlockOnlySheet({ blocked++ }, {}) } }
         rule.onNodeWithText("차단하기").performClick()
         assertEquals(1, blocked)
     }

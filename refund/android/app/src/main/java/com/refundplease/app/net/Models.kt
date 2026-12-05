@@ -28,8 +28,16 @@ data class Me(
     val status: String,
     val balances: Balances,
     val adult: AdultStatus,
+    val ratings: RatingSummary = RatingSummary(),
     val watchingSession: String? = null,
 )
+
+/** 내가 받은 평가 평균 (본인만 본다) */
+@Serializable
+data class RatingSummary(val count: Int = 0, val acting: Double? = null, @SerialName("fun") val funScore: Double? = null)
+
+@Serializable
+data class RematchResult(val status: String, val callId: String? = null)
 
 /** 구경 목록 · 구경 화면의 장면 (첫 대사 · 힌트 없음) */
 @Serializable
@@ -124,7 +132,9 @@ data class ApiErrorBody(val error: String)
 
 /** 서버 → 앱 WebSocket 알림 */
 sealed interface ServerEvent {
-    data class Match(val callId: String, val scene: SceneForRole?, val role: String, val isPublic: Boolean, val confirmBy: Long) : ServerEvent
+    data class Match(val callId: String, val scene: SceneForRole?, val role: String, val isPublic: Boolean, val confirmBy: Long, val rematchOf: String? = null) : ServerEvent
+    data class RematchRequested(val callId: String) : ServerEvent
+    data class RematchExpired(val callId: String) : ServerEvent
     data class MatchCancelled(val callId: String, val reason: String, val requeued: Boolean) : ServerEvent
     data class CallStart(val callId: String, val notice: String, val heartbeatMs: Long, val remainingSec: Int) : ServerEvent
     data class Lease(val callId: String, val leaseUntil: Long, val remainingSec: Int, val ended: Boolean, val warn: Boolean) : ServerEvent

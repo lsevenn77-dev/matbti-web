@@ -207,4 +207,24 @@
     <string name="error_generic">しばらくしてからもう一度お試しください。</string>
     <string name="no_balance">通話時間がありません。</string>
     <string name="price_per_month">月%1$s</string>
+    <string name="setup_title">新しいロールプレイ</string>
+    <string name="setup_random">シチュエーションは毎回ランダムで決まります。</string>
+    <string name="setup_role_note">役は交代制です。前回クレーマー役なら、今回は対応役が優先されます。</string>
+    <string name="partner_language">相手の言語</string>
+    <string name="partner_language_desc">この言語を話す人とつながります。</string>
+    <string name="start_match">ランダムロールプレイ開始</string>
+    <string name="rate_title">相手はどうでしたか？</string>
+    <string name="rate_acting">演技</string>
+    <string name="rate_fun">面白さ</string>
+    <string name="rate_submit">評価を送る</string>
+    <string name="rate_done">評価を送りました。</string>
+    <string name="rate_private">受け取った本人だけが平均を見られます。ランキングはありません。</string>
+    <string name="rematch">役を交代してもう一度</string>
+    <string name="rematch_waiting">相手の返事を待っています</string>
+    <string name="rematch_requested">相手が役を交代してもう一度やりたがっています！</string>
+    <string name="rematch_expired">もう一度の受付時間が過ぎました。</string>
+    <string name="my_ratings">受け取った評価</string>
+    <string name="my_ratings_value">演技 %1$s · 面白さ %2$s</string>
+    <string name="no_ratings">まだありません</string>
+    <string name="language_saved">会話の言語を変更しました。</string>
 </resources>

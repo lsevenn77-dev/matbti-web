@@ -32,7 +32,10 @@ fun parseServerEvent(text: String): ServerEvent? {
             role = s("role") ?: return null,
             isPublic = b("isPublic") ?: false,
             confirmBy = l("confirmBy") ?: 0,
+            rematchOf = s("rematchOf"),
         )
+        "rematch_requested" -> ServerEvent.RematchRequested(s("callId") ?: return null)
+        "rematch_expired" -> ServerEvent.RematchExpired(s("callId") ?: return null)
         "match_cancelled" -> ServerEvent.MatchCancelled(s("callId") ?: "", s("reason") ?: "", b("requeued") ?: false)
         "call_start" -> ServerEvent.CallStart(s("callId") ?: return null, s("notice") ?: "", l("heartbeatMs") ?: 5000, i("remainingSec") ?: 0)
         "lease" -> ServerEvent.Lease(s("callId") ?: return null, l("leaseUntil") ?: 0, i("remainingSec") ?: 0, b("ended") ?: false, b("warn") ?: false)

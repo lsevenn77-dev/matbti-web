@@ -23,11 +23,12 @@ sealed interface Screen {
     data object AgeDeclare : Screen
     data object Rules : Screen
     data object Home : Screen
-    data object Scenes : Screen
-    data class Waiting(val scene: SceneCard?, val since: Long) : Screen
+    /** 새 상황극: 상대 언어 · 구경 허용 고르고 시작 (상황은 고르지 않는다, 늘 무작위) */
+    data object MatchSetup : Screen
+    data class Waiting(val language: String, val since: Long) : Screen
     data class Confirm(val callId: String, val scene: SceneForRole?, val isPublic: Boolean, val confirmBy: Long, val totalMs: Long, val accepted: Boolean = false) : Screen
     data class Call(val call: CallUi) : Screen
-    data class Ended(val summary: CallSummary) : Screen
+    data class Ended(val summary: CallSummary, val rated: Boolean = false, val rematch: Rematch = Rematch.None) : Screen
     data object OutOfBalance : Screen
     data class Spectate(val watch: WatchUi) : Screen
     data object WatchAd : Screen
@@ -37,12 +38,16 @@ sealed interface Screen {
     data object Blocked : Screen
 }
 
+/** 반대 역할로 한 번 더 */
+enum class Rematch { None, Waiting, Requested, Expired }
+
 /** 팝업 */
 sealed interface Dialog {
     data class ReportCall(val callId: String) : Dialog
     data class ReportSpectate(val callId: String, val scene: ListenerScene?) : Dialog
     data class BlockOnly(val callId: String) : Dialog
     data object DeleteAccount : Dialog
+    data object Language : Dialog
 }
 
 data class CallUi(
@@ -82,7 +87,8 @@ data class UiState(
     val dialog: Dialog? = null,
     val me: Me? = null,
     val config: PublicConfig = PublicConfig(),
-    val scenes: List<SceneCard> = emptyList(),
+    /** 이번 매칭의 상대 언어 (null = 설정의 대화 언어) */
+    val matchLanguage: String? = null,
     val live: LiveList = LiveList(0, emptyList()),
     val sort: String = "listeners",
     /** 구경 허용: 기본 꺼짐. 실제 공개 여부는 서버가 두 사람 동의로 정해 내려 준다 */
@@ -183,11 +189,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when {
             !me.adult.verified -> go(if (me.adult.method == "kr_identity") Screen.VerifyKr else Screen.AgeDeclare)
             !me.adult.rulesAgreed -> go(Screen.Rules)
-            else -> {
-                val scenes = req { api.scenes(me.language) } ?: emptyList()
-                _state.update { it.copy(scenes = scenes) }
-                go(Screen.Home)
-            }
+            else -> go(Screen.Home)
         }
     }
 
@@ -249,7 +251,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openScenes() {
         if ((s.me?.balances?.callSec ?: 0) <= 0) return go(Screen.OutOfBalance)
-        go(Screen.Scenes)
+        go(Screen.MatchSetup)
+    }
+
+    fun setMatchLanguage(lang: String) = _state.update { it.copy(matchLanguage = lang) }
+
+    /** 설정: 기본 대화 언어 바꾸기 */
+    fun openLanguage() = _state.update { it.copy(dialog = Dialog.Language) }
+    fun setLanguage(lang: String) = viewModelScope.launch {
+        closeDialog()
+        if (req { api.setLanguage(lang) } != null) {
+            _state.update { it.copy(me = it.me?.copy(language = lang), matchLanguage = null) }
+            toast(R.string.language_saved)
+        }
     }
     fun openCharge() = viewModelScope.launch {
         req { api.products() }?.let { p -> _state.update { it.copy(products = p) } }
@@ -312,20 +326,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setPublicConsent(v: Boolean) = _state.update { it.copy(publicConsent = v) }
 
-    fun startMatch(scene: SceneCard?) = viewModelScope.launch {
-        go(Screen.Waiting(scene, System.currentTimeMillis()))
-        if (req { api.requestMatch(scene?.id, s.publicConsent) } == null) go(Screen.Scenes)
+    /** 매칭 시작. 상황은 서버가 무작위로, 역할은 지난번의 반대를 먼저 */
+    fun startMatch() = viewModelScope.launch {
+        val lang = s.matchLanguage ?: s.me?.language ?: "en"
+        go(Screen.Waiting(lang, System.currentTimeMillis()))
+        if (req { api.requestMatch(s.publicConsent, lang) } == null) go(Screen.MatchSetup)
     }
 
     fun cancelMatch() = viewModelScope.launch {
         req { api.cancelMatch() }
-        go(Screen.Scenes)
+        go(Screen.MatchSetup)
+    }
+
+    private fun updateEnded(f: (Screen.Ended) -> Screen.Ended) = _state.update { st ->
+        val sc = st.screen
+        if (sc is Screen.Ended) st.copy(screen = f(sc)) else st
+    }
+
+    /** 연기 · 재미 점수 (1~5) */
+    fun rate(acting: Int, fun_: Int) = viewModelScope.launch {
+        val e = s.screen as? Screen.Ended ?: return@launch
+        if (req { api.rate(e.summary.callId, acting, fun_) } != null) {
+            updateEnded { it.copy(rated = true) }
+            toast(R.string.rate_done)
+        }
+    }
+
+    /** 반대 역할로 한 번 더 */
+    fun rematch() = viewModelScope.launch {
+        val e = s.screen as? Screen.Ended ?: return@launch
+        val r = req({ ex -> if (ex.code == "rematch_expired" || ex.code == "no_recent_call") { updateEnded { it.copy(rematch = Rematch.Expired) }; R.string.rematch_expired } else null }) { api.rematch(e.summary.callId) } ?: return@launch
+        if (r.status == "waiting_other") updateEnded { it.copy(rematch = Rematch.Waiting) }
     }
 
     fun confirm(accept: Boolean) = viewModelScope.launch {
         val c = s.screen as? Screen.Confirm ?: return@launch
         val r = req { api.confirm(c.callId, accept) }
-        if (!accept) go(Screen.Scenes) else if (r != null) go(c.copy(accepted = true))
+        if (!accept) go(Screen.MatchSetup) else if (r != null) go(c.copy(accepted = true))
     }
 
     private fun updateCall(f: (CallUi) -> CallUi) = _state.update { st ->
@@ -401,9 +438,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (e) {
             is ServerEvent.Match -> {
                 val total = (e.confirmBy - System.currentTimeMillis()).coerceAtLeast(1000)
-                go(Screen.Confirm(e.callId, e.scene, e.isPublic, e.confirmBy, total))
+                // 한 번 더(rematchOf)는 두 사람이 이미 원했으므로 확인 없이 곧 시작된다
+                go(Screen.Confirm(e.callId, e.scene, e.isPublic, e.confirmBy, total, accepted = e.rematchOf != null))
             }
-            is ServerEvent.MatchCancelled -> if (e.requeued) go(Screen.Waiting((s.screen as? Screen.Waiting)?.scene, System.currentTimeMillis())) else go(Screen.Scenes)
+            is ServerEvent.MatchCancelled -> if (e.requeued) go(Screen.Waiting((s.screen as? Screen.Waiting)?.language ?: s.me?.language ?: "en", System.currentTimeMillis())) else go(Screen.MatchSetup)
+            is ServerEvent.RematchRequested -> updateEnded { if (it.summary.callId == e.callId && it.rematch == Rematch.None) it.copy(rematch = Rematch.Requested) else it }
+            is ServerEvent.RematchExpired -> updateEnded { if (it.summary.callId == e.callId) it.copy(rematch = Rematch.Expired) else it }
             is ServerEvent.CallStart -> {
                 val c = s.screen as? Screen.Confirm
                 go(Screen.Call(CallUi(e.callId, c?.scene, c?.isPublic ?: false, e.notice, System.currentTimeMillis(), e.remainingSec)))

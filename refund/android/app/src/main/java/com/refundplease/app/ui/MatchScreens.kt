@@ -4,10 +4,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,73 +20,73 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.refundplease.app.R
-import com.refundplease.app.net.SceneCard
 import com.refundplease.app.net.SceneForRole
 import kotlinx.coroutines.delay
 
-/** 06 장면 고르기: 아무 장면 + 현지 10 + 공통 15 (압축 2열 타일), 하단 구경 허용 (기본 꺼짐) */
+/** 대화 언어 (상대 언어) 이름 */
+val LANGUAGES = listOf("ko" to "한국어", "en" to "English", "ja" to "日本語", "es" to "Español", "pt" to "Português")
+fun languageName(code: String) = LANGUAGES.firstOrNull { it.first == code }?.second ?: code
+
+/**
+ * 06 새 상황극: 상대 언어 고르기 + 구경 허용(기본 꺼짐) + 시작.
+ * 상황은 고르지 않는다(늘 무작위). 역할은 지난번의 반대가 먼저 배정된다
+ */
 @Composable
-fun ScenesScreen(scenes: List<SceneCard>, publicConsent: Boolean, onConsent: (Boolean) -> Unit, onPick: (SceneCard?) -> Unit, onBack: () -> Unit) {
-    val local = scenes.filter { it.group != "common" }
-    val common = scenes.filter { it.group == "common" }
+fun MatchSetupScreen(language: String, onLanguage: (String) -> Unit, publicConsent: Boolean, onConsent: (Boolean) -> Unit, onStart: () -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TopBar(stringResource(R.string.scenes_title), onBack) {
-            Text(stringResource(R.string.scenes_total, scenes.size), style = MaterialTheme.typography.bodySmall, color = C.Caption)
-        }
-        LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(horizontal = Gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(span = { GridItemSpan(2) }) {
-                Panel(Modifier.fillMaxWidth(), color = C.Red, border = C.Red, onClick = { onPick(null) }) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(Icons.Rounded.Shuffle, 40.dp, Color.White, Color.White.copy(alpha = 0.18f))
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.random_title), style = MaterialTheme.typography.titleMedium, color = Color.White)
-                            Text(stringResource(R.string.random_sub, scenes.size), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
-                        }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Color.White)
+        TopBar(stringResource(R.string.setup_title), onBack)
+        Column(Modifier.weight(1f).padding(horizontal = Gutter)) {
+            Panel(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Icons.Rounded.Shuffle, 44.dp, C.Red, C.RedTint)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(stringResource(R.string.setup_random), style = MaterialTheme.typography.titleSmall, color = C.Text)
+                        Spacer(Modifier.height(2.dp))
+                        Text(stringResource(R.string.setup_role_note), style = MaterialTheme.typography.bodySmall, color = C.Sub)
                     }
                 }
             }
-            if (local.isNotEmpty()) {
-                item(span = { GridItemSpan(2) }) { SectionTitle(stringResource(R.string.scenes_local), stringResource(R.string.count_n, local.size)) }
-                items(local, key = { it.id }) { SceneTile(it) { onPick(it) } }
-            }
-            item(span = { GridItemSpan(2) }) { SectionTitle(stringResource(R.string.scenes_common), stringResource(R.string.count_n, common.size)) }
-            items(common, key = { it.id }) { SceneTile(it) { onPick(it) } }
-        }
-        Row(Modifier.fillMaxWidth().background(C.Deep).padding(horizontal = Gutter, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Lock, null, tint = C.Text, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.public_consent), style = MaterialTheme.typography.titleSmall, color = C.Text)
-                    Spacer(Modifier.width(6.dp))
-                    Pill(stringResource(R.string.public_default_off), C.Purple, C.PurpleTint)
+            SectionTitle(stringResource(R.string.partner_language))
+            Text(stringResource(R.string.partner_language_desc), style = MaterialTheme.typography.bodySmall, color = C.Caption)
+            Spacer(Modifier.height(10.dp))
+            LANGUAGES.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { (code, name) ->
+                        val on = code == language
+                        Panel(Modifier.weight(1f).height(48.dp), color = if (on) C.RedTint else C.Card, border = if (on) C.Red else C.Border, onClick = { onLanguage(code) }) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(name, style = MaterialTheme.typography.titleSmall, color = if (on) C.Text else C.Sub)
+                            }
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Text(stringResource(R.string.public_consent_desc), style = MaterialTheme.typography.bodySmall, color = C.Caption)
             }
-            Switch(publicConsent, onConsent, colors = SwitchDefaults.colors(checkedTrackColor = C.Purple))
         }
-    }
-}
-
-@Composable
-private fun SceneTile(scene: SceneCard, onClick: () -> Unit) {
-    Panel(Modifier.fillMaxWidth().height(64.dp), onClick = onClick) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(sceneIcon(scene.icon), null, tint = C.Sub, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(scene.place, style = MaterialTheme.typography.titleSmall, color = C.Text, maxLines = 1)
-                Text("${scene.roleCustomer} · ${scene.roleStaff}", style = MaterialTheme.typography.bodySmall, color = C.Caption, maxLines = 1)
+        Column(Modifier.background(C.Deep).padding(horizontal = Gutter, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lock, null, tint = C.Text, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.public_consent), style = MaterialTheme.typography.titleSmall, color = C.Text)
+                        Spacer(Modifier.width(6.dp))
+                        Pill(stringResource(R.string.public_default_off), C.Purple, C.PurpleTint)
+                    }
+                    Text(stringResource(R.string.public_consent_desc), style = MaterialTheme.typography.bodySmall, color = C.Caption)
+                }
+                Switch(publicConsent, onConsent, colors = SwitchDefaults.colors(checkedTrackColor = C.Purple))
             }
+            Spacer(Modifier.height(12.dp))
+            BigButton(stringResource(R.string.start_match), onStart, icon = Icons.Rounded.Mic)
         }
     }
 }
 
 /** 07 매칭 대기: 펄스 레이더, 대기 시간, 차감 없음 안내, 취소 */
 @Composable
-fun WaitingScreen(scene: SceneCard?, since: Long, publicConsent: Boolean, onCancel: () -> Unit) {
+fun WaitingScreen(language: String, since: Long, publicConsent: Boolean, onCancel: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(since) { while (true) { delay(1000); now = System.currentTimeMillis() } }
     val pulse = rememberInfiniteTransition(label = "pulse")
@@ -105,10 +101,10 @@ fun WaitingScreen(scene: SceneCard?, since: Long, publicConsent: Boolean, onCanc
         Box(contentAlignment = Alignment.Center) {
             Box(Modifier.size(150.dp).scale(k).clip(CircleShape).border(1.dp, C.Red.copy(alpha = 0.35f), CircleShape).background(C.Red.copy(alpha = 0.06f)))
             Box(Modifier.size(104.dp).clip(CircleShape).border(1.dp, C.Red.copy(alpha = 0.5f), CircleShape))
-            IconTile(if (scene == null) Icons.Rounded.Shuffle else sceneIcon(scene.icon), 56.dp, C.Red, C.RedTint)
+            IconTile(Icons.Rounded.Shuffle, 56.dp, C.Red, C.RedTint)
         }
         Spacer(Modifier.height(16.dp))
-        Pill(scene?.place ?: stringResource(R.string.random_title))
+        Pill(languageName(language), icon = Icons.Rounded.Language)
         Spacer(Modifier.height(14.dp))
         Text(stringResource(R.string.waiting_title), style = MaterialTheme.typography.headlineSmall, color = C.Text)
         Spacer(Modifier.height(6.dp))

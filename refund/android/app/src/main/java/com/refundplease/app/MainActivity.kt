@@ -47,20 +47,20 @@ fun App(vm: AppViewModel) {
                 onCharge = { vm.openCharge() }, onSettings = vm::openSettings, onFight = vm::openScenes,
                 onWatch = { vm.watch(it) }, onAi = vm::showAiNotice, onSort = { vm.setSort(it) },
             )
-            Screen.Scenes -> ScenesScreen(s.scenes, s.publicConsent, vm::setPublicConsent, { vm.startMatch(it) }, vm::goHome)
-            is Screen.Waiting -> WaitingScreen(sc.scene, sc.since, s.publicConsent) { vm.cancelMatch() }
+            Screen.MatchSetup -> MatchSetupScreen(s.matchLanguage ?: me?.language ?: "en", vm::setMatchLanguage, s.publicConsent, vm::setPublicConsent, { vm.startMatch() }, vm::goHome)
+            is Screen.Waiting -> WaitingScreen(sc.language, sc.since, s.publicConsent) { vm.cancelMatch() }
             is Screen.Confirm -> ConfirmScreen(sc.scene, sc.isPublic, sc.confirmBy, sc.totalMs, sc.accepted, { vm.confirm(true) }, { vm.confirm(false) })
             is Screen.Call -> {
                 CallScreen(sc.call, level = 0f, vm::toggleMute, vm::toggleSpeaker, vm::toggleHints, { vm.openReport(sc.call.callId) }, { vm.stopPublic() }, { vm.endCall() })
                 sc.call.reconnectingSince?.let { ReconnectOverlay(it, vm::retryConnection, { vm.reconnectTimedOut() }) }
             }
-            is Screen.Ended -> EndedScreen(sc.summary, vm::openScenes, vm::goHome, { vm.openReport(sc.summary.callId) }, { vm.openBlock(sc.summary.callId) })
+            is Screen.Ended -> EndedScreen(sc.summary, sc.rated, sc.rematch, { a, f -> vm.rate(a, f) }, { vm.rematch() }, vm::openScenes, vm::goHome, { vm.openReport(sc.summary.callId) }, { vm.openBlock(sc.summary.callId) })
             Screen.OutOfBalance -> OutOfBalanceScreen({ vm.openCharge() }, vm::openWatchAd, vm::goHome)
             is Screen.Spectate -> SpectateScreen(sc.watch, speakingRole = null, levels = emptyMap(), onBack = { vm.leaveWatch() }, onAd = vm::openWatchAd, onFight = vm::openScenes, onNext = { vm.nextRoom() }, onReport = vm::openSpectateReport, onLeave = { vm.leaveWatch() })
             Screen.WatchAd -> WatchAdScreen(b?.watchSec ?: 0, PriceBook.of("watch_unlimited_monthly"), vm::goHome, { vm.watchAd() }, vm::openWatchPass)
             Screen.WatchPass -> WatchPassScreen(PriceBook.of("watch_unlimited_monthly"), vm::goHome) { vm.buy("watch_unlimited_monthly") }
             Screen.Charge -> ChargeScreen(b?.callSec ?: 0, b?.watchSec ?: 0, b?.unlimitedWatch == true, s.products, vm::goHome, vm::openWatchPass, vm::buy)
-            Screen.Settings -> SettingsScreen(me?.nickname ?: "", me?.adult?.method == "kr_identity" && me.adult.verified, me?.language ?: "en", b?.callSec ?: 0, b?.unlimitedWatch == true, null, vm::goHome, { vm.openCharge() }, vm::openWatchPass, { vm.openBlocked() }, vm::openRules, { vm.logout() }, vm::askDelete)
+            Screen.Settings -> SettingsScreen(me?.nickname ?: "", me?.adult?.method == "kr_identity" && me.adult.verified, me?.language ?: "en", b?.callSec ?: 0, b?.unlimitedWatch == true, me?.ratings, null, vm::goHome, vm::openLanguage, { vm.openCharge() }, vm::openWatchPass, { vm.openBlocked() }, vm::openRules, { vm.logout() }, vm::askDelete)
             Screen.Blocked -> BlockedScreen(s.blocked, vm::openSettings) { vm.unblock(it) }
         }
         when (val d = s.dialog) {
@@ -68,6 +68,7 @@ fun App(vm: AppViewModel) {
             is Dialog.ReportSpectate -> ReportSpectateSheet(d.scene, { role, r -> vm.report(d.callId, r, false, role) }, vm::closeDialog)
             is Dialog.BlockOnly -> BlockOnlySheet({ vm.block(d.callId) }, vm::closeDialog)
             Dialog.DeleteAccount -> DeleteAccountSheet({ vm.deleteAccount() }, vm::closeDialog)
+            Dialog.Language -> LanguageSheet(me?.language ?: "en", { vm.setLanguage(it) }, vm::closeDialog)
             null -> Unit
         }
         s.toast?.let { t ->

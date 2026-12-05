@@ -32,6 +32,10 @@ export const DEFAULTS = {
   watch_max_listeners: 100,
   watch_disconnect_grace_ms: 15_000,
   ad_reward_watch_sec: 600,
+  /** 통화가 끝난 뒤 '반대 역할로 한 번 더'를 받을 수 있는 시간 */
+  rematch_window_sec: 30,
+  /** 같은 역할을 원하는 사람끼리라도 이 시간이 지나면 맞춘다 */
+  match_role_first_ms: 5000,
 };
 
 export type ConfigValues = typeof DEFAULTS;

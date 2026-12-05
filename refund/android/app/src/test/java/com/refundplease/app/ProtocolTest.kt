@@ -48,7 +48,7 @@ class ProtocolTest {
         server.enqueue(MockResponse().setResponseCode(402).setBody("""{"error":"no_call_balance"}"""))
         server.start()
         val api = Api(server.url("/").toString(), OkHttpClient()) { "tok" }
-        val err = runCatching { api.requestMatch(null, false) }.exceptionOrNull() as ApiException
+        val err = runCatching { api.requestMatch(false) }.exceptionOrNull() as ApiException
         assertEquals(402, err.status)
         assertEquals("no_call_balance", err.code)
         val req = server.takeRequest()

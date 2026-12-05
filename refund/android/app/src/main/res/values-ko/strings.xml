@@ -207,4 +207,24 @@
     <string name="error_generic">잠시 후 다시 시도해 주세요.</string>
     <string name="no_balance">통화권이 없어요.</string>
     <string name="price_per_month">월 %1$s</string>
+    <string name="setup_title">새 상황극</string>
+    <string name="setup_random">상황은 매번 무작위로 정해져요.</string>
+    <string name="setup_role_note">역할은 번갈아 맡아요. 지난번에 진상이었다면 이번엔 응대 역할이 먼저 배정돼요.</string>
+    <string name="partner_language">상대 언어</string>
+    <string name="partner_language_desc">이 언어로 말하는 사람과 연결돼요.</string>
+    <string name="start_match">랜덤 상황극 시작</string>
+    <string name="rate_title">상대는 어땠나요?</string>
+    <string name="rate_acting">연기 점수</string>
+    <string name="rate_fun">재미 점수</string>
+    <string name="rate_submit">평가 보내기</string>
+    <string name="rate_done">평가를 보냈어요.</string>
+    <string name="rate_private">받은 사람만 자기 평균을 볼 수 있어요. 순위는 없어요.</string>
+    <string name="rematch">반대 역할로 한 번 더</string>
+    <string name="rematch_waiting">상대의 응답을 기다리고 있어요</string>
+    <string name="rematch_requested">상대가 반대 역할로 한 번 더 하고 싶어 해요!</string>
+    <string name="rematch_expired">한 번 더 하기 시간이 지났어요.</string>
+    <string name="my_ratings">내가 받은 평가</string>
+    <string name="my_ratings_value">연기 %1$s · 재미 %2$s</string>
+    <string name="no_ratings">아직 없음</string>
+    <string name="language_saved">대화 언어를 바꿨어요.</string>
 </resources>

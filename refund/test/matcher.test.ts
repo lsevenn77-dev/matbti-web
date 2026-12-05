@@ -2,6 +2,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Redis } from 'ioredis';
 import { Matcher } from '../src/match/matcher.ts';
+import { assignRoles } from '../src/calls/call-service.ts';
 
 let r: Redis | null = null;
 let m: Matcher;
@@ -21,7 +22,7 @@ beforeEach(async () => {
 });
 after(() => r?.disconnect());
 
-const T = (userId: string, sceneId: string | null = null, region = 'KR', lang = 'ko') => ({ userId, lang, sceneId, region });
+const T = (userId: string, role: 'customer' | 'staff' | null = null, region = 'KR', lang = 'ko') => ({ userId, lang, role, region });
 
 test('먼저 온 사람은 기다리고, 다음 사람과 맞는다', async (t) => {
   if (!r) return t.skip('Redis 없음');
@@ -39,16 +40,25 @@ test('언어가 다르면 맞지 않는다', async (t) => {
   assert.equal(await m.join(T('b', null, 'US', 'en'), 0), null);
 });
 
-test('장면: 같은 장면이나 아무 장면과만', async (t) => {
+test('역할: 원하는 역할이 서로 맞는 사람을 먼저, 5초가 지나면 겹쳐도 맞춘다', async (t) => {
   if (!r) return t.skip('Redis 없음');
-  await m.join(T('a', 'cafe'), 0);
-  assert.equal(await m.join(T('b', 'hotel'), 10), null);
-  const p = await m.join(T('c', null), 20);
-  assert.ok(p);
-  assert.equal(p.b.userId, 'a');
-  assert.equal(p.sceneId, 'cafe');
-  const q = await m.join(T('d', 'hotel'), 30);
-  assert.equal(q?.b.userId, 'b');
+  await m.join(T('a', 'customer'), 0);
+  await m.join(T('b', 'customer'), 100); // 둘 다 진상을 원함 → 5초 안에는 안 맞음
+  const p = await m.join(T('c', 'staff'), 200);
+  assert.equal(p?.b.userId, 'a', '진상을 원하는 a 와 응대를 원하는 c 가 맞는다');
+  assert.equal(p?.b.role, 'customer');
+  assert.deepEqual(await m.sweep('ko', 3000), [], 'b 혼자');
+  await m.join(T('d', 'customer'), 4000);
+  assert.deepEqual(await m.sweep('ko', 4500), [], '같은 역할끼리는 5초 안에 맞추지 않는다');
+  const late = await m.sweep('ko', 5200); // b 가 5.1초 → 겹쳐도 맞춘다
+  assert.equal(late.length, 1);
+});
+
+test('상관없음(첫 통화)은 누구와도 맞는다', async (t) => {
+  if (!r) return t.skip('Redis 없음');
+  await m.join(T('a', 'staff'), 0);
+  const p = await m.join(T('b', null), 10);
+  assert.equal(p?.b.userId, 'a');
 });
 
 test('처음 3초는 같은 지역 우선, 그 뒤에는 다른 지역과도', async (t) => {
@@ -76,8 +86,9 @@ test('차단했거나 최근에 만난 사람과는 맞지 않는다', async (t)
   if (!r) return t.skip('Redis 없음');
   await m.block('a', 'b');
   await m.exclude('a', 'c');
-  await m.join(T('b', 'x'), 0); // b · c 끼리는 장면이 달라 맞지 않게
-  await m.join(T('c', 'y'), 0);
+  await m.block('b', 'c'); // b · c 끼리는 맞지 않게
+  await m.join(T('b'), 0);
+  await m.join(T('c'), 0);
   assert.equal(await m.join(T('a'), 10_000), null);
   await m.unblock('a', 'b');
   const p = await m.sweep('ko', 11_000);
@@ -102,4 +113,12 @@ test('동시에 몰려도 한 사람이 두 번 맞지 않는다', async (t) => 
   assert.equal(paired.length, 100);
   assert.equal(new Set(paired).size, 100);
   assert.equal(await r.zcard('mq:ko'), 1);
+});
+
+test('역할 나누기: 원하는 역할대로, 겹치면 무작위', () => {
+  assert.deepEqual(assignRoles('customer', 'staff'), ['customer', 'staff']);
+  assert.deepEqual(assignRoles('staff', null), ['staff', 'customer']);
+  assert.deepEqual(assignRoles(null, 'staff'), ['customer', 'staff']);
+  assert.deepEqual(assignRoles('customer', 'customer', () => 0), ['staff', 'customer']);
+  assert.deepEqual(assignRoles(null, null, () => 1), ['customer', 'staff']);
 });

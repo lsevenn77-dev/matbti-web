@@ -157,24 +157,103 @@ test('성인 확인 · 규칙 동의 전에는 매칭할 수 없다', async (t) 
   assert.equal((await api('POST', '/v1/me/adult-verification', body.token, { token: 'x' })).status, 503, '본인인증 업체 연결 전');
 });
 
-test('장면 목록은 로그인 없이, 장면을 골라 매칭하면 그 장면으로', async (t) => {
+test('상황은 늘 무작위, 역할은 지난번의 반대로 번갈아 맡는다', async (t) => {
   if (!db || !redis) return t.skip('DB 또는 Redis 없음');
-  const list = (await api('GET', '/v1/scenes?language=ko')).body.scenes;
-  assert.equal(list.length, 25);
-  const pc = list.find((s: any) => s.place === 'PC방');
   const a = await client(600);
   const b = await client(600);
-  await api('POST', '/v1/match/requests', a.token, { scene_id: pc.id });
+  async function oneCall(): Promise<{ ma: any; mb: any }> {
+    await api('POST', '/v1/match/requests', a.token, { scene_id: 1 }); // 장면을 보내도 무시된다
+    await api('POST', '/v1/match/requests', b.token, {});
+    const ma = await a.next('match');
+    const mb = await b.next('match');
+    await api('POST', `/v1/calls/${ma.callId}/confirm`, a.token, { accept: true });
+    await api('POST', `/v1/calls/${ma.callId}/confirm`, b.token, { accept: true });
+    await a.next('call_start');
+    await b.next('call_start');
+    // 두 사람이 연결되어야(heartbeat) 통화가 시작된 것으로 친다
+    a.ws.send(JSON.stringify({ t: 'hb', callId: ma.callId }));
+    b.ws.send(JSON.stringify({ t: 'hb', callId: ma.callId }));
+    await a.next('lease');
+    await b.next('lease');
+    await new Promise((r) => setTimeout(r, 50));
+    await api('POST', `/v1/calls/${ma.callId}/end`, a.token);
+    await a.next('call_end');
+    await b.next('call_end');
+    await app.calls.flush();
+    await redis!.del(`mx:${a.userId}`, `mx:${b.userId}`); // 최근 만남 제외를 풀어 같은 둘을 다시 맞춘다
+    return { ma, mb };
+  }
+  const first = await oneCall();
+  assert.notEqual(first.ma.role, first.mb.role);
+  const second = await oneCall();
+  assert.equal(second.ma.role, first.mb.role, 'a 는 지난번 b 의 역할(= 자기 역할의 반대)');
+  assert.equal(second.mb.role, first.ma.role);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('상대 언어 고르기: 이번 통화만 다른 언어로, 설정에서 기본 언어를 바꿀 수 있다', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(600); // 대화 언어 ko
+  const b = await client(600);
+  assert.equal((await api('POST', '/v1/match/requests', a.token, { language: 'xx' })).body.error, 'bad_language');
+  await api('POST', '/v1/match/requests', a.token, { language: 'ja' });
+  await api('POST', '/v1/match/requests', b.token, {}); // ko → a 와 맞지 않는다
+  assert.equal((await api('GET', '/v1/me', b.token)).body.state.queue, 'ko');
+  await api('DELETE', '/v1/match/requests/current', b.token);
+  assert.equal((await api('PATCH', '/v1/me', b.token, { language: 'ja' })).status, 200);
+  assert.equal((await api('GET', '/v1/me', b.token)).body.language, 'ja');
   await api('POST', '/v1/match/requests', b.token, {});
   const m = await a.next('match');
-  assert.equal(m.sceneId, pc.id);
-  assert.equal(m.scene.place, 'PC방');
-  await api('POST', `/v1/calls/${m.callId}/confirm`, b.token, { accept: false });
-  await api('DELETE', '/v1/match/requests/current', a.token);
-  assert.equal((await api('POST', '/v1/match/requests', a.token, { scene_id: 99999 })).body.error, 'bad_scene');
-  // 다른 언어권 특화 장면은 고를 수 없다
-  const ja = (await api('GET', '/v1/scenes?language=ja')).body.scenes.find((s: any) => s.group === 'ja');
-  assert.equal((await api('POST', '/v1/match/requests', a.token, { scene_id: ja.id })).body.error, 'bad_scene');
+  assert.ok(m.scene.place, '일본어 장면');
+  assert.equal((await api('GET', '/v1/scenes?language=ja')).body.scenes.some((x: any) => x.place === m.scene.place), true);
+  await api('POST', `/v1/calls/${m.callId}/confirm`, a.token, { accept: false });
+  await api('DELETE', '/v1/match/requests/current', b.token);
+  a.ws.close();
+  b.ws.close();
+});
+
+test('반대 역할로 한 번 더 + 연기 · 재미 점수', async (t) => {
+  if (!db || !redis) return t.skip('DB 또는 Redis 없음');
+  const a = await client(600);
+  const b = await client(600);
+  await api('POST', '/v1/match/requests', a.token, {});
+  await api('POST', '/v1/match/requests', b.token, {});
+  const ma = await a.next('match');
+  await b.next('match');
+  await api('POST', `/v1/calls/${ma.callId}/confirm`, a.token, { accept: true });
+  await api('POST', `/v1/calls/${ma.callId}/confirm`, b.token, { accept: true });
+  await a.next('call_start');
+  a.ws.send(JSON.stringify({ t: 'hb', callId: ma.callId }));
+  b.ws.send(JSON.stringify({ t: 'hb', callId: ma.callId }));
+  await a.next('lease');
+  await b.next('lease');
+  await new Promise((r) => setTimeout(r, 50));
+  // 통화 중에는 평가할 수 없다
+  assert.equal((await api('POST', `/v1/calls/${ma.callId}/rating`, a.token, { acting: 5, fun: 4 })).body.error, 'call_not_finished');
+  await api('POST', `/v1/calls/${ma.callId}/end`, b.token);
+  await a.next('call_end');
+  await app.calls.flush();
+  // 평가 (1~5)
+  assert.equal((await api('POST', `/v1/calls/${ma.callId}/rating`, a.token, { acting: 6, fun: 4 })).body.error, 'bad_score');
+  assert.equal((await api('POST', `/v1/calls/${ma.callId}/rating`, a.token, { acting: 5, fun: 4 })).status, 200);
+  assert.equal((await api('POST', `/v1/calls/${ma.callId}/rating`, b.token, { acting: 3, fun: 3 })).status, 200);
+  assert.deepEqual((await api('GET', '/v1/me', b.token)).body.ratings, { count: 1, acting: 5, fun: 4 }, 'b 가 받은 평가');
+  // 한 번 더: 한쪽이 누르면 상대에게 알림, 둘 다 누르면 같은 상황 · 반대 역할로 바로 시작
+  assert.equal((await api('POST', `/v1/calls/${ma.callId}/rematch`, a.token)).body.status, 'waiting_other');
+  assert.equal((await b.next('rematch_requested')).callId, ma.callId);
+  const r = await api('POST', `/v1/calls/${ma.callId}/rematch`, b.token);
+  assert.equal(r.body.status, 'started');
+  const m2 = await a.next('match');
+  assert.equal(m2.rematchOf, ma.callId);
+  assert.equal(m2.sceneId, ma.sceneId, '같은 상황');
+  assert.notEqual(m2.role, ma.role, '역할은 반대');
+  assert.equal((await a.next('call_start')).callId, r.body.callId);
+  await api('POST', `/v1/calls/${r.body.callId}/end`, a.token);
+  await b.next('call_end');
+  // 차단한 사람과는 한 번 더 할 수 없다
+  await api('POST', '/v1/blocks', a.token, { call_id: r.body.callId });
+  assert.equal((await api('POST', `/v1/calls/${r.body.callId}/rematch`, b.token)).body.error, 'blocked');
   a.ws.close();
   b.ws.close();
 });

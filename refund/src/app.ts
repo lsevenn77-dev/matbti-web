@@ -15,6 +15,7 @@ import { AdultService, UnconfiguredVerifier, type IdentityVerifier } from './aut
 import { Scenes } from './scenes/scenes.ts';
 import { Safety } from './safety/safety.ts';
 import { WatchService } from './watch/watch.ts';
+import { Ratings } from './calls/ratings.ts';
 // @ts-expect-error 나솔너솔에서 가져온 JS 모듈 (타입 없음)
 import { RealtimeVoice, loadSfuConfig } from './voice/realtime-voice.js';
 
@@ -38,7 +39,7 @@ export async function createApp(o: AppOptions) {
   await config.refresh();
   const wallet = new Wallet(o.db);
   const settlement = new CallSettlement(o.db, wallet, log);
-  const matcher = new Matcher(o.redis, { regionFirstMs: config.get('match_region_first_ms'), cooldownMs: config.get('rematch_cooldown_min') * 60_000 });
+  const matcher = new Matcher(o.redis, { regionFirstMs: config.get('match_region_first_ms'), roleFirstMs: config.get('match_role_first_ms'), cooldownMs: config.get('rematch_cooldown_min') * 60_000 });
   const hub = new Hub();
   const sfu = loadSfuConfig(o.env ?? process.env);
   const voice: VoiceSfu | null = sfu ? new RealtimeVoice({ ...sfu, send: (uid: string, msg: object) => hub.send(Number(uid), msg as Record<string, unknown>), log }) : null;
@@ -61,7 +62,7 @@ export async function createApp(o: AppOptions) {
   const watch = new WatchService({ db: o.db, wallet, calls, scenes, config, notify: (u, m) => hub.send(u, m), canJoin: (u) => adult.assertCanJoin(u), log });
   const safety = new Safety(o.db, calls, matcher, config, (m, d) => log.warn(`[운영자 알림] ${m}`, d));
   await safety.restoreBlocks();
-  const server = createServer({ db: o.db, wallet, tokens, config, calls, auth, adult, scenes, safety, watch, devAuth: o.devAuth }, hub);
+  const server = createServer({ db: o.db, wallet, tokens, config, calls, auth, adult, scenes, safety, watch, ratings: new Ratings(o.db), devAuth: o.devAuth }, hub);
 
   // 재시작 전에 진행 중이던 통화는 마지막 정산까지만 빼고 끝낸다
   const orphans = await settlement.closeOrphans((id) => calls.billing.has(id), Date.now());

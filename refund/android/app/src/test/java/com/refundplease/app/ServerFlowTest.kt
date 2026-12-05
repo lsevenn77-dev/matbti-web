@@ -52,15 +52,13 @@ class ServerFlowTest {
             c.rt.connect(c.token!!)
             withTimeout(5000) { c.rt.connected.first { it } }
         }
-        val scenes = a.api.scenes("ko")
-        assertEquals(25, scenes.size)
-        val cafe = scenes.first { it.place == "카페" }
+        assertEquals(25, a.api.scenes("ko").size)
 
-        assertEquals("waiting", a.api.requestMatch(cafe.id, true).status)
-        assertEquals("matched", b.api.requestMatch(null, true).status)
+        assertEquals("waiting", a.api.requestMatch(true, "ko").status)
+        assertEquals("matched", b.api.requestMatch(true).status)
         val ma = a.next<ServerEvent.Match>()
         val mb = b.next<ServerEvent.Match>()
-        assertEquals("카페", ma.scene!!.place)
+        assertNotNull(ma.scene!!.place) // 상황은 서버가 무작위로
         val (cust, staff) = if (ma.role == "customer") ma to mb else mb to ma
         assertEquals(3, cust.scene!!.hints!!.size)
         assertNull(cust.scene!!.openingLine)

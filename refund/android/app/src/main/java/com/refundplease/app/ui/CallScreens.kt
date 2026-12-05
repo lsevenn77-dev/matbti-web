@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.refundplease.app.CallSummary
 import com.refundplease.app.CallUi
+import com.refundplease.app.Rematch
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.refundplease.app.R
 import kotlinx.coroutines.delay
 
@@ -146,23 +149,23 @@ fun ReconnectOverlay(since: Long, onRetry: () -> Unit, onEnd: () -> Unit, limitS
     }
 }
 
-/** 11 통화 종료: 요약 + 다시 싸우기 / 처음으로 + 신고하기 · 이 사용자 차단(따로) */
+/** 11 통화 종료: 요약 + 상대 평가(연기 · 재미) + 반대 역할로 한 번 더 + 다시 싸우기 / 처음으로 + 신고하기 · 이 사용자 차단(따로) */
 @Composable
-fun EndedScreen(summary: CallSummary, onAgain: () -> Unit, onHome: () -> Unit, onReport: () -> Unit, onBlock: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(1f))
-        IconTile(Icons.Rounded.CallEnd, 52.dp, C.Sub, C.Card)
-        Spacer(Modifier.height(14.dp))
+fun EndedScreen(summary: CallSummary, rated: Boolean, rematch: Rematch, onRate: (Int, Int) -> Unit, onRematch: () -> Unit, onAgain: () -> Unit, onHome: () -> Unit, onReport: () -> Unit, onBlock: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Gutter), horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(12.dp))
+        IconTile(Icons.Rounded.CallEnd, 48.dp, C.Sub, C.Card)
+        Spacer(Modifier.height(10.dp))
         Text(stringResource(R.string.ended_title), style = MaterialTheme.typography.headlineSmall, color = C.Text)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(stringResource(R.string.ended_sub), style = MaterialTheme.typography.bodyMedium, color = C.Sub)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         Panel(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconTile(sceneIcon(summary.scene?.icon ?: ""), 36.dp)
                     Spacer(Modifier.width(10.dp))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(summary.scene?.place ?: "", style = MaterialTheme.typography.titleMedium, color = C.Text)
                         summary.scene?.let { Text(stringResource(R.string.ended_roles, it.myRole, it.otherRole), style = MaterialTheme.typography.bodySmall, color = C.Caption) }
                     }
@@ -180,12 +183,15 @@ fun EndedScreen(summary: CallSummary, onAgain: () -> Unit, onHome: () -> Unit, o
                 }
             }
         }
-        Spacer(Modifier.weight(1.4f))
-        BigButton(stringResource(R.string.fight_again), onAgain)
         Spacer(Modifier.height(10.dp))
+        RatingCard(rated, onRate)
+        Spacer(Modifier.height(10.dp))
+        RematchCard(summary, rematch, onRematch)
+        Spacer(Modifier.height(16.dp))
+        BigButton(stringResource(R.string.fight_again), onAgain)
+        Spacer(Modifier.height(8.dp))
         GhostButton(stringResource(R.string.home), onHome)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 6.dp)) {
             TextButton(onClick = onReport) {
                 Icon(Icons.Rounded.Flag, null, Modifier.size(14.dp), tint = C.Caption)
                 Spacer(Modifier.width(4.dp))
@@ -195,6 +201,72 @@ fun EndedScreen(summary: CallSummary, onAgain: () -> Unit, onHome: () -> Unit, o
                 Icon(Icons.Rounded.Block, null, Modifier.size(14.dp), tint = C.Caption)
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.block_link), color = C.Caption, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/** 상대 평가: 연기 점수 · 재미 점수 (별 1~5). 받은 사람만 자기 평균을 본다 */
+@Composable
+private fun RatingCard(rated: Boolean, onRate: (Int, Int) -> Unit) {
+    var acting by remember { mutableIntStateOf(0) }
+    var fun_ by remember { mutableIntStateOf(0) }
+    Panel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.rate_title), style = MaterialTheme.typography.titleSmall, color = C.Text)
+            Spacer(Modifier.height(8.dp))
+            Stars(stringResource(R.string.rate_acting), acting, enabled = !rated) { acting = it }
+            Stars(stringResource(R.string.rate_fun), fun_, enabled = !rated) { fun_ = it }
+            Spacer(Modifier.height(6.dp))
+            if (rated) Text(stringResource(R.string.rate_done), style = MaterialTheme.typography.bodySmall, color = C.Purple)
+            else {
+                Text(stringResource(R.string.rate_private), style = MaterialTheme.typography.bodySmall, color = C.Caption)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { onRate(acting, fun_) },
+                    enabled = acting > 0 && fun_ > 0,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = C.Deep, contentColor = C.Text, disabledContainerColor = C.Deep, disabledContentColor = C.Caption),
+                ) { Text(stringResource(R.string.rate_submit)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stars(label: String, value: Int, enabled: Boolean, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = C.Sub, modifier = Modifier.weight(1f))
+        (1..5).forEach { n ->
+            Icon(
+                if (n <= value) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                "$label $n",
+                tint = if (n <= value) C.Red else C.Caption,
+                modifier = Modifier.size(34.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button) { onChange(n) }.padding(4.dp),
+            )
+        }
+    }
+}
+
+/** 반대 역할로 한 번 더 */
+@Composable
+private fun RematchCard(summary: CallSummary, state: Rematch, onRematch: () -> Unit) {
+    val requested = state == Rematch.Requested
+    Panel(Modifier.fillMaxWidth(), color = if (requested) C.PurpleTint else C.Card, border = if (requested) C.Purple else C.Border) {
+        Column(Modifier.padding(16.dp)) {
+            if (requested) {
+                Text(stringResource(R.string.rematch_requested), style = MaterialTheme.typography.titleSmall, color = C.Text)
+                Spacer(Modifier.height(8.dp))
+            }
+            summary.scene?.let {
+                Text(stringResource(R.string.ended_roles, it.otherRole, it.myRole), style = MaterialTheme.typography.bodySmall, color = C.Caption)
+                Spacer(Modifier.height(8.dp))
+            }
+            when (state) {
+                Rematch.Waiting -> Text(stringResource(R.string.rematch_waiting), style = MaterialTheme.typography.bodyMedium, color = C.Purple)
+                Rematch.Expired -> Text(stringResource(R.string.rematch_expired), style = MaterialTheme.typography.bodyMedium, color = C.Caption)
+                else -> BigButton(stringResource(R.string.rematch), onRematch, color = C.Purple, icon = Icons.Rounded.SwapHoriz)
             }
         }
     }

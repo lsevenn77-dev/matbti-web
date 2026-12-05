@@ -207,4 +207,24 @@
     <string name="error_generic">Algo salió mal. Inténtalo de nuevo.</string>
     <string name="no_balance">No tienes tiempo de llamada.</string>
     <string name="price_per_month">%1$s/mes</string>
+    <string name="setup_title">Nueva escena</string>
+    <string name="setup_random">La situación se elige al azar cada vez.</string>
+    <string name="setup_role_note">Los papeles se turnan: si la última vez fuiste el cliente difícil, ahora te toca atender.</string>
+    <string name="partner_language">Idioma de la otra persona</string>
+    <string name="partner_language_desc">Te conectaremos con alguien que habla este idioma.</string>
+    <string name="start_match">Empezar escena al azar</string>
+    <string name="rate_title">¿Qué tal tu compañero?</string>
+    <string name="rate_acting">Actuación</string>
+    <string name="rate_fun">Diversión</string>
+    <string name="rate_submit">Enviar valoración</string>
+    <string name="rate_done">Valoración enviada. ¡Gracias!</string>
+    <string name="rate_private">Solo esa persona ve su propio promedio. No hay rankings.</string>
+    <string name="rematch">Otra vez, papeles cambiados</string>
+    <string name="rematch_waiting">Esperando a tu compañero…</string>
+    <string name="rematch_requested">¡Tu compañero quiere otra ronda con papeles cambiados!</string>
+    <string name="rematch_expired">Se acabó el tiempo para otra ronda.</string>
+    <string name="my_ratings">Valoraciones recibidas</string>
+    <string name="my_ratings_value">Actuación %1$s · Diversión %2$s</string>
+    <string name="no_ratings">Aún no hay</string>
+    <string name="language_saved">Idioma de conversación cambiado.</string>
 </resources>

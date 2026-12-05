@@ -208,4 +208,24 @@
     <string name="no_balance">You\'re out of call time.</string>
     <string name="mmss" translatable="false">%1$02d:%2$02d</string>
     <string name="price_per_month">%1$s/mo</string>
+    <string name="setup_title">New role-play</string>
+    <string name="setup_random">The situation is picked at random every time.</string>
+    <string name="setup_role_note">Roles take turns: if you were the troublemaker last time, you\'ll play staff first this time.</string>
+    <string name="partner_language">Partner\'s language</string>
+    <string name="partner_language_desc">You\'ll be matched with someone who speaks this language.</string>
+    <string name="start_match">Start a random role-play</string>
+    <string name="rate_title">How was your partner?</string>
+    <string name="rate_acting">Acting</string>
+    <string name="rate_fun">Fun</string>
+    <string name="rate_submit">Send rating</string>
+    <string name="rate_done">Rating sent. Thanks!</string>
+    <string name="rate_private">Only they can see their own average. No rankings.</string>
+    <string name="rematch">Again, roles swapped</string>
+    <string name="rematch_waiting">Waiting for your partner…</string>
+    <string name="rematch_requested">Your partner wants another round with roles swapped!</string>
+    <string name="rematch_expired">The time for another round has passed.</string>
+    <string name="my_ratings">Ratings I received</string>
+    <string name="my_ratings_value">Acting %1$s · Fun %2$s</string>
+    <string name="no_ratings">None yet</string>
+    <string name="language_saved">Conversation language changed.</string>
 </resources>

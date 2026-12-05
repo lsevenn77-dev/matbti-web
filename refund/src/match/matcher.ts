@@ -1,44 +1,47 @@
 // 매칭 대기열 (설계서 5절)
 //
-// - 언어마다 대기열 하나: zset mq:{lang} (점수 = 들어온 시각 ms), 회원 정보는 hash mu:{userId} {lang, scene, region, ts}
-// - 장면을 고른 사람은 같은 장면 또는 '아무 장면'인 사람과만, '아무 장면'인 사람은 누구와도 맞는다
+// - 대화 언어마다 대기열 하나: zset mq:{lang} (점수 = 들어온 시각 ms), 회원 정보는 hash mu:{userId} {lang, role, region, ts}
+// - 상황(장면)은 고르지 않는다. 늘 무작위 (UI 결정 2026-12-05)
+// - 역할 번갈아 하기: 지난 통화에서 진상이었으면 이번엔 응대를 원한다(role). 원하는 역할이 서로 맞는 사람을 먼저 찾고,
+//   들어온 지 roleFirstMs(기본 5초) 가 지나면 역할이 겹쳐도 맞춘다 (그때는 한쪽이 원하지 않은 역할을 맡는다)
 // - 들어온 지 regionFirstMs(기본 3초) 안에는 같은 지역끼리만. 그 뒤로는 지역을 가리지 않는다
 // - 서로 차단했거나, 최근 cooldownMs 안에 만난 사이는 맞추지 않는다 (set mx:{userId})
 // - 찾기와 두 사람 빼기는 Lua 스크립트 하나로 원자적으로 한다. 서버가 여러 대여도 같은 사람이 두 번 맞지 않는다
 
 import { Redis } from 'ioredis';
 
+export type RolePref = 'customer' | 'staff' | null;
+
 export interface MatchConfig {
   regionFirstMs: number;
+  roleFirstMs: number;
   /** 한 번 볼 때 살펴볼 최대 대기자 수 (오래 기다린 순) */
   scanLimit: number;
   /** 같은 사람과 다시 만나지 않는 시간 */
   cooldownMs: number;
 }
 
-export const DEFAULT_MATCH: MatchConfig = { regionFirstMs: 3000, scanLimit: 200, cooldownMs: 30 * 60_000 };
+export const DEFAULT_MATCH: MatchConfig = { regionFirstMs: 3000, roleFirstMs: 5000, scanLimit: 200, cooldownMs: 30 * 60_000 };
 
 export interface Ticket {
   userId: string;
   lang: string;
-  /** null = 아무 장면 */
-  sceneId: string | null;
   region: string;
+  /** 이번에 원하는 역할 (null = 상관없음) */
+  role: RolePref;
 }
 
 export interface Pair {
   a: Ticket & { waitedMs: number };
   b: Ticket & { waitedMs: number };
-  /** 두 사람이 고른 장면 중 정해진 것 (둘 다 아무 장면이면 null → 호출하는 쪽이 정한다) */
-  sceneId: string | null;
 }
 
-// KEYS: 없음 (키 이름을 스크립트 안에서 만든다. Redis Cluster 를 쓸 때는 {lang} 해시태그로 묶어야 한다)
-// ARGV: userId, lang, scene('' = 아무), region, now, regionFirstMs, scanLimit, enqueueIfNone('1'/'0')
+// ARGV: userId, lang, role('' = 상관없음), region, now, regionFirstMs, roleFirstMs, scanLimit, enqueueIfNone('1'/'0')
 // 반환: 상대 userId, '' (못 찾고 대기열에 넣음/남김) 또는 'gone' (대기열에 없는 사람을 다시 맞추려 함)
+// 고르는 순서: 같은 지역 + 역할 맞음 > 역할 맞음 > 같은 지역 > 나머지 (같으면 오래 기다린 사람). 제한 시간 안에는 조건을 지킨다
 const MATCH_LUA = `
-local uid, lang, scene, region = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
-local now, rfirst, limit, enqueue = tonumber(ARGV[5]), tonumber(ARGV[6]), tonumber(ARGV[7]), ARGV[8]
+local uid, lang, role, region = ARGV[1], ARGV[2], ARGV[3], ARGV[4]
+local now, rfirst, rolefirst, limit, enqueue = tonumber(ARGV[5]), tonumber(ARGV[6]), tonumber(ARGV[7]), tonumber(ARGV[8]), ARGV[9]
 local q = 'mq:' .. lang
 local myTs = now
 local mine = redis.call('ZSCORE', q, uid)
@@ -48,32 +51,35 @@ elseif enqueue ~= '1' then
   return 'gone'
 end
 local cands = redis.call('ZRANGE', q, 0, limit - 1)
-local fallback = nil
+local best, bestScore = nil, -1
 for _, c in ipairs(cands) do
   if c ~= uid then
-    local h = redis.call('HMGET', 'mu:' .. c, 'scene', 'region', 'ts')
-    local cs, cr, cts = h[1] or '', h[2] or '', tonumber(h[3] or now)
-    local sceneOk = (scene == '' or cs == '' or cs == scene)
+    local h = redis.call('HMGET', 'mu:' .. c, 'role', 'region', 'ts')
+    local cRole, cr, cts = h[1] or '', h[2] or '', tonumber(h[3] or now)
     local blocked = redis.call('SISMEMBER', 'mx:' .. uid, c) == 1 or redis.call('SISMEMBER', 'mx:' .. c, uid) == 1
-    if sceneOk and not blocked then
-      local fresh = (now - myTs < rfirst) and (now - cts < rfirst)
-      if cr == region then
-        fallback = c
-        break
-      elseif not fresh and not fallback then
-        fallback = c
+    if not blocked then
+      local sameRegion = (cr == region)
+      local roleOk = (role == '' or cRole == '' or role ~= cRole)
+      local regionFresh = (now - myTs < rfirst) and (now - cts < rfirst)
+      local roleFresh = (now - myTs < rolefirst) and (now - cts < rolefirst)
+      if (sameRegion or not regionFresh) and (roleOk or not roleFresh) then
+        local score = (sameRegion and 2 or 0) + (roleOk and 1 or 0)
+        if score > bestScore then
+          best, bestScore = c, score
+          if score == 3 then break end
+        end
       end
     end
   end
 end
-if fallback then
-  redis.call('ZREM', q, uid, fallback)
+if best then
+  redis.call('ZREM', q, uid, best)
   redis.call('DEL', 'mu:' .. uid)
-  return fallback
+  return best
 end
 if not mine then
   redis.call('ZADD', q, now, uid)
-  redis.call('HSET', 'mu:' .. uid, 'lang', lang, 'scene', scene, 'region', region, 'ts', now)
+  redis.call('HSET', 'mu:' .. uid, 'lang', lang, 'role', role, 'region', region, 'ts', now)
 end
 return ''
 `;
@@ -102,23 +108,22 @@ export class Matcher {
   private async ticketOf(userId: string): Promise<(Ticket & { ts: number }) | null> {
     const h = await this.redis.hgetall(`mu:${userId}`);
     if (!h.lang) return null;
-    return { userId, lang: h.lang, sceneId: h.scene || null, region: h.region, ts: Number(h.ts) };
+    return { userId, lang: h.lang, role: (h.role || null) as RolePref, region: h.region, ts: Number(h.ts) };
   }
 
   private async pair(t: Ticket & { ts?: number }, other: string, now: number): Promise<Pair> {
     const o = await this.ticketOf(other);
     await this.redis.del(`mu:${other}`);
-    const b = o ?? { userId: other, lang: t.lang, sceneId: null, region: '', ts: now };
+    const b = o ?? { userId: other, lang: t.lang, role: null, region: '', ts: now };
     return {
-      a: { userId: t.userId, lang: t.lang, sceneId: t.sceneId, region: t.region, waitedMs: now - (t.ts ?? now) },
-      b: { userId: b.userId, lang: b.lang, sceneId: b.sceneId, region: b.region, waitedMs: now - b.ts },
-      sceneId: t.sceneId ?? b.sceneId,
+      a: { userId: t.userId, lang: t.lang, role: t.role, region: t.region, waitedMs: now - (t.ts ?? now) },
+      b: { userId: b.userId, lang: b.lang, role: b.role, region: b.region, waitedMs: now - b.ts },
     };
   }
 
   /** 대기열에 들어간다. 바로 맞는 상대가 있으면 그 짝을 돌려준다 */
   async join(t: Ticket, now = Date.now()): Promise<Pair | null> {
-    const other = await this.run([t.userId, t.lang, t.sceneId ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.scanLimit, '1']);
+    const other = await this.run([t.userId, t.lang, t.role ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.roleFirstMs, this.cfg.scanLimit, '1']);
     return other ? this.pair(t, other, now) : null;
   }
 
@@ -129,7 +134,7 @@ export class Matcher {
     for (const uid of waiting) {
       const t = await this.ticketOf(uid);
       if (!t) continue;
-      const other = await this.run([uid, lang, t.sceneId ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.scanLimit, '0']);
+      const other = await this.run([uid, lang, t.role ?? '', t.region, now, this.cfg.regionFirstMs, this.cfg.roleFirstMs, this.cfg.scanLimit, '0']);
       if (other && other !== 'gone') out.push(await this.pair(t, other, now));
     }
     return out;
@@ -148,7 +153,7 @@ export class Matcher {
     await this.redis
       .multi()
       .zadd(`mq:${t.lang}`, originalTs, t.userId)
-      .hset(`mu:${t.userId}`, { lang: t.lang, scene: t.sceneId ?? '', region: t.region, ts: originalTs })
+      .hset(`mu:${t.userId}`, { lang: t.lang, role: t.role ?? '', region: t.region, ts: originalTs })
       .exec();
   }
 
