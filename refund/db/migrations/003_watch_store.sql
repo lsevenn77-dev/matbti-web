@@ -11,11 +11,10 @@ CREATE TABLE products (
   CHECK (kind <> 'call_pack' OR grant_sec > 0)
 );
 
+-- 확정 가격(설계서 15절): 10분 1,000원, 60분 5,500원, 무제한 구경권 월 2,900원. 가격 자체는 Play Console 에 등록한다
 INSERT INTO products (product_id, kind, grant_sec, sort_order, badge, active) VALUES
   ('call_10min', 'call_pack', 600, 1, NULL, true),
-  ('call_30min', 'call_pack', 1800, 2, 'default', true),
-  ('call_60min', 'call_pack', 3600, 3, NULL, true),
-  ('call_180min', 'call_pack', 10800, 4, NULL, true),
+  ('call_60min', 'call_pack', 3600, 2, NULL, true),
   ('watch_unlimited_monthly', 'watch_sub', NULL, 10, NULL, true);
 
 -- 무제한 구경권 등 구독 (Google Play 구독 확인 · RTDN 으로 갱신)

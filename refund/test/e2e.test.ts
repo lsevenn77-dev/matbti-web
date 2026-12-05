@@ -290,6 +290,6 @@ test('공개 상황극이 없으면 광고 보상 시작을 막는다', async (t
   await db!.query(`UPDATE users SET language = 'pt' WHERE id = $1`, [u.userId]);
   assert.deepEqual(await api('POST', '/v1/ads/reward-intent', u.token), { status: 409, body: { error: 'no_public_calls' } });
   const p = (await api('GET', '/v1/store/products', u.token)).body.products;
-  assert.equal(p.find((x: any) => x.product_id === 'call_30min').badge, 'default');
+  assert.deepEqual(p.map((x: any) => x.product_id), ['call_10min', 'call_60min', 'watch_unlimited_monthly']);
   u.ws.close();
 });

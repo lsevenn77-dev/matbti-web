@@ -147,12 +147,12 @@ class ScreensTest {
     @Test fun s13_watchAd() = show("13_watch_ad") { WatchAdScreen(0, "₩2,900", {}, {}, {}) }
     @Test fun s14_watchPass() = show("14_watch_pass") { WatchPassScreen("₩2,900", {}, {}) }
 
-    @Test fun s15_charge_defaultProduct() {
-        val products = listOf(Product("call_10min", "call_pack", 600), Product("call_30min", "call_pack", 1800, "default"), Product("call_60min", "call_pack", 3600), Product("call_180min", "call_pack", 10800), Product("watch_unlimited_monthly", "watch_sub"))
+    @Test fun s15_charge_confirmedPrices() {
+        val products = listOf(Product("call_10min", "call_pack", 600), Product("call_60min", "call_pack", 3600), Product("watch_unlimited_monthly", "watch_sub"))
         show("15_charge") { ChargeScreen(600, 555, false, products, {}, {}, {}) }
-        rule.onNodeWithText("기본 상품").assertIsDisplayed()
         rule.onAllNodesWithText("가장 많이 선택").assertCountEquals(0)
-        rule.onNodeWithText("30분 · ₩3,000 충전하기").assertIsDisplayed()
+        rule.onNodeWithText("10분 · ₩1,000 충전하기").assertIsDisplayed()
+        rule.onNodeWithText("₩5,500").assertIsDisplayed()
     }
 
     @Test fun s16_settings() = show("16_settings") { SettingsScreen("회원1234", true, "ko", 600, false, 2, {}, {}, {}, {}, {}, {}, {}) }

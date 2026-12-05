@@ -27,15 +27,16 @@ import com.refundplease.app.net.Product
 
 /**
  * 가격 표시. 실제 가격은 Google Play Billing 이 현지 통화로 준다(결제 연동 뒤 그 값으로 바꾼다).
- * 그전까지는 명세서에서 '확정'인 것만 보여 주고 나머지는 "—"
+ * 그전까지는 확정 가격(설계서 15절)을 원화로 보여 준다: 10분 1,000원, 60분 5,500원, 무제한 구경권 월 2,900원
  */
 object PriceBook {
-    private val confirmedKrw = mapOf("call_30min" to "₩3,000", "watch_unlimited_monthly" to "₩2,900")
+    private val confirmedKrw = mapOf("call_10min" to "₩1,000", "call_60min" to "₩5,500", "watch_unlimited_monthly" to "₩2,900")
+    private val perMinuteKrw = mapOf("call_10min" to "₩100", "call_60min" to "₩92")
     fun of(productId: String): String = confirmedKrw[productId] ?: "—"
-    fun perMinute(p: Product): String? = if (p.productId == "call_30min") "₩100" else null
+    fun perMinute(p: Product): String? = perMinuteKrw[p.productId]
 }
 
-/** 15 충전 · 이용권: 남은 통화 · 구경, 무제한 구경권, 통화권(30분 기본 상품) */
+/** 15 충전 · 이용권: 남은 통화 · 구경, 무제한 구경권(월 2,900원, 구경 전용), 통화권(10분 1,000원 · 60분 5,500원) */
 @Composable
 fun ChargeScreen(callSec: Int, watchSec: Int, unlimited: Boolean, products: List<Product>, onBack: () -> Unit, onPass: () -> Unit, onBuy: (String) -> Unit) {
     val packs = products.filter { it.kind == "call_pack" }

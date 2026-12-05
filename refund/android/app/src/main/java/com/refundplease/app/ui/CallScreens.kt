@@ -200,7 +200,7 @@ fun EndedScreen(summary: CallSummary, onAgain: () -> Unit, onHome: () -> Unit, o
     }
 }
 
-/** 20 통화권 소진: 충전(30분) 또는 광고 보고 구경 */
+/** 20 통화권 소진: 충전 또는 광고 보고 구경 */
 @Composable
 fun OutOfBalanceScreen(onCharge: () -> Unit, onAd: () -> Unit, onHome: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(Gutter), horizontalAlignment = Alignment.CenterHorizontally) {

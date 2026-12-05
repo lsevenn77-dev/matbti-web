@@ -62,7 +62,7 @@
     <string name="scenes_title">Choose a scene</string>
     <string name="scenes_total">%1$d scenes</string>
     <string name="random_title">Any scene</string>
-    <string name="random_sub">Quick match with a random scene</string>
+    <string name="random_sub">Quick match from %1$d scenes</string>
     <string name="scenes_local">Local scenes</string>
     <string name="scenes_common">Common scenes</string>
     <string name="count_n">%1$d</string>

@@ -36,7 +36,7 @@ REFUND_API=http://127.0.0.1:8080 ./gradlew :app:testDebugUnitTest --tests '*Serv
 - 실제 음성(Cloudflare Realtime WebRTC): 파형 · 음소거 · 스피커 · 말하는 사람 강조는 화면만
 - 카카오 · Google 로그인, 본인인증(NHN KCP 예정), AdMob 보상형 광고, Play Billing 결제 · 구독
 - 화면 글자: 한국어 · 영어만. 일본어 · 스페인어 · 포르투갈어는 다음 단계(그전까지 영어로 보인다)
-- 가격: 명세서에서 확정인 30분 ₩3,000 · 무제한 월 ₩2,900 만 표시, 나머지는 "—" (결제 연동 뒤 Google Play 가격으로)
+- 가격: 확정 가격(10분 ₩1,000 · 60분 ₩5,500 · 무제한 구경권 월 ₩2,900)을 원화로 표시. 결제 연동 뒤 Google Play 현지 가격으로 바꾼다
 
 ## 화면 캡처
 
