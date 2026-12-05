@@ -36,7 +36,7 @@
     <string name="rule2_t">Passar do limite gera punição</string>
     <string name="rule2_d">Assédio, ameaças, discriminação ou pedir dados pessoais: suspensão em qualquer modo.</string>
     <string name="rule3_t">Tom intenso só se os dois aceitarem</string>
-    <string name="rule3_d">Salas públicas seguem a etiqueta básica; tom pesado só nas privadas combinadas.</string>
+    <string name="rule3_d">Salas públicas seguem a etiqueta básica; o tom intenso só nas privadas combinadas.</string>
     <string name="rule4_t">Denuncie ou bloqueie quando quiser</string>
     <string name="rule4_d">Na chamada: parar de transmitir ou denunciar; ao fim: bloquear.</string>
     <string name="rules_check">Li as regras e vou jogar limpo</string>
@@ -231,7 +231,7 @@
     <string name="mode_public">Pública</string>
     <string name="mode_public_desc">Outros podem ouvir. Valem as regras básicas: nada de xingamentos graves.</string>
     <string name="mode_intense">Privada · intensa</string>
-    <string name="mode_intense_desc">Só vocês dois. Gritos e tom pesado valem porque os dois aceitaram.</string>
+    <string name="mode_intense_desc">Só vocês dois, de acordo com emoções intensas como gritos e protestos fortes.</string>
     <string name="intense_consent">Concordo com expressão emocional intensa</string>
     <string name="intense_still_banned">Continua proibido: assédio sexual, ameaças, discriminação, pedir dados pessoais e ataques pessoais reais.</string>
     <string name="badge_intense">Privada · intensa</string>

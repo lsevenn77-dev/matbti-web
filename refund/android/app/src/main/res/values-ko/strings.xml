@@ -36,7 +36,7 @@
     <string name="rule2_t">선 넘는 발언은 즉시 제재돼요</string>
     <string name="rule2_d">성희롱 · 협박 · 차별 · 개인정보 요구는 어떤 방식이든 즉시 정지돼요.</string>
     <string name="rule3_t">격한 표현은 서로 합의한 비공개에서만</string>
-    <string name="rule3_d">공개 방은 기본 매너, 거친 말투는 둘 다 동의한 비공개 방에서만 돼요.</string>
+    <string name="rule3_d">공개 방은 기본 매너, 격한 감정 표현은 둘 다 동의한 비공개 방에서만 돼요.</string>
     <string name="rule4_t">불편하면 언제든 신고 · 차단</string>
     <string name="rule4_d">통화 중 공개 중단 · 신고, 종료 후 차단이 가능해요.</string>
     <string name="rules_check">위 규칙을 확인했으며 매너 있게 참여할게요</string>
@@ -231,7 +231,7 @@
     <string name="mode_public">공개</string>
     <string name="mode_public_desc">다른 사람이 들을 수 있어요. 기본 매너 규칙(심한 욕설 금지)이 적용돼요.</string>
     <string name="mode_intense">비공개 · 격한 감정 표현</string>
-    <string name="mode_intense_desc">둘만 통화해요. 서로 합의했으니 고함 · 격한 항의 · 거친 말투도 괜찮아요.</string>
+    <string name="mode_intense_desc">둘만 통화해요. 서로 합의했으니 고함 · 격한 항의 같은 격한 감정 표현도 괜찮아요.</string>
     <string name="intense_consent">격한 감정 표현에 동의해요</string>
     <string name="intense_still_banned">그래도 금지: 성희롱 · 협박 · 차별 · 개인정보 요구 · 역할 밖의 실제 인신공격</string>
     <string name="badge_intense">비공개 · 격한 표현</string>
