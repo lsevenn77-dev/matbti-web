@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=10';
+import { ParkScene } from './park.js?v=11';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {

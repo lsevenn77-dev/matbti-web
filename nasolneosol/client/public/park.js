@@ -336,6 +336,11 @@ export class ParkScene {
     const pick = (re) => bones.filter((b) => re.test(b.name)).map((b) => ({ b, rest: b.quaternion.clone() }));
     p.legs = pick(/^(mixamorig:)?(Left|Right)UpLeg$/i);
     p.arms = pick(/^(mixamorig:)?(Left|Right)Arm$/i);
+    // 무기를 쥘 손 (뼈 위치를 매 프레임 따라감)
+    p.hands = {
+      right: bones.find((b) => /^(mixamorig:)?RightHand$/i.test(b.name)) ?? null,
+      left: bones.find((b) => /^(mixamorig:)?LeftHand$/i.test(b.name)) ?? null,
+    };
     // 도형 몸 숨기고 모델로
     for (const c of [...p.avatar.children]) c.visible = false;
     p.avatar.add(clone);
@@ -450,20 +455,29 @@ export class ParkScene {
         // 손에 들기: 칼·창·활은 오른쪽, 방패는 왼쪽 앞
         const h = p.model ? CHAR_H : 1.65;
         rec.mesh.scale.setScalar(0.85);
-        if (it.kind === 'shield') {
-          rec.mesh.position.set(-0.42, h * 0.3, 0.22);
-          rec.mesh.rotation.set(0, 0, 0);
-        } else {
-          rec.mesh.position.set(0.45, h * 0.28, 0.1);
-          rec.mesh.rotation.set(it.kind === 'bow' ? 0 : 0.5, 0, 0);
-        }
+        // 쥐는 자세: 칼은 앞으로 비스듬히, 창은 가운데를 잡고 앞으로, 활은 왼손에 세워, 방패는 왼팔 앞에서 정면
+        const HOLD = {
+          sword: { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [1.0, 0, 0], grip: -0.12 },
+          spear: { hand: 'right', pos: [0.4, h * 0.32, 0.1], rot: [1.35, 0, 0], grip: -0.75 },
+          bow: { hand: 'left', pos: [-0.42, h * 0.32, 0.18], rot: [0, Math.PI / 2, 0], grip: -0.5 },
+          shield: { hand: 'left', pos: [-0.38, h * 0.32, 0.3], rot: [0, 0.25, 0], grip: -0.5 },
+        }[it.kind];
+        rec.mesh.userData.hold = HOLD;
+        rec.mesh.position.set(...HOLD.pos);
+        rec.mesh.rotation.set(...HOLD.rot);
+        // 손잡이를 손 위치에 오도록 모델 전체를 아래로 (자식 오프셋)
+        for (const c of rec.mesh.children) if (!c.userData.ring) c.userData.baseY ??= c.position.y;
+        for (const c of rec.mesh.children) if (!c.userData.ring) c.position.y = c.userData.baseY + HOLD.grip;
         p.avatar.add(rec.mesh);
         if (it.kind === 'shield') p.shieldMesh = rec.mesh;
         else p.weaponMesh = rec.mesh;
       } else {
         rec.mesh.scale.setScalar(1);
-        rec.mesh.position.set(it.x, 0.15, it.z);
-        rec.mesh.rotation.set(0, 0, Math.PI / 2.2);
+        rec.mesh.userData.hold = null;
+        for (const c of rec.mesh.children) if (c.userData.baseY != null) c.position.y = c.userData.baseY;
+        // 바닥: 방패는 세워서, 나머지는 눕혀서 둥실
+        rec.mesh.position.set(it.x, it.kind === 'shield' ? 0.05 : 0.15, it.z);
+        rec.mesh.rotation.set(0, 0, it.kind === 'shield' ? 0 : Math.PI / 2.2);
         this.scene.add(rec.mesh);
       }
     }
@@ -801,9 +815,29 @@ export class ParkScene {
         p.swingT = Math.max(0, p.swingT - dt);
         const u = 1 - p.swingT / 0.28;
         const a = Math.sin(u * Math.PI);
-        if (p.weaponMesh) p.weaponMesh.rotation.x = 0.5 + a * 1.4;
-        else p.avatar.position.z = 0;
-      } else if (p.weaponMesh && p.weaponMesh.rotation.x !== 0.5 && !p.weaponMesh.userData.bow) p.weaponMesh.rotation.x = 0.5;
+        const wm = p.weaponMesh;
+        const hd = wm?.userData.hold;
+        if (wm && hd) {
+          // 칼은 내려베기, 창은 앞으로 찌르기, 활은 당겼다 놓기
+          if (wm.userData.hold === hd && hd.rot[0] && hd.hand === 'right' && hd.rot[0] < 1.2) wm.rotation.x = hd.rot[0] + a * 1.3;
+          else if (hd.hand === 'right') wm.position.z = hd.pos[2] + a * 0.6;
+        }
+      } else if (p.weaponMesh?.userData.hold) {
+        const hd = p.weaponMesh.userData.hold;
+        p.weaponMesh.rotation.x = hd.rot[0];
+      }
+      // 든 것을 손 뼈 위치로 (모델 캐릭터일 때)
+      if (p.model && p.hands && (p.weaponMesh || p.shieldMesh)) {
+        p.avatar.updateMatrixWorld(true);
+        for (const m of [p.weaponMesh, p.shieldMesh]) {
+          const hd = m?.userData.hold;
+          const bone = hd && p.hands[hd.hand];
+          if (!bone) continue;
+          const v = bone.getWorldPosition(this._v ??= new THREE.Vector3());
+          p.avatar.worldToLocal(v);
+          m.position.set(v.x + (hd.hand === 'right' ? 0.04 : -0.04), v.y, v.z + (m === p.shieldMesh ? 0.12 : 0.04) + (p.swingT > 0 && hd.hand === 'right' && hd.rot[0] >= 1.2 ? Math.sin((1 - p.swingT / 0.28) * Math.PI) * 0.6 : 0));
+        }
+      }
       if (p.fx && now > p.fxUntil) {
         p.g.remove(p.fx);
         p.fx.material.map.dispose();
@@ -849,7 +883,7 @@ export class ParkScene {
     // 바닥 무기: 천천히 돌며 둥실
     if (this.items) for (const r of this.items.values()) if (!r.holder) {
       r.mesh.rotation.y = t * 0.8;
-      r.mesh.position.y = 0.15 + Math.sin(t * 2 + r.x) * 0.06;
+      r.mesh.position.y = (r.kind === 'shield' ? 0.05 : 0.15) + Math.sin(t * 2 + r.x) * 0.06;
     }
     // 카메라: 내 뒤 위에서 따라감
     const me = this.me;

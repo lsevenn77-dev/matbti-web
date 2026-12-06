@@ -45,13 +45,15 @@ export class Park {
       }
     }
     if (!best) return;
+    // 같은 손의 것은 바꿔 들고, 활·창(양손)과 방패는 같이 못 든다
+    const twoHand = (k) => k === 'bow' || k === 'spear';
     const shield = best.kind === 'shield';
-    const old = this.items.find((i) => i.holder === userId && (i.kind === 'shield') === shield);
-    if (old) {
+    const conflicts = this.items.filter((i) => i.holder === userId && ((i.kind === 'shield') === shield || (shield && twoHand(i.kind)) || (twoHand(best.kind) && i.kind === 'shield')));
+    conflicts.forEach((old, n) => {
       old.holder = null;
-      old.x = clamp(m.x + 0.7, PARK.minX, PARK.maxX);
+      old.x = clamp(m.x + 0.7 + n * 0.5, PARK.minX, PARK.maxX);
       old.z = m.z;
-    }
+    });
     best.holder = userId;
     this.broadcast(this.itemsMsg());
   }
