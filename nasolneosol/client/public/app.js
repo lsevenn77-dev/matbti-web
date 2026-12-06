@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=11';
+import { ParkScene } from './park.js?v=12';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -448,6 +448,7 @@ function onParkMsg(m) {
   else if (m.t === 'park.items') sc.setItems(m.items);
   else if (m.t === 'park.swing') sc.swing(m.id, m.kind, m.face, m.x, m.z);
   else if (m.t === 'park.hit') sc.gotHit(m.id, m.x, m.z, m.down, m.blocked);
+  else if (m.t === 'park.block') sc.setBlock(m.id, m.on);
   else if (m.t === 'park.chat') {
     sc.chat(m.id, m.text);
     parkLog(m.name, m.text, m.id === sc.meId);
@@ -470,8 +471,18 @@ function arriveThen(go) {
     go();
   }, 1500);
 }
-function parkAttack() {
+// 막기: 누르고 있는 동안만 (방패를 들고 있을 때)
+function parkBlock(on) {
   if (!park.on || !park.scene?.meId) return;
+  on = !!on && park.scene.hasShieldMe();
+  if (park.blocking === on) return;
+  park.blocking = on;
+  park.scene.setBlock(park.scene.meId, on);
+  $('#btn-park-block').classList.toggle('on', on);
+  sendWs({ t: 'park.block', on });
+}
+function parkAttack() {
+  if (!park.on || !park.scene?.meId || park.blocking) return;
   const me = park.scene.me;
   sendWs({ t: 'park.attack', face: me.face, x: me.x, z: me.z });
 }
@@ -482,6 +493,15 @@ $('#btn-park-attack').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   parkAttack();
 });
+{
+  const b = $('#btn-park-block');
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    b.setPointerCapture?.(e.pointerId);
+    parkBlock(true);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => parkBlock(false));
+}
 $('#btn-park-pick').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   parkPick();
@@ -489,7 +509,12 @@ $('#btn-park-pick').addEventListener('pointerdown', (e) => {
 // PC: 공원 화면을 클릭하면 공격
 $('#park-canvas').addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse' && e.button === 0) parkAttack();
+  if (e.pointerType === 'mouse' && e.button === 2) parkBlock(true); // 우클릭 = 막기
 });
+$('#park-canvas').addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse' && e.button === 2) parkBlock(false);
+});
+$('#park-canvas').addEventListener('contextmenu', (e) => e.preventDefault());
 function parkJump() {
   if (!park.on || !park.scene?.meId) return;
   if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 더 누르면 2단·3단 점프
@@ -558,7 +583,14 @@ $('#park-form').addEventListener('submit', (e) => {
     }
     if (e.code === 'KeyE' && !e.repeat) return parkPick();
     if (e.code === 'KeyF' && !e.repeat) return parkAttack();
-    if (e.code === 'KeyQ' && !e.repeat) return sendWs({ t: 'park.drop' });
+    if (e.code === 'KeyQ' && !e.repeat) {
+      parkBlock(false);
+      return sendWs({ t: 'park.drop' });
+    }
+    if (e.code === 'KeyG') {
+      if (!e.repeat) parkBlock(true);
+      return;
+    }
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) parkJump(); // 꾹 누르고 있어도 한 번만 (2·3단 점프는 다시 눌러야)
@@ -570,6 +602,7 @@ $('#park-form').addEventListener('submit', (e) => {
   });
   addEventListener('keyup', (e) => {
     if (KEY[e.code]) park.keys.delete(KEY[e.code]);
+    if (e.code === 'KeyG') parkBlock(false);
     if (e.key === 'Shift') park.shift = false;
   });
   addEventListener('keydown', (e) => {
@@ -578,6 +611,7 @@ $('#park-form').addEventListener('submit', (e) => {
   addEventListener('blur', () => {
     park.keys.clear();
     park.shift = false;
+    parkBlock(false);
   });
   document.addEventListener('visibilitychange', () => {
     park.keys.clear();
@@ -602,6 +636,9 @@ $('#park-form').addEventListener('submit', (e) => {
       const ab = parkAbilities();
       park.scene.maxJumps = ab.jumps;
       park.scene.dashing = ab.dash && (park.joy.active ? Math.hypot(park.joy.x, park.joy.z) > 0.92 : park.shift);
+      const hasShield = park.scene.hasShieldMe();
+      if ($('#btn-park-block').hidden === hasShield) $('#btn-park-block').hidden = !hasShield;
+      if (!hasShield && park.blocking) parkBlock(false);
       const near = park.scene.nearItem();
       const pb = $('#btn-park-pick');
       if (!!near !== !pb.hidden) pb.hidden = !near;

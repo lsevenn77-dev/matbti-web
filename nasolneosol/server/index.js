@@ -1507,6 +1507,7 @@ export function createServer(opts = {}) {
       if (msg.t === 'park.pick') return park.pick(user.id);
       if (msg.t === 'park.drop') return park.drop(user.id);
       if (msg.t === 'park.attack') return park.attack(user.id, msg);
+      if (msg.t === 'park.block') return park.block(user.id, msg.on);
       if (msg.t === 'party.invite' || msg.t === 'party.respond' || msg.t === 'party.leave') {
         try {
           if (msg.t === 'party.invite') partyInvite(user.id, String(msg.to ?? ''));

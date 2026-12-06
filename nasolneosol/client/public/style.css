@@ -1030,3 +1030,7 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
   .park-attack { right: 78px; width: 50px; height: 50px; bottom: 18px; }
   .park-pick { bottom: 80px; }
 }
+
+.park-block { position: absolute; right: 156px; bottom: calc(22px + var(--safe-b)); width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fffaf2; background: #8a6bd1; color: #fff; font-weight: 800; box-shadow: 0 4px 0 #6a50ab; touch-action: none; }
+.park-block.on { transform: translateY(3px); box-shadow: none; }
+@media (orientation: landscape) and (max-height: 560px) { .park-block { right: 136px; width: 50px; height: 50px; bottom: 18px; } }

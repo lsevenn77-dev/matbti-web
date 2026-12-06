@@ -506,6 +506,17 @@ export class ParkScene {
     return 'fist';
   }
 
+  setBlock(id, on) {
+    const p = this.people.get(id);
+    if (p) p.blocking = !!on;
+  }
+
+  hasShieldMe() {
+    if (!this.items) return false;
+    for (const r of this.items.values()) if (r.holder === this.meId && r.kind === 'shield') return true;
+    return false;
+  }
+
   /** 휘두르기 연출 (+ 활은 화살) */
   swing(id, kind, face, x, z) {
     const p = this.people.get(id);
@@ -695,7 +706,7 @@ export class ParkScene {
     if (!dx && !dz && air && this.airBoost && this.lastDir) [dx, dz] = this.lastDir;
     if (!dx && !dz) return null;
     this.lastDir = [dx, dz];
-    let speed = SPEED * (this.dashing ? DASH : 1);
+    let speed = SPEED * (meP?.blocking ? 0.45 : this.dashing ? DASH : 1); // 막는 중엔 천천히
     if (air && this.airBoost) speed *= AIR_DASH;
     m.x = Math.max(-B, Math.min(B, m.x + dx * speed * dt));
     m.z = Math.max(-B, Math.min(B, m.z + dz * speed * dt));
@@ -826,6 +837,12 @@ export class ParkScene {
         const hd = p.weaponMesh.userData.hold;
         p.weaponMesh.rotation.x = hd.rot[0];
       }
+      // 도형 캐릭터: 막을 때 방패를 앞으로
+      if (!p.model && p.shieldMesh?.userData.hold) {
+        const hd = p.shieldMesh.userData.hold;
+        if (p.blocking) p.shieldMesh.position.set(-0.05, hd.pos[1] + 0.3, 0.5);
+        else p.shieldMesh.position.set(...hd.pos);
+      }
       // 든 것을 손 뼈 위치로 (모델 캐릭터일 때)
       if (p.model && p.hands && (p.weaponMesh || p.shieldMesh)) {
         p.avatar.updateMatrixWorld(true);
@@ -835,7 +852,8 @@ export class ParkScene {
           if (!bone) continue;
           const v = bone.getWorldPosition(this._v ??= new THREE.Vector3());
           p.avatar.worldToLocal(v);
-          m.position.set(v.x + (hd.hand === 'right' ? 0.04 : -0.04), v.y, v.z + (m === p.shieldMesh ? 0.12 : 0.04) + (p.swingT > 0 && hd.hand === 'right' && hd.rot[0] >= 1.2 ? Math.sin((1 - p.swingT / 0.28) * Math.PI) * 0.6 : 0));
+          const up = m === p.shieldMesh && p.blocking; // 막기: 방패를 가슴 앞으로 들어 올림
+          m.position.set(up ? -0.12 : v.x + (hd.hand === 'right' ? 0.04 : -0.04), up ? v.y + 0.35 : v.y, (up ? 0.42 : v.z + (m === p.shieldMesh ? 0.12 : 0.04)) + (p.swingT > 0 && hd.hand === 'right' && hd.rot[0] >= 1.2 ? Math.sin((1 - p.swingT / 0.28) * Math.PI) * 0.6 : 0));
         }
       }
       if (p.fx && now > p.fxUntil) {

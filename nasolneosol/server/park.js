@@ -61,6 +61,7 @@ export class Park {
   /** 들고 있는 것 모두 내려놓기 */
   drop(userId) {
     const m = this.members.get(userId);
+    if (m?.blocking) this.block(userId, false);
     let changed = false;
     for (const it of this.items) {
       if (it.holder !== userId) continue;
@@ -80,12 +81,22 @@ export class Park {
     return this.items.some((i) => i.holder === userId && i.kind === 'shield');
   }
 
+  /** 막기: 방패를 든 사람이 버튼을 누르고 있는 동안만 (그동안은 공격 못 함) */
+  block(userId, on) {
+    const m = this.members.get(userId);
+    if (!m) return;
+    const v = !!on && this.hasShield(userId);
+    if (!!m.blocking === v) return;
+    m.blocking = v;
+    this.broadcast({ t: 'park.block', id: userId, on: v });
+  }
+
   /** 공격: 앞쪽 범위 안의 사람을 밀어낸다 (활은 화살이 날아가 처음 맞는 사람) */
   attack(userId, { face, x, z }) {
     const a = this.members.get(userId);
     if (!a) return;
     const t = Date.now();
-    if (a.downUntil > t) return;
+    if (a.downUntil > t || a.blocking) return; // 넘어졌거나 막는 중에는 공격 못 함
     const kind = this.weaponOf(userId);
     const w = WEAPONS[kind];
     if (t - (a.lastAtk ?? 0) < w.cd) return;
@@ -136,7 +147,7 @@ export class Park {
     if (b.downUntil > t) return; // 넘어져 있으면 더 안 맞음
     // 방패: 맞는 사람이 공격한 쪽을 보고 있으면 막음 (조금만 밀림, 안 넘어짐)
     const toA = Math.atan2(a.x - b.x, a.z - b.z);
-    const blocked = this.hasShield(b.id) && angDiff(toA, b.face) < 1.2;
+    const blocked = !!b.blocking && this.hasShield(b.id) && angDiff(toA, b.face) < 1.2;
     const push = blocked ? w.push * 0.25 : w.push;
     const down = !blocked && w.down;
     b.x = clamp(b.x + dx * push, PARK.minX, PARK.maxX);
