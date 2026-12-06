@@ -13,6 +13,8 @@ const CHAR_H = 2.0;
 
 const B = 48; // 공원 범위 (서버 PARK 와 같게)
 const SPEED = 6;
+const DASH = 1.9; // 대쉬 속도 배수
+const AIR_DASH = 1.45; // 대쉬하다 뛴 점프는 공중에서 더 멀리
 const COLORS = { male: ['#5b8def', '#3fb6a8', '#7a83ff', '#4aa3df', '#5cc48a'], female: ['#ff7aa2', '#ff9a6b', '#c77dff', '#ff6f91', '#f7b84b'] };
 const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
@@ -139,7 +141,9 @@ export class ParkScene {
     const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 1.8, 10), lam('#d9d4cc'));
     spout.position.y = 1.2;
     s.add(basin, water, spout);
-    this.obstacles = [{ x: 0, z: 0, r: 4.6 }];
+    // 발판(올라설 수 있음, 높이 h) / 장애물(못 지나감)
+    this.platforms = [{ x: 0, z: 0, r: 4.3, h: 0.62 }]; // 분수 테두리
+    this.obstacles = [];
     // 연못
     const pond = new THREE.Mesh(new THREE.CircleGeometry(7, 28), lam('#5cb8e6'));
     pond.rotation.x = -Math.PI / 2;
@@ -149,6 +153,16 @@ export class ParkScene {
     // 벤치
     const wood = lam('#b5793f');
     this.benchSpots = [[6, 20, 0], [-6, 20, 0], [20, 6, Math.PI / 2], [20, -6, Math.PI / 2], [-20, 6, Math.PI / 2], [-20, -6, Math.PI / 2], [6, -20, 0], [-6, -20, 0]];
+    for (const [x, z, rot] of this.benchSpots) this.platforms.push({ rect: true, x, z, w: 2.3, d: 0.75, rot, h: 0.55 });
+    // 가로등·화분·바위 자리 (모델이 늦게 와도 충돌·발판은 처음부터)
+    this.lampSpots = [];
+    for (let v = -40; v <= 40; v += 10) if (Math.abs(v) > 6) this.lampSpots.push({ x: 3.2, z: v }, { x: v, z: -3.2 });
+    for (let a = 0; a < 8; a++) this.lampSpots.push({ x: Math.cos((a / 8) * Math.PI * 2 + 0.4) * 19, z: Math.sin((a / 8) * Math.PI * 2 + 0.4) * 19 });
+    for (const l of this.lampSpots) this.obstacles.push({ x: l.x, z: l.z, r: 0.25 });
+    this.planterSpots = [];
+    for (let a = 0; a < 6; a++) this.planterSpots.push({ x: Math.cos((a / 6) * Math.PI * 2) * 6.5, z: Math.sin((a / 6) * Math.PI * 2) * 6.5, rot: a });
+    this.rockSpots = [];
+    for (let a = 0; a < 14; a++) this.rockSpots.push({ x: -28 + Math.cos((a / 14) * Math.PI * 2) * 7.6, z: -26 + Math.sin((a / 14) * Math.PI * 2) * 7.6, rot: a * 2.1, s: 0.8 + (a % 3) * 0.2 });
     this.procBenches = new THREE.Group();
     s.add(this.procBenches);
     for (const [x, z, ry] of [[6, 20, 0], [-6, 20, 0], [20, 6, Math.PI / 2], [20, -6, Math.PI / 2], [-20, 6, Math.PI / 2], [-20, -6, Math.PI / 2], [6, -20, 0], [-6, -20, 0]]) {
@@ -292,21 +306,12 @@ export class ParkScene {
       }
       if (this.instanced('fence', t, 3.05)) this.procFence.visible = false;
     }
-    if (P.lamp) {
-      const t = [];
-      for (let v = -40; v <= 40; v += 10) if (Math.abs(v) > 6) t.push({ x: 3.2, z: v }, { x: v, z: -3.2 });
-      for (let a = 0; a < 8; a++) t.push({ x: Math.cos((a / 8) * Math.PI * 2 + 0.4) * 19, z: Math.sin((a / 8) * Math.PI * 2 + 0.4) * 19 });
-      this.instanced('lamp', t, 3.6, 'y');
+    if (P.lamp) this.instanced('lamp', this.lampSpots, 3.6, 'y');
+    if (P.planter && this.instanced('planter', this.planterSpots, 1.4)) {
+      for (const t of this.planterSpots) this.platforms.push({ x: t.x, z: t.z, r: 0.6, h: 0.5 });
     }
-    if (P.planter) {
-      const t = [];
-      for (let a = 0; a < 6; a++) t.push({ x: Math.cos((a / 6) * Math.PI * 2) * 6.5, z: Math.sin((a / 6) * Math.PI * 2) * 6.5, rot: a });
-      this.instanced('planter', t, 1.4);
-    }
-    if (P.rocks) {
-      const t = [];
-      for (let a = 0; a < 14; a++) t.push({ x: -28 + Math.cos((a / 14) * Math.PI * 2) * 7.6, z: -26 + Math.sin((a / 14) * Math.PI * 2) * 7.6, rot: a * 2.1, s: 0.8 + (a % 3) * 0.2 });
-      this.instanced('rocks', t, 1.2);
+    if (P.rocks && this.instanced('rocks', this.rockSpots, 1.2)) {
+      for (const t of this.rockSpots) this.platforms.push({ x: t.x, z: t.z, r: 0.5 * t.s, h: 0.55 * t.s });
     }
   }
 
@@ -363,7 +368,7 @@ export class ParkScene {
     g.add(avatar, shadow, label);
     g.position.set(m.x, 0, m.z);
     this.scene.add(g);
-    const p = { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, gender: m.gender, model: null, shadow, jy: 0, vy: 0, jumps: 0, spin: 0, faceY: m.face ?? 0 };
+    const p = { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, gender: m.gender, model: null, shadow, jy: 0, vy: 0, jumps: 0, spin: 0, faceY: m.face ?? 0, base: m.y ?? 0, tb: m.y ?? 0 };
     this.people.set(m.id, p);
     this.upgradeAvatar(m.id, p);
   }
@@ -390,22 +395,23 @@ export class ParkScene {
   }
 
   applyTick(list) {
-    for (const [id, x, z, face] of list) {
+    for (const [id, x, z, face, y] of list) {
       if (id === this.meId) continue;
       const p = this.people.get(id);
       if (!p) continue;
       p.tx = x;
       p.tz = z;
       p.face = face;
+      p.tb = y ?? 0; // 서 있는 발판 높이
     }
   }
 
-  /** 점프: 땅에서 한 번, 공중에서 두 번 더 (3단 점프). 세 번째에만 한 바퀴 돈다. 뛰었으면 true */
+  /** 점프: 땅에서 한 번, 공중에서 두 번 더 (3단 점프). 뛰었으면 true */
   jump(id) {
     const p = this.people.get(id);
     if (!p || p.jumps >= 3) return false;
     p.vy = [7.5, 7, 7][p.jumps];
-    if (p.jumps === 2) p.spin = 1;
+    if (id === this.meId && p.jumps === 0 && this.dashing) this.airBoost = true; // 대쉬 점프
     p.jumps++;
     return true;
   }
@@ -449,23 +455,110 @@ export class ParkScene {
   }
 
   /** 내 이동 (dx, dz: -1..1). 바뀐 위치를 돌려준다 */
-  moveMe(dx, dz, dt) {
-    const m = this.me;
-    if (!dx && !dz) return null;
-    m.x = Math.max(-B, Math.min(B, m.x + dx * SPEED * dt));
-    m.z = Math.max(-B, Math.min(B, m.z + dz * SPEED * dt));
+  /** 점(x,z)이 발판 위인지 (pad: 캐릭터 반지름) */
+  onPlat(pl, x, z, pad = 0.2) {
+    if (!pl.rect) return Math.hypot(x - pl.x, z - pl.z) < pl.r + pad;
+    const c = Math.cos(pl.rot);
+    const sn = Math.sin(pl.rot);
+    const lx = (x - pl.x) * c - (z - pl.z) * sn;
+    const lz = (x - pl.x) * sn + (z - pl.z) * c;
+    return Math.abs(lx) < pl.w / 2 + pad && Math.abs(lz) < pl.d / 2 + pad;
+  }
+
+  /** 발 높이 feet 에서 설 수 있는 가장 높은 바닥 (조금 높은 건 걸어서 올라감) */
+  groundAt(x, z, feet) {
+    let g = 0;
+    for (const pl of this.platforms) if (pl.h > g && pl.h <= feet + 0.35 && this.onPlat(pl, x, z)) g = pl.h;
+    return g;
+  }
+
+  /** 못 올라가는 것(장애물·높은 발판)에서 밀어내기 */
+  pushOut(m, feet) {
+    const r0 = 0.35;
     for (const o of this.obstacles) {
       const ddx = m.x - o.x;
       const ddz = m.z - o.z;
       const d = Math.hypot(ddx, ddz);
-      const r = o.r + 0.35;
+      const r = o.r + r0;
       if (d < r && d > 1e-4) {
         m.x = o.x + (ddx / d) * r;
         m.z = o.z + (ddz / d) * r;
       }
     }
+    for (const pl of this.platforms) {
+      if (pl.h <= feet + 0.35) continue; // 올라설 수 있는 높이
+      if (!pl.rect) {
+        const ddx = m.x - pl.x;
+        const ddz = m.z - pl.z;
+        const d = Math.hypot(ddx, ddz);
+        const r = pl.r + r0;
+        if (d < r && d > 1e-4) {
+          m.x = pl.x + (ddx / d) * r;
+          m.z = pl.z + (ddz / d) * r;
+        }
+        continue;
+      }
+      const c = Math.cos(pl.rot);
+      const sn = Math.sin(pl.rot);
+      let lx = (m.x - pl.x) * c - (m.z - pl.z) * sn;
+      let lz = (m.x - pl.x) * sn + (m.z - pl.z) * c;
+      const hx = pl.w / 2 + r0;
+      const hz = pl.d / 2 + r0;
+      if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
+        if (hx - Math.abs(lx) < hz - Math.abs(lz)) lx = Math.sign(lx || 1) * hx;
+        else lz = Math.sign(lz || 1) * hz;
+        m.x = pl.x + lx * c + lz * sn;
+        m.z = pl.z - lx * sn + lz * c;
+      }
+    }
+  }
+
+  // 달리기(dashing): Shift 를 누른 채 이동 / 폰은 조이스틱을 끝까지 밀기 — app.js 가 매 프레임 정한다
+
+  moveMe(dx, dz, dt) {
+    const m = this.me;
+    const meP = this.people.get(this.meId);
+    const air = !!meP && (meP.jy > 0 || meP.vy > 0);
+    // 대쉬 점프: 공중에서는 손을 떼도 앞으로 계속 날아간다
+    if (!dx && !dz && air && this.airBoost && this.lastDir) [dx, dz] = this.lastDir;
+    if (!dx && !dz) return null;
+    this.lastDir = [dx, dz];
+    let speed = SPEED * (this.dashing ? DASH : 1);
+    if (air && this.airBoost) speed *= AIR_DASH;
+    m.x = Math.max(-B, Math.min(B, m.x + dx * speed * dt));
+    m.z = Math.max(-B, Math.min(B, m.z + dz * speed * dt));
+    this.pushOut(m, (m.base ?? 0) + (meP?.jy ?? 0));
     m.face = Math.atan2(dx, dz);
     return m;
+  }
+
+  /** 내 높이: 발판에 올라서기·떨어지기·점프 착지 */
+  myPhysics(p, dt) {
+    const m = this.me;
+    m.base ??= 0;
+    if (p.jy > 0 || p.vy > 0) {
+      p.vy -= 22 * dt;
+      p.jy += p.vy * dt;
+      const feet = m.base + p.jy;
+      const ground = this.groundAt(m.x, m.z, feet);
+      if (p.vy <= 0 && feet <= ground) {
+        // 착지 (발판 위일 수도)
+        m.base = ground;
+        p.jy = 0;
+        p.vy = 0;
+        p.jumps = 0;
+        this.airBoost = false;
+      }
+    } else {
+      const ground = this.groundAt(m.x, m.z, m.base);
+      if (ground < m.base - 0.01) {
+        // 발판 끝에서 걸어 나감 → 떨어짐
+        p.jy = m.base - ground;
+        m.base = ground;
+        p.vy = 0;
+        p.jumps = 1; // 떨어지는 중에도 두 번 더 뛸 수 있게
+      } else m.base = ground; // 낮은 발판은 걸어서 올라감
+    }
   }
 
   frame() {
@@ -473,6 +566,11 @@ export class ParkScene {
     const t = this.clock.elapsedTime;
     const moved = this.moveMe(this.input.x, this.input.z, dt);
     if (moved) this.onMove?.(moved);
+    if (this.sentBase !== (this.me.base ?? 0)) {
+      // 발판에 올라서거나 내려오면 멈춰 있어도 바로 알린다
+      this.sentBase = this.me.base ?? 0;
+      this.onMove?.(this.me, true);
+    }
     const now = performance.now();
     for (const [id, p] of this.people) {
       const mine = id === this.meId;
@@ -488,30 +586,41 @@ export class ParkScene {
         const step = Math.min(dist, Math.max(SPEED * 1.1, dist * 4) * dt);
         p.g.position.x += (dx / dist) * step;
         p.g.position.z += (dz / dist) * step;
-      }
+        p.fast = step / Math.max(dt, 1e-3) > SPEED * 1.4; // 남의 대쉬는 속도로 짐작
+      } else p.fast = false;
       const face = mine ? this.me.face : p.face;
       let diff = face - p.faceY;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       p.faceY += diff * Math.min(1, dt * 10);
-      // 점프 (중력)
-      if (p.jy > 0 || p.vy > 0) {
-        p.vy -= 22 * dt;
-        p.jy = Math.max(0, p.jy + p.vy * dt);
-        if (p.jy === 0) {
-          p.vy = 0;
-          p.jumps = 0;
+      // 점프 (중력). 나는 발판까지 계산, 남은 서버가 알려 준 바닥 높이(tb) 위에서
+      if (mine) this.myPhysics(p, dt);
+      else {
+        p.base = (p.base ?? 0) + ((p.tb ?? 0) - (p.base ?? 0)) * Math.min(1, dt * 10);
+        if (p.jy > 0 || p.vy > 0) {
+          p.vy -= 22 * dt;
+          p.jy = Math.max(0, p.jy + p.vy * dt);
+          if (p.jy === 0) {
+            p.vy = 0;
+            p.jumps = 0;
+          }
         }
       }
+      const base = mine ? this.me.base ?? 0 : p.base;
       // 2단 점프 때 한 바퀴
       let spinA = 0;
       if (p.spin > 0) {
         p.spin = Math.max(0, p.spin - dt / 0.45);
         spinA = (1 - p.spin) * Math.PI * 2;
       }
-      p.avatar.rotation.y = p.faceY + spinA;
+      // 대쉬 중에는 앞으로 숙이고 달린다 (YXZ: 몸이 보는 방향 기준으로 숙임)
+      const lean = walking && (mine ? this.dashing : p.fast) ? 0.28 : 0;
+      p.lean = (p.lean ?? 0) + (lean - (p.lean ?? 0)) * Math.min(1, dt * 10);
+      p.avatar.rotation.order = 'YXZ';
+      p.avatar.rotation.set(p.lean, p.faceY + spinA, 0);
       const air = p.jy > 0;
-      const y = (walking && !air ? Math.abs(Math.sin(t * 12 + (mine ? 0 : hash(id)))) * 0.12 : 0) + p.jy;
+      const y = (walking && !air ? Math.abs(Math.sin(t * 12 + (mine ? 0 : hash(id)))) * 0.12 : 0) + p.jy + base;
       p.avatar.position.y = y;
+      p.shadow.position.y = base + 0.02;
       // 아이디·말풍선도 캐릭터와 같이 뜨고 내려온다
       const top = p.model ? CHAR_H : 1.65;
       p.label.position.y = top + 0.18 + y;

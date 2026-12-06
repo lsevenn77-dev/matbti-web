@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=5';
+import { ParkScene } from './park.js?v=8';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -392,11 +392,11 @@ function startPark() {
   $('#park').classList.remove('arrive');
   $('#park-fade').classList.remove('on');
   $('#park-log').innerHTML = '';
-  park.scene.onMove = (m) => {
+  park.scene.onMove = (m, force) => {
     const now = performance.now();
-    if (now - park.lastSend < 160) return;
+    if (!force && now - park.lastSend < 160) return;
     park.lastSend = now;
-    sendWs({ t: 'park.move', x: m.x, z: m.z, face: m.face });
+    sendWs({ t: 'park.move', x: m.x, z: m.z, face: m.face, y: m.base ?? 0 });
   };
   park.scene.start();
   sendWs({ t: 'park.sync' }); // 공원 인원 목록 받기
@@ -536,8 +536,17 @@ $('#park-form').addEventListener('submit', (e) => {
       park.keys.add(KEY[e.code]);
     }
   });
-  addEventListener('keyup', (e) => KEY[e.code] && park.keys.delete(KEY[e.code]));
-  addEventListener('blur', () => park.keys.clear());
+  addEventListener('keyup', (e) => {
+    if (KEY[e.code]) park.keys.delete(KEY[e.code]);
+    if (e.key === 'Shift') park.shift = false;
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'Shift') park.shift = true;
+  });
+  addEventListener('blur', () => {
+    park.keys.clear();
+    park.shift = false;
+  });
   $('#park-input').addEventListener('focus', () => park.keys.clear());
   const loop = () => {
     if (park.on && park.scene) {
@@ -549,6 +558,8 @@ $('#park-form').addEventListener('submit', (e) => {
       }
       park.scene.input.x = park.joy.active ? park.joy.x : kx;
       park.scene.input.z = park.joy.active ? park.joy.z : kz;
+      // 달리기: Shift 를 누른 채 이동 (PC) / 조이스틱을 끝까지 밀기 (폰)
+      park.scene.dashing = park.joy.active ? Math.hypot(park.joy.x, park.joy.z) > 0.92 : park.shift;
     }
     requestAnimationFrame(loop);
   };

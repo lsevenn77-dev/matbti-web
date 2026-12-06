@@ -46,7 +46,7 @@ export class Park {
     this.broadcast({ t: 'park.leave', id: userId });
   }
 
-  move(userId, { x, z, face }) {
+  move(userId, { x, z, face, y }) {
     const m = this.members.get(userId);
     if (!m) return;
     const t = Date.now();
@@ -55,6 +55,7 @@ export class Park {
     m.x = clamp(num(x), PARK.minX, PARK.maxX);
     m.z = clamp(num(z), PARK.minZ, PARK.maxZ);
     m.face = num(face);
+    m.y = clamp(num(y), 0, 4); // 벤치·돌 위에 서 있는 높이
     m.dirty = true;
   }
 
@@ -79,7 +80,7 @@ export class Park {
     for (const m of this.members.values()) {
       if (!m.dirty) continue;
       m.dirty = false;
-      p.push([m.id, Math.round(m.x * 100) / 100, Math.round(m.z * 100) / 100, Math.round(m.face * 100) / 100]);
+      p.push([m.id, Math.round(m.x * 100) / 100, Math.round(m.z * 100) / 100, Math.round(m.face * 100) / 100, Math.round((m.y ?? 0) * 100) / 100]);
     }
     if (p.length) this.broadcast({ t: 'park.tick', p });
   }
@@ -90,5 +91,5 @@ export class Park {
 }
 
 function pub(m) {
-  return { id: m.id, name: m.name, gender: m.gender, x: m.x, z: m.z, face: m.face };
+  return { id: m.id, name: m.name, gender: m.gender, x: m.x, z: m.z, face: m.face, y: m.y ?? 0 };
 }
