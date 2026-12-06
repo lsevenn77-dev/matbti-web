@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=3';
+import { ParkScene } from './park.js?v=4';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -465,7 +465,7 @@ function arriveThen(go) {
 }
 function parkJump() {
   if (!park.on || !park.scene?.meId) return;
-  if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 한 번 더 누르면 2단 점프
+  if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 더 누르면 2단·3단 점프
 }
 $('#btn-park-cancel').addEventListener('click', () => {
   if ($('#btn-queue').dataset.in) $('#btn-queue').click();
@@ -530,7 +530,7 @@ $('#park-form').addEventListener('submit', (e) => {
     }
     if (e.code === 'Space') {
       e.preventDefault();
-      if (!e.repeat) parkJump(); // 꾹 누르고 있어도 한 번만 (2단 점프는 다시 눌러야)
+      if (!e.repeat) parkJump(); // 꾹 누르고 있어도 한 번만 (2·3단 점프는 다시 눌러야)
     } else if (KEY[e.code]) {
       e.preventDefault();
       park.keys.add(KEY[e.code]);

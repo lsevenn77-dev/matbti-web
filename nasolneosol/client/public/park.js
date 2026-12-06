@@ -400,12 +400,12 @@ export class ParkScene {
     }
   }
 
-  /** 점프: 땅에서 한 번, 공중에서 한 번 더 (2단 점프, 두 번째는 한 바퀴 돌기). 뛰었으면 true */
+  /** 점프: 땅에서 한 번, 공중에서 두 번 더 (3단 점프). 세 번째에만 한 바퀴 돈다. 뛰었으면 true */
   jump(id) {
     const p = this.people.get(id);
-    if (!p || p.jumps >= 2) return false;
-    p.vy = p.jumps === 0 ? 7.5 : 7;
-    if (p.jumps === 1) p.spin = 1;
+    if (!p || p.jumps >= 3) return false;
+    p.vy = [7.5, 7, 7][p.jumps];
+    if (p.jumps === 2) p.spin = 1;
     p.jumps++;
     return true;
   }
