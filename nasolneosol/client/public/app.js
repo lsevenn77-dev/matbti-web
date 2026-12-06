@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { DriveScene } from './drive.js?v=2';
+import { ParkScene } from './park.js?v=1';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -376,68 +376,185 @@ $('#signup-form').addEventListener('submit', async (e) => {
 });
 
 // ───────────── 대기 ─────────────
-// ───────────── 대기 중 드라이브 (촬영지로 가는 길) ─────────────
-const drive = { scene: null, on: false, arriving: false };
-window.__nsnsDrive = drive; // 진단용
-function startDrive() {
-  if (drive.on) return;
+// ───────────── 대기 공원 (대기 중인 사람들이 함께 걷고 점프하고 채팅) ─────────────
+const park = { scene: null, on: false, arriving: false, lastSend: 0, joy: { active: false, x: 0, z: 0 }, keys: new Set() };
+window.__nsnsPark = park; // 진단용
+function startPark() {
+  if (park.on) return;
   try {
-    drive.scene ??= new DriveScene($('#drive-canvas'));
+    park.scene ??= new ParkScene($('#park-canvas'));
   } catch {
     return; // 3D 를 못 쓰는 기기면 원래 대기 화면 그대로
   }
-  drive.on = true;
-  drive.arriving = false;
-  $('#drive').hidden = false;
-  $('#drive').classList.remove('arrive');
-  $('#drive-title').textContent = '🚗 솔로 마을로 가는 중';
-  $('#drive-fade').classList.remove('on');
-  drive.scene.start();
+  park.on = true;
+  park.arriving = false;
+  $('#park').hidden = false;
+  $('#park').classList.remove('arrive');
+  $('#park-fade').classList.remove('on');
+  $('#park-log').innerHTML = '';
+  park.scene.onMove = (m) => {
+    const now = performance.now();
+    if (now - park.lastSend < 160) return;
+    park.lastSend = now;
+    sendWs({ t: 'park.move', x: m.x, z: m.z, face: m.face });
+  };
+  park.scene.start();
+  sendWs({ t: 'park.sync' }); // 공원 인원 목록 받기
 }
-function stopDrive() {
-  if (!drive.on) return;
-  drive.on = false;
-  drive.arriving = false;
-  drive.scene?.stop();
-  $('#drive').hidden = true;
+function stopPark() {
+  if (!park.on) return;
+  park.on = false;
+  park.arriving = false;
+  park.scene?.stop();
+  park.keys.clear();
+  $('#park').hidden = true;
 }
-function renderDrive(status) {
-  if (!status?.inQueue) return stopDrive();
-  startDrive();
-  if (!drive.on) return;
+function renderPark(status) {
+  if (!status?.inQueue) return stopPark();
+  startPark();
+  if (!park.on) return;
   $('#d-male').textContent = status.male;
   $('#d-female').textContent = status.female;
   $('#d-male-need').textContent = status.need.male;
   $('#d-female-need').textContent = status.need.female;
   $('#d-msg').textContent = $('#queue-msg').textContent;
-  drive.scene.setProgress(status.male + status.female, status.need.male + status.need.female);
 }
-/** 방이 만들어졌을 때: 마을 입구 도착 장면을 보여 준 뒤 게임 화면으로 */
+function parkPeople() {
+  $('#park-people').textContent = park.scene?.people.size ?? 0;
+}
+function parkLog(name, text, mine) {
+  const d = document.createElement('div');
+  const b = document.createElement('b');
+  b.textContent = name;
+  if (mine) b.style.color = '#e98a5d';
+  d.append(b, document.createTextNode(text));
+  const log = $('#park-log');
+  log.appendChild(d);
+  while (log.children.length > 8) log.firstChild.remove();
+}
+/** 서버의 park.* 메시지 */
+function onParkMsg(m) {
+  if (!park.on || !park.scene) return;
+  const sc = park.scene;
+  if (m.t === 'park.state') sc.setState(m.me, m.members);
+  else if (m.t === 'park.join') sc.addPerson(m.m);
+  else if (m.t === 'park.leave') sc.removePerson(m.id);
+  else if (m.t === 'park.tick') sc.applyTick(m.p);
+  else if (m.t === 'park.jump') sc.jump(m.id);
+  else if (m.t === 'park.chat') {
+    sc.chat(m.id, m.text);
+    parkLog(m.name, m.text, m.id === sc.meId);
+  }
+  parkPeople();
+}
+/** 방이 만들어졌을 때: "다 모였어!"를 잠깐 보여 준 뒤 게임 화면으로 */
 function arriveThen(go) {
-  if (!drive.on) return go();
-  if (drive.arriving) return;
-  drive.arriving = true;
-  $('#drive').classList.add('arrive');
+  if (!park.on) return go();
+  if (park.arriving) return;
+  park.arriving = true;
+  $('#park').classList.add('arrive');
   $('#d-male').textContent = $('#d-male-need').textContent;
   $('#d-female').textContent = $('#d-female-need').textContent;
-  $('#drive-title').textContent = '🎉 솔로 마을 도착!';
-  $('#d-msg').textContent = '다 모였어! 곧 시작해.';
-  let done = false;
-  const finish = () => {
-    if (done) return;
-    done = true;
-    $('#drive-fade').classList.add('on');
-    setTimeout(() => {
-      stopDrive();
-      go();
-    }, 700);
-  };
-  drive.scene.arrive(finish);
-  setTimeout(finish, 7000); // 혹시 장면이 멈춰도 게임은 시작되게
+  $('#park-title').textContent = '🎉 다 모였어! 출발!';
+  setTimeout(() => $('#park-fade').classList.add('on'), 900);
+  setTimeout(() => {
+    stopPark();
+    $('#park-title').innerHTML = '🌳 대기 공원 · <span id="park-people">1</span>명';
+    go();
+  }, 1500);
 }
-$('#btn-drive-cancel').addEventListener('click', () => {
+function parkJump() {
+  if (!park.on || !park.scene?.meId) return;
+  park.scene.jump(park.scene.meId);
+  sendWs({ t: 'park.jump' });
+}
+$('#btn-park-cancel').addEventListener('click', () => {
   if ($('#btn-queue').dataset.in) $('#btn-queue').click();
 });
+$('#btn-park-jump').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  parkJump();
+});
+$('#park-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const i = $('#park-input');
+  const text = i.value.trim();
+  if (!text) return i.blur();
+  sendWs({ t: 'park.chat', text });
+  i.value = '';
+  if (!matchMedia('(pointer: coarse)').matches) i.blur();
+});
+{
+  // 조이스틱 (폰)
+  const el = $('#park-joy');
+  const knob = $('#park-knob');
+  const setFrom = (e) => {
+    const r = el.getBoundingClientRect();
+    let x = e.clientX - (r.left + r.width / 2);
+    let y = e.clientY - (r.top + r.height / 2);
+    const max = r.width / 2 - 12;
+    const len = Math.hypot(x, y);
+    if (len > max) {
+      x = (x / len) * max;
+      y = (y / len) * max;
+    }
+    knob.style.transform = `translate(${x}px, ${y}px)`;
+    park.joy.x = x / max;
+    park.joy.z = y / max;
+  };
+  el.addEventListener('pointerdown', (e) => {
+    park.joy.active = true;
+    el.setPointerCapture(e.pointerId);
+    setFrom(e);
+  });
+  el.addEventListener('pointermove', (e) => park.joy.active && setFrom(e));
+  const end = () => {
+    park.joy.active = false;
+    park.joy.x = park.joy.z = 0;
+    knob.style.transform = '';
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  // 키보드 (PC): 방향키·WASD 이동, Space 점프, Enter 채팅
+  const KEY = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+  addEventListener('keydown', (e) => {
+    if (!park.on) return;
+    const inInput = e.target.id === 'park-input';
+    if (e.key === 'Enter' && !e.isComposing && !inInput) {
+      e.preventDefault();
+      $('#park-input').focus();
+      return;
+    }
+    if (inInput) {
+      if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      parkJump();
+    } else if (KEY[e.code]) {
+      e.preventDefault();
+      park.keys.add(KEY[e.code]);
+    }
+  });
+  addEventListener('keyup', (e) => KEY[e.code] && park.keys.delete(KEY[e.code]));
+  addEventListener('blur', () => park.keys.clear());
+  $('#park-input').addEventListener('focus', () => park.keys.clear());
+  const loop = () => {
+    if (park.on && park.scene) {
+      let kx = (park.keys.has('r') ? 1 : 0) - (park.keys.has('l') ? 1 : 0);
+      let kz = (park.keys.has('d') ? 1 : 0) - (park.keys.has('u') ? 1 : 0);
+      if (kx && kz) {
+        kx *= Math.SQRT1_2;
+        kz *= Math.SQRT1_2;
+      }
+      park.scene.input.x = park.joy.active ? park.joy.x : kx;
+      park.scene.input.z = park.joy.active ? park.joy.z : kz;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
 
 function showLobby(status) {
   show('screen-lobby');
@@ -502,7 +619,7 @@ function showLobby(status) {
   renderLeaveNote();
   renderParty();
   if (status?.inQueue && st.party.party) $('#queue-msg').textContent += ' 👥 친구와 함께 대기 중';
-  if (status) renderDrive(status);
+  if (status) renderPark(status);
   refreshSocialSoon();
   // 입장권은 방이 시작될 때 줄어드니 대기 화면에 올 때마다 새로 받아 온다
   if (!st.meFetchedAt || Date.now() - st.meFetchedAt > 5000) {
@@ -1815,6 +1932,8 @@ function onMessage(m) {
     st.view = null;
     if (st.swReg?.waiting) st.swReg.waiting.postMessage('skipWaiting');
     showLobby(m.status);
+  } else if (m.t?.startsWith?.('park.')) {
+    onParkMsg(m);
   } else if (m.t === 'state') {
     onState(m.view);
   } else if (m.t === 'pos') {
@@ -1902,7 +2021,7 @@ renderSoundBtn();
 
 function onState(v) {
   // 대기 드라이브 중에 방이 열리면: 도착 장면을 먼저 보여 주고 게임으로
-  if (!st.view && drive.on) {
+  if (!st.view && park.on) {
     st.pendingView = v;
     arriveThen(() => {
       const pv = st.pendingView;

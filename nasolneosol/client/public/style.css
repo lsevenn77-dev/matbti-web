@@ -989,21 +989,34 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .art-frame { width: 96%; height: auto; max-height: 90%; object-fit: contain; display: block; margin: auto; }
 .sw-frame { height: 22px; width: auto; vertical-align: middle; }
 
-/* 대기 중 드라이브 */
-.drive { position: fixed; inset: 0; z-index: 40; background: #bfe3f5; }
-.drive canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.drive-hud { position: absolute; top: calc(14px + var(--safe-t)); left: 50%; transform: translateX(-50%); text-align: center; background: rgba(255, 249, 252, .9); border: 2px solid #fff; border-radius: 22px; padding: 10px 18px; box-shadow: 0 6px 18px rgba(60, 40, 60, .18); min-width: 240px; }
-.drive-title { font-weight: 900; font-size: 16px; }
-.drive-count { display: flex; justify-content: center; gap: 14px; margin-top: 4px; font-size: 14px; }
-.drive-count .m b { color: #3f72c9; }
-.drive-count .f b { color: #e0607e; }
-.drive-msg { font-size: 12px; color: var(--muted); margin-top: 4px; max-width: 360px; }
-.drive-cancel { position: absolute; bottom: calc(16px + var(--safe-b)); left: 50%; transform: translateX(-50%); border: 0; border-radius: 99px; padding: 10px 22px; background: rgba(40, 40, 50, .65); color: #fff; font-weight: 700; cursor: pointer; }
-.drive-fade { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .7s; }
-.drive-fade.on { opacity: 1; }
-.drive.arrive .drive-cancel { display: none; }
+/* 대기 공원 */
+.park { position: fixed; inset: 0; z-index: 40; background: #bfe6ff; touch-action: none; }
+.park canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.park-hud { position: absolute; top: calc(10px + var(--safe-t)); left: 50%; transform: translateX(-50%); text-align: center; background: rgba(255, 249, 252, .9); border: 2px solid #fff; border-radius: 20px; padding: 8px 16px; box-shadow: 0 6px 18px rgba(60, 40, 60, .15); pointer-events: none; }
+.park-title { font-weight: 900; font-size: 15px; }
+.park-count { display: flex; justify-content: center; gap: 14px; margin-top: 2px; font-size: 13px; }
+.park-count .m b { color: #3f72c9; }
+.park-count .f b { color: #e0607e; }
+.park-msg { font-size: 11px; color: var(--muted); margin-top: 2px; max-width: 340px; }
+.park-cancel { position: absolute; top: calc(12px + var(--safe-t)); right: 12px; border: 0; border-radius: 99px; padding: 8px 14px; background: rgba(40, 40, 50, .6); color: #fff; font-weight: 700; cursor: pointer; }
+.park-joy { position: absolute; left: 16px; bottom: calc(16px + var(--safe-b)); width: 104px; height: 104px; border-radius: 50%; background: rgba(255,255,255,.35); border: 3px solid rgba(255,255,255,.85); touch-action: none; }
+.park-joy .knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #f8cd4a; box-shadow: 0 3px 0 #d9a92a; }
+.park-jump { position: absolute; right: 16px; bottom: calc(16px + var(--safe-b)); width: 64px; height: 64px; border-radius: 50%; border: 3px solid #fffaf2; background: #6f95c9; color: #fff; font-weight: 800; box-shadow: 0 4px 0 #557ab0; touch-action: manipulation; }
+.park-chat { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--safe-b)); width: min(420px, calc(100% - 220px)); }
+.park-log { font-size: 12px; line-height: 1.4; max-height: 96px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; text-shadow: 0 1px 2px rgba(255,255,255,.9); margin-bottom: 4px; }
+.park-log b { margin-right: 4px; }
+.park-chat form { display: flex; gap: 4px; }
+.park-chat input { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 16px; background: rgba(255,255,255,.92); }
+.park-fade { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .6s; }
+.park-fade.on { opacity: 1; }
+.park.arrive .park-cancel { display: none; }
+@media (pointer: fine) { .park-joy { display: none; } .park-chat { left: 16px; transform: none; width: min(420px, 50vw); } }
 @media (orientation: landscape) and (max-height: 560px) {
-  .drive-hud { padding: 6px 14px; min-width: 0; }
-  .drive-title { font-size: 13px; }
-  .drive-count { font-size: 12px; }
+  .park-hud { padding: 4px 12px; }
+  .park-title { font-size: 12px; }
+  .park-count { font-size: 11px; }
+  .park-msg { display: none; }
+  .park-joy { width: 88px; height: 88px; }
+  .park-jump { width: 54px; height: 54px; }
+  .park-log { max-height: 60px; }
 }

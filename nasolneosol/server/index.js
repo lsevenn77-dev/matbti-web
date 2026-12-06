@@ -29,6 +29,7 @@ import { BotDriver, botProfile, botPhotoSvg } from './bots.js';
 import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
 import { toWebp } from './photo.js';
 import { formGroup, needFor } from './matcher.js';
+import { Park } from './park.js';
 import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct, earnAdEntry, AD_PER_DAY } from './wallet.js';
 import { NAME_STYLES, CHAT_STYLES, HAIR_COLORS, OUTFIT_COLORS, PANTS_COLORS, DEFAULT_STYLE, STYLE_KINDS, checkStyle, shopItem, owns, grantItem, markUsed, danceList, shopStatus, styleForRoom, catalog } from './cosmetics.js';
 import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthorizeUrl, SocialAuthError } from './social.js';
@@ -488,8 +489,18 @@ export function createServer(opts = {}) {
     for (const ws of set) if (ws.readyState === 1) ws.send(s);
   }
 
+  // 공원 대기실: 대기열에 있는 사람(봇 제외)이 곧 공원에 있는 사람
+  const park = new Park((id, msg) => send(id, msg));
+  function syncPark() {
+    const want = new Set(queue.filter((q) => !store.get(q.userId)?.isBot && !userRoom.has(q.userId)).map((q) => q.userId));
+    for (const id of [...park.members.keys()]) if (!want.has(id)) park.leave(id);
+    for (const id of want) if (!park.has(id)) { const u = store.get(id); if (u) park.join(u); }
+  }
+  setInterval(() => park.tick(), 200).unref();
+
   let queueUpdate;
   function broadcastQueue() {
+    syncPark();
     if(!managed) return flushQueue();
     if(!queueUpdate) queueUpdate=setTimeout(()=>{queueUpdate=null;flushQueue();},100);
   }
@@ -1489,6 +1500,10 @@ export function createServer(opts = {}) {
       }
       if (msg.t === 'queue.join') return joinQueue(user, msg.serverId, msg.mode);
       if (msg.t === 'queue.leave') return leaveQueue(user.id);
+      if (msg.t === 'park.sync') return park.sync(user.id);
+      if (msg.t === 'park.move') return park.move(user.id, msg);
+      if (msg.t === 'park.jump') return park.jump(user.id);
+      if (msg.t === 'park.chat') return park.chat(user.id, msg.text);
       if (msg.t === 'party.invite' || msg.t === 'party.respond' || msg.t === 'party.leave') {
         try {
           if (msg.t === 'party.invite') partyInvite(user.id, String(msg.to ?? ''));
