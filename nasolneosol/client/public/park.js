@@ -512,6 +512,10 @@ export class ParkScene {
       const air = p.jy > 0;
       const y = (walking && !air ? Math.abs(Math.sin(t * 12 + (mine ? 0 : hash(id)))) * 0.12 : 0) + p.jy;
       p.avatar.position.y = y;
+      // 아이디·말풍선도 캐릭터와 같이 뜨고 내려온다
+      const top = p.model ? CHAR_H : 1.65;
+      p.label.position.y = top + 0.18 + y;
+      if (p.bubble) p.bubble.position.y = top + 0.75 + y;
       const sh = 1 / (1 + p.jy * 0.35);
       p.shadow.scale.set(sh, sh, sh);
       if (p.model) {
