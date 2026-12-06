@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=1';
+import { ParkScene } from './park.js?v=2';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -382,7 +382,7 @@ window.__nsnsPark = park; // 진단용
 function startPark() {
   if (park.on) return;
   try {
-    park.scene ??= new ParkScene($('#park-canvas'));
+    park.scene ??= new ParkScene($('#park-canvas'), { prefetchModels });
   } catch {
     return; // 3D 를 못 쓰는 기기면 원래 대기 화면 그대로
   }

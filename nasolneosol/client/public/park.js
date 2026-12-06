@@ -2,6 +2,14 @@
 // 많은 인원을 위해 가볍게 그린다: 도형 캐릭터, 그림자 없음, 나무는 InstancedMesh, 해상도 상한 1.5.
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const MALE_IDS = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06'];
+const FEMALE_IDS = ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'];
+const MAX_MODEL_AVATARS = 50; // 이보다 많으면 나머지는 도형 캐릭터 (성능)
+const CHAR_H = 2.0;
 
 const B = 48; // 공원 범위 (서버 PARK 와 같게)
 const SPEED = 6;
@@ -34,16 +42,41 @@ function labelSprite(text, { bg = 'rgba(255,255,255,.92)', fg = '#333', size = 3
 }
 
 export class ParkScene {
-  constructor(canvas) {
+  /** @param {{ prefetchModels?: () => Promise<object> }} opts 본 게임과 같은 캐릭터 모델 보관함을 쓴다 */
+  constructor(canvas, opts = {}) {
     this.canvas = canvas;
+    this.opts = opts;
     this.active = false;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#bfe6ff');
-    this.scene.fog = new THREE.Fog('#bfe6ff', 45, 110);
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 250);
+    {
+      // 하늘 그라데이션
+      const c = document.createElement('canvas');
+      c.width = 2;
+      c.height = 256;
+      const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 256);
+      gr.addColorStop(0, '#6ec3f2');
+      gr.addColorStop(0.6, '#c9ecff');
+      gr.addColorStop(1, '#fff1dc');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 2, 256);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      this.scene.background = t;
+    }
+    this.scene.fog = new THREE.Fog('#d7f0ff', 50, 120);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 250);
+    this.loader = new GLTFLoader();
+    try {
+      this.loader.setKTX2Loader(new KTX2Loader().setTranscoderPath('/vendor/three-addons/libs/basis/').detectSupport(this.renderer));
+    } catch {}
+    this.charModels = {}; // cid → { scene, k, ox, oy, oz, headScale }
+    this.props = {}; // id → gltf
     this.clock = new THREE.Clock();
     this.people = new Map(); // id → { g, body, label, bubble, bubbleUntil, tx, tz, face, jumpT }
     this.meId = null;
@@ -58,20 +91,33 @@ export class ParkScene {
     this.skin = new THREE.MeshLambertMaterial({ color: '#ffe0c7' });
     this.shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.18, depthWrite: false });
     this.build();
+    this.loadAssets();
     addEventListener('resize', () => this.resize());
   }
 
   build() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight('#ffffff', '#7fae6a', 1.25));
-    const sun = new THREE.DirectionalLight('#fff4dd', 1.1);
+    s.add(new THREE.HemisphereLight('#ffffff', '#86b56b', 1.35));
+    const sun = new THREE.DirectionalLight('#fff0d6', 1.5);
     sun.position.set(20, 40, 15);
     s.add(sun);
     const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
     // 잔디
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(B * 2 + 40, B * 2 + 40), lam('#8fd16f'));
-    ground.rotation.x = -Math.PI / 2;
-    s.add(ground);
+    {
+      // 잔디: 칸마다 살짝 다른 초록 (단조로움 줄이기)
+      const geo = new THREE.PlaneGeometry(B * 2 + 60, B * 2 + 60, 48, 48);
+      const cols = [];
+      const base = new THREE.Color('#8fd16f');
+      const tmp = new THREE.Color();
+      for (let i = 0; i < geo.attributes.position.count; i++) {
+        tmp.copy(base).offsetHSL((Math.random() - 0.5) * 0.03, (Math.random() - 0.5) * 0.08, (Math.random() - 0.5) * 0.06);
+        cols.push(tmp.r, tmp.g, tmp.b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      ground.rotation.x = -Math.PI / 2;
+      s.add(ground);
+    }
     // 산책로 (십자 + 원형)
     const path = lam('#ead9b0');
     for (const [w, h, x, z] of [[4, B * 2, 0, 0], [B * 2, 4, 0, 0]]) {
@@ -102,6 +148,9 @@ export class ParkScene {
     this.obstacles.push({ x: -28, z: -26, r: 7.2 });
     // 벤치
     const wood = lam('#b5793f');
+    this.benchSpots = [[6, 20, 0], [-6, 20, 0], [20, 6, Math.PI / 2], [20, -6, Math.PI / 2], [-20, 6, Math.PI / 2], [-20, -6, Math.PI / 2], [6, -20, 0], [-6, -20, 0]];
+    this.procBenches = new THREE.Group();
+    s.add(this.procBenches);
     for (const [x, z, ry] of [[6, 20, 0], [-6, 20, 0], [20, 6, Math.PI / 2], [20, -6, Math.PI / 2], [-20, 6, Math.PI / 2], [-20, -6, Math.PI / 2], [6, -20, 0], [-6, -20, 0]]) {
       const b = new THREE.Group();
       const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.6), wood);
@@ -111,7 +160,7 @@ export class ParkScene {
       b.add(seat, back);
       b.position.set(x, 0, z);
       b.rotation.y = ry;
-      s.add(b);
+      this.procBenches.add(b);
     }
     // 나무 (InstancedMesh: 줄기 + 잎 두 층)
     const rnd = (() => {
@@ -138,12 +187,16 @@ export class ParkScene {
       leaf2.setMatrixAt(i, m4.compose(new THREE.Vector3(x, 3.6 * k, z), new THREE.Quaternion(), new THREE.Vector3(k, k, k)));
       if (Math.abs(x) < B && Math.abs(z) < B) this.obstacles.push({ x, z, r: 0.5 * k });
     });
-    s.add(trunk, leaf1, leaf2);
+    this.treeSpots = spots;
+    this.procTrees = new THREE.Group();
+    this.procTrees.add(trunk, leaf1, leaf2);
+    s.add(this.procTrees);
     // 울타리
     const posts = [];
     for (let t = -B; t <= B; t += 3) posts.push([t, -B - 1], [t, B + 1], [-B - 1, t], [B + 1, t]);
     const fence = new THREE.InstancedMesh(new THREE.BoxGeometry(0.25, 1, 0.25), lam('#f2efe8'), posts.length);
     posts.forEach(([x, z], i) => fence.setMatrixAt(i, m4.makeTranslation(x, 0.5, z)));
+    this.procFence = fence;
     s.add(fence);
     // 꽃밭 몇 군데
     const flowerCols = ['#ff7aa2', '#ffd166', '#ffffff', '#c77dff'];
@@ -155,6 +208,135 @@ export class ParkScene {
       fl.setColorAt(i, new THREE.Color(flowerCols[i % 4]));
     }
     s.add(fl);
+  }
+
+  /** 본 게임의 소품·캐릭터 모델을 불러와 바꿔 끼운다 (실패하면 지금 도형 그대로) */
+  async loadAssets() {
+    try {
+      const list = await fetch('/models/props.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {}));
+      const ids = ['tree', 'bench', 'lamp', 'planter', 'fence', 'rocks'];
+      await Promise.all(ids.map(async (id) => {
+        const url = list[id]?.url;
+        if (!url) return;
+        try {
+          this.props[id] = await this.loader.loadAsync(url);
+        } catch {}
+      }));
+      this.placeProps();
+    } catch {}
+    try {
+      const files = (await this.opts.prefetchModels?.()) ?? {};
+      await Promise.all(Object.entries(files).map(async ([cid, f]) => {
+        try {
+          const buf = await f.data;
+          const gltf = await this.loader.parseAsync(buf.slice(0), '');
+          const src = gltf.scene;
+          src.updateMatrixWorld(true);
+          src.traverse((o) => o.isSkinnedMesh && o.skeleton.update());
+          const box = new THREE.Box3().setFromObject(src, true);
+          const size = box.getSize(new THREE.Vector3());
+          const k = CHAR_H / Math.max(1e-4, size.y);
+          const c = box.getCenter(new THREE.Vector3());
+          this.charModels[cid] = { scene: src, k, ox: -c.x * k, oy: -box.min.y * k, oz: -c.z * k, headScale: f.spec?.headScale };
+        } catch {}
+      }));
+      // 이미 있는 사람들 모습 바꾸기
+      for (const [id, p] of this.people) this.upgradeAvatar(id, p);
+    } catch {}
+  }
+
+  /** 소품 모델을 InstancedMesh 로 (같은 모델 여러 개를 한 번에 그림) */
+  instanced(id, transforms, size, fit = 'x') {
+    const g = this.props[id];
+    if (!g || !transforms.length) return null;
+    const src = g.scene;
+    src.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(src);
+    const dims = box.getSize(new THREE.Vector3());
+    const k = size / Math.max(1e-4, fit === 'y' ? dims.y : fit === 'z' ? dims.z : dims.x);
+    const c = box.getCenter(new THREE.Vector3());
+    const base = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
+    const group = new THREE.Group();
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    src.traverse((o) => {
+      if (!o.isMesh) return;
+      const local = base.clone().multiply(o.matrixWorld);
+      const im = new THREE.InstancedMesh(o.geometry, o.material, transforms.length);
+      transforms.forEach((t, i) => {
+        q.setFromAxisAngle(up, t.rot ?? 0);
+        m4.compose(new THREE.Vector3(t.x, 0, t.z), q, new THREE.Vector3(t.s ?? 1, t.s ?? 1, t.s ?? 1)).multiply(local);
+        im.setMatrixAt(i, m4);
+      });
+      group.add(im);
+    });
+    this.scene.add(group);
+    return group;
+  }
+
+  placeProps() {
+    const P = this.props;
+    if (P.tree) {
+      const trees = this.instanced('tree', this.treeSpots.map(([x, z, k], i) => ({ x, z, s: k, rot: i * 1.7 })), 4.2, 'y');
+      if (trees) this.procTrees.visible = false;
+    }
+    if (P.bench) {
+      const b = this.instanced('bench', this.benchSpots.map(([x, z, ry]) => ({ x, z, rot: ry })), 2.4);
+      if (b) this.procBenches.visible = false;
+    }
+    if (P.fence) {
+      const t = [];
+      for (let v = -B; v < B; v += 3) {
+        t.push({ x: v + 1.5, z: -B - 1, rot: 0 }, { x: v + 1.5, z: B + 1, rot: 0 }, { x: -B - 1, z: v + 1.5, rot: Math.PI / 2 }, { x: B + 1, z: v + 1.5, rot: Math.PI / 2 });
+      }
+      if (this.instanced('fence', t, 3.05)) this.procFence.visible = false;
+    }
+    if (P.lamp) {
+      const t = [];
+      for (let v = -40; v <= 40; v += 10) if (Math.abs(v) > 6) t.push({ x: 3.2, z: v }, { x: v, z: -3.2 });
+      for (let a = 0; a < 8; a++) t.push({ x: Math.cos((a / 8) * Math.PI * 2 + 0.4) * 19, z: Math.sin((a / 8) * Math.PI * 2 + 0.4) * 19 });
+      this.instanced('lamp', t, 3.6, 'y');
+    }
+    if (P.planter) {
+      const t = [];
+      for (let a = 0; a < 6; a++) t.push({ x: Math.cos((a / 6) * Math.PI * 2) * 6.5, z: Math.sin((a / 6) * Math.PI * 2) * 6.5, rot: a });
+      this.instanced('planter', t, 1.4);
+    }
+    if (P.rocks) {
+      const t = [];
+      for (let a = 0; a < 14; a++) t.push({ x: -28 + Math.cos((a / 14) * Math.PI * 2) * 7.6, z: -26 + Math.sin((a / 14) * Math.PI * 2) * 7.6, rot: a * 2.1, s: 0.8 + (a % 3) * 0.2 });
+      this.instanced('rocks', t, 1.2);
+    }
+  }
+
+  /** 도형 캐릭터 → 본 게임 3D 캐릭터 (가까운/먼저 온 MAX_MODEL_AVATARS 명까지) */
+  upgradeAvatar(id, p) {
+    if (p.model) return;
+    let n = 0;
+    for (const q of this.people.values()) if (q.model) n++;
+    if (n >= MAX_MODEL_AVATARS) return;
+    const ids = p.gender === 'female' ? FEMALE_IDS : MALE_IDS;
+    const cm = this.charModels[ids[hash(id) % ids.length]];
+    if (!cm) return;
+    const clone = SkeletonUtils.clone(cm.scene);
+    clone.scale.setScalar(cm.k);
+    clone.position.set(cm.ox, cm.oy, cm.oz);
+    clone.traverse((o) => {
+      if (o.isMesh) o.frustumCulled = false;
+      if (cm.headScale && o.isBone && o.name === 'Head') o.scale.multiplyScalar(cm.headScale);
+    });
+    const bones = [];
+    clone.traverse((o) => o.isBone && bones.push(o));
+    const pick = (re) => bones.filter((b) => re.test(b.name)).map((b) => ({ b, rest: b.quaternion.clone() }));
+    p.legs = pick(/^(mixamorig:)?(Left|Right)UpLeg$/i);
+    p.arms = pick(/^(mixamorig:)?(Left|Right)Arm$/i);
+    // 도형 몸 숨기고 모델로
+    for (const c of [...p.avatar.children]) c.visible = false;
+    p.avatar.add(clone);
+    p.model = clone;
+    p.label.position.y = CHAR_H + 0.35;
+    if (p.bubble) p.bubble.position.y = CHAR_H + 0.9;
   }
 
   matFor(id, gender) {
@@ -181,7 +363,9 @@ export class ParkScene {
     g.add(avatar, shadow, label);
     g.position.set(m.x, 0, m.z);
     this.scene.add(g);
-    this.people.set(m.id, { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, jumpT: 0 });
+    const p = { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, jumpT: 0, gender: m.gender, model: null };
+    this.people.set(m.id, p);
+    this.upgradeAvatar(m.id, p);
   }
 
   removePerson(id) {
@@ -230,7 +414,7 @@ export class ParkScene {
       p.bubble.material.dispose();
     }
     p.bubble = labelSprite(text.length > 30 ? text.slice(0, 29) + '…' : text, { size: 28, maxW: 520 });
-    p.bubble.position.y = 2.6;
+    p.bubble.position.y = p.model ? CHAR_H + 0.9 : 2.6;
     p.g.add(p.bubble);
     p.bubbleUntil = performance.now() + Math.min(8000, 3000 + text.length * 120);
   }
@@ -310,6 +494,14 @@ export class ParkScene {
         y += Math.sin(Math.PI * (1 - p.jumpT / 0.55)) * 1.2;
       }
       p.avatar.position.y = y;
+      if (p.model) {
+        // 걷기: 다리·팔 흔들기 (본 게임 모델 뼈대)
+        const w = t * 10 + (mine ? 0 : hash(id) % 7);
+        const qx = new THREE.Quaternion();
+        const X = new THREE.Vector3(1, 0, 0);
+        p.legs?.forEach(({ b, rest }, i) => b.quaternion.copy(rest).multiply(qx.setFromAxisAngle(X, walking ? Math.sin(w + i * Math.PI) * 0.55 : 0)));
+        p.arms?.forEach(({ b, rest }, i) => b.quaternion.copy(rest).multiply(qx.setFromAxisAngle(X, walking ? Math.sin(w + (1 - i) * Math.PI) * 0.4 : 0)));
+      }
       if (p.bubble && now > p.bubbleUntil) {
         p.g.remove(p.bubble);
         p.bubble.material.map.dispose();
@@ -319,8 +511,8 @@ export class ParkScene {
     }
     // 카메라: 내 뒤 위에서 따라감
     const me = this.me;
-    this.camera.position.set(me.x, 9, me.z + 11);
-    this.camera.lookAt(me.x, 1, me.z - 2);
+    this.camera.position.set(me.x, 6.2, me.z + 9.5);
+    this.camera.lookAt(me.x, 1.4, me.z - 3);
     this.renderer.render(this.scene, this.camera);
   }
 }
