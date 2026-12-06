@@ -2,6 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
+import { DriveScene } from './drive.js?v=1';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -375,6 +376,68 @@ $('#signup-form').addEventListener('submit', async (e) => {
 });
 
 // ───────────── 대기 ─────────────
+// ───────────── 대기 중 드라이브 (촬영지로 가는 길) ─────────────
+const drive = { scene: null, on: false, arriving: false };
+function startDrive() {
+  if (drive.on) return;
+  try {
+    drive.scene ??= new DriveScene($('#drive-canvas'));
+  } catch {
+    return; // 3D 를 못 쓰는 기기면 원래 대기 화면 그대로
+  }
+  drive.on = true;
+  drive.arriving = false;
+  $('#drive').hidden = false;
+  $('#drive').classList.remove('arrive');
+  $('#drive-title').textContent = '🚗 솔로 마을로 가는 중';
+  $('#drive-fade').classList.remove('on');
+  drive.scene.start();
+}
+function stopDrive() {
+  if (!drive.on) return;
+  drive.on = false;
+  drive.arriving = false;
+  drive.scene?.stop();
+  $('#drive').hidden = true;
+}
+function renderDrive(status) {
+  if (!status?.inQueue) return stopDrive();
+  startDrive();
+  if (!drive.on) return;
+  $('#d-male').textContent = status.male;
+  $('#d-female').textContent = status.female;
+  $('#d-male-need').textContent = status.need.male;
+  $('#d-female-need').textContent = status.need.female;
+  $('#d-msg').textContent = $('#queue-msg').textContent;
+  drive.scene.setProgress(status.male + status.female, status.need.male + status.need.female);
+}
+/** 방이 만들어졌을 때: 마을 입구 도착 장면을 보여 준 뒤 게임 화면으로 */
+function arriveThen(go) {
+  if (!drive.on) return go();
+  if (drive.arriving) return;
+  drive.arriving = true;
+  $('#drive').classList.add('arrive');
+  $('#d-male').textContent = $('#d-male-need').textContent;
+  $('#d-female').textContent = $('#d-female-need').textContent;
+  $('#drive-title').textContent = '🎉 솔로 마을 도착!';
+  $('#d-msg').textContent = '다 모였어! 곧 시작해.';
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    $('#drive-fade').classList.add('on');
+    setTimeout(() => {
+      stopDrive();
+      go();
+    }, 700);
+  };
+  drive.scene.arrive(finish);
+  setTimeout(finish, 7000); // 혹시 장면이 멈춰도 게임은 시작되게
+}
+$('#btn-drive-cancel').addEventListener('click', () => {
+  if ($('#btn-queue').dataset.in) $('#btn-queue').click();
+});
+
 function showLobby(status) {
   show('screen-lobby');
   if (st.pendingDm) {
@@ -438,6 +501,7 @@ function showLobby(status) {
   renderLeaveNote();
   renderParty();
   if (status?.inQueue && st.party.party) $('#queue-msg').textContent += ' 👥 친구와 함께 대기 중';
+  if (status) renderDrive(status);
   refreshSocialSoon();
   // 입장권은 방이 시작될 때 줄어드니 대기 화면에 올 때마다 새로 받아 온다
   if (!st.meFetchedAt || Date.now() - st.meFetchedAt > 5000) {
@@ -1836,6 +1900,16 @@ $('#vol').addEventListener('input', (e) => {
 renderSoundBtn();
 
 function onState(v) {
+  // 대기 드라이브 중에 방이 열리면: 도착 장면을 먼저 보여 주고 게임으로
+  if (!st.view && drive.on) {
+    st.pendingView = v;
+    arriveThen(() => {
+      const pv = st.pendingView;
+      st.pendingView = null;
+      if (pv && !st.view) onState(pv);
+    });
+    return;
+  }
   const first = !st.view;
   st.view = v;
   audio.update(v);

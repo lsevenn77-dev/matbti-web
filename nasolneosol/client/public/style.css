@@ -988,3 +988,22 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 /* 명찰 테두리 견본 */
 .art-frame { width: 96%; height: auto; max-height: 90%; object-fit: contain; display: block; margin: auto; }
 .sw-frame { height: 22px; width: auto; vertical-align: middle; }
+
+/* 대기 중 드라이브 */
+.drive { position: fixed; inset: 0; z-index: 40; background: #bfe3f5; }
+.drive canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.drive-hud { position: absolute; top: calc(14px + var(--safe-t)); left: 50%; transform: translateX(-50%); text-align: center; background: rgba(255, 249, 252, .9); border: 2px solid #fff; border-radius: 22px; padding: 10px 18px; box-shadow: 0 6px 18px rgba(60, 40, 60, .18); min-width: 240px; }
+.drive-title { font-weight: 900; font-size: 16px; }
+.drive-count { display: flex; justify-content: center; gap: 14px; margin-top: 4px; font-size: 14px; }
+.drive-count .m b { color: #3f72c9; }
+.drive-count .f b { color: #e0607e; }
+.drive-msg { font-size: 12px; color: var(--muted); margin-top: 4px; max-width: 360px; }
+.drive-cancel { position: absolute; bottom: calc(16px + var(--safe-b)); left: 50%; transform: translateX(-50%); border: 0; border-radius: 99px; padding: 10px 22px; background: rgba(40, 40, 50, .65); color: #fff; font-weight: 700; cursor: pointer; }
+.drive-fade { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .7s; }
+.drive-fade.on { opacity: 1; }
+.drive.arrive .drive-cancel { display: none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .drive-hud { padding: 6px 14px; min-width: 0; }
+  .drive-title { font-size: 13px; }
+  .drive-count { font-size: 12px; }
+}
