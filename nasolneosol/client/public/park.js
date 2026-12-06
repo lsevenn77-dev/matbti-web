@@ -78,7 +78,7 @@ export class ParkScene {
     this.charModels = {}; // cid → { scene, k, ox, oy, oz, headScale }
     this.props = {}; // id → gltf
     this.clock = new THREE.Clock();
-    this.people = new Map(); // id → { g, body, label, bubble, bubbleUntil, tx, tz, face, jumpT }
+    this.people = new Map(); // id → { g, avatar, label, bubble, tx, tz, face, jy, vy, jumps, spin }
     this.meId = null;
     this.me = { x: 0, z: 10, face: Math.PI };
     this.input = { x: 0, z: 0 };
@@ -363,7 +363,7 @@ export class ParkScene {
     g.add(avatar, shadow, label);
     g.position.set(m.x, 0, m.z);
     this.scene.add(g);
-    const p = { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, jumpT: 0, gender: m.gender, model: null };
+    const p = { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, gender: m.gender, model: null, shadow, jy: 0, vy: 0, jumps: 0, spin: 0, faceY: m.face ?? 0 };
     this.people.set(m.id, p);
     this.upgradeAvatar(m.id, p);
   }
@@ -400,9 +400,14 @@ export class ParkScene {
     }
   }
 
+  /** 점프: 땅에서 한 번, 공중에서 한 번 더 (2단 점프, 두 번째는 한 바퀴 돌기). 뛰었으면 true */
   jump(id) {
     const p = this.people.get(id);
-    if (p && p.jumpT <= 0) p.jumpT = 0.55;
+    if (!p || p.jumps >= 2) return false;
+    p.vy = p.jumps === 0 ? 7.5 : 7;
+    if (p.jumps === 1) p.spin = 1;
+    p.jumps++;
+    return true;
   }
 
   chat(id, text) {
@@ -485,15 +490,30 @@ export class ParkScene {
         p.g.position.z += (dz / dist) * step;
       }
       const face = mine ? this.me.face : p.face;
-      let diff = face - p.avatar.rotation.y;
+      let diff = face - p.faceY;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      p.avatar.rotation.y += diff * Math.min(1, dt * 10);
-      let y = walking ? Math.abs(Math.sin(t * 12 + (mine ? 0 : hash(id)))) * 0.12 : 0;
-      if (p.jumpT > 0) {
-        p.jumpT = Math.max(0, p.jumpT - dt);
-        y += Math.sin(Math.PI * (1 - p.jumpT / 0.55)) * 1.2;
+      p.faceY += diff * Math.min(1, dt * 10);
+      // 점프 (중력)
+      if (p.jy > 0 || p.vy > 0) {
+        p.vy -= 22 * dt;
+        p.jy = Math.max(0, p.jy + p.vy * dt);
+        if (p.jy === 0) {
+          p.vy = 0;
+          p.jumps = 0;
+        }
       }
+      // 2단 점프 때 한 바퀴
+      let spinA = 0;
+      if (p.spin > 0) {
+        p.spin = Math.max(0, p.spin - dt / 0.45);
+        spinA = (1 - p.spin) * Math.PI * 2;
+      }
+      p.avatar.rotation.y = p.faceY + spinA;
+      const air = p.jy > 0;
+      const y = (walking && !air ? Math.abs(Math.sin(t * 12 + (mine ? 0 : hash(id)))) * 0.12 : 0) + p.jy;
       p.avatar.position.y = y;
+      const sh = 1 / (1 + p.jy * 0.35);
+      p.shadow.scale.set(sh, sh, sh);
       if (p.model) {
         // 걷기: 다리·팔 흔들기 (본 게임 모델 뼈대)
         const w = t * 10 + (mine ? 0 : hash(id) % 7);
