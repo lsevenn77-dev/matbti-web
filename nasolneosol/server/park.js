@@ -7,8 +7,8 @@ export const PARK = { minX: -48, maxX: 48, minZ: -48, maxZ: 48 };
 //  range: 닿는 거리, arc: 앞쪽 각도(반쪽, 라디안), push: 밀려나는 거리, down: 넘어지는지, cd: 다시 칠 때까지(ms)
 export const WEAPONS = {
   fist: { range: 1.3, arc: 0.9, push: 1.0, down: false, cd: 500 },
-  sword: { range: 2.0, arc: 1.1, push: 2.6, down: false, cd: 600 },
-  spear: { range: 2.8, arc: 0.5, push: 3.2, down: true, cd: 900 },
+  sword: { range: 2.0, arc: 1.1, push: 2.6, down: false, cd: 300 }, // 공격 속도 2배
+  spear: { range: 2.8, arc: 0.5, push: 3.2, down: true, cd: 600 }, // 공격 속도 1.5배
   bow: { range: 18, arc: 0, push: 1.6, down: false, cd: 1100, ranged: true },
 };
 const ITEM_KINDS = ['sword', 'spear', 'bow', 'shield', 'sword'];
