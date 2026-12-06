@@ -6,6 +6,11 @@
 
 import * as THREE from 'three';
 
+// 같이 가는 차 색 (색조 회전, 도 단위) — 0 은 원래 핑크
+const HUES = [0, 150, 200, 260, 40, 110, 300, 180, 230, 20, 330, 80];
+const CONVOY_GAP = 8.5; // 앞차 간격
+const MY_X = 1.9;
+
 const LEN = 240; // 풍경 한 바퀴 길이 (z)
 const NEAR = 24; // 카메라 뒤로 이만큼 지나가면 앞쪽으로 되돌림
 
@@ -47,6 +52,8 @@ export class DriveScene {
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
     this.clock = new THREE.Clock();
     this.movers = []; // 흘러가는 풍경 { obj, wrap }
+    this.convoy = []; // 같이 가는 다른 대기자 차 { obj, slot, x, z, leaving }
+    this.carModel = null; // (예비) 3D 차 모델. 지금은 코드로 그린 차만 쓴다
     this.build();
     addEventListener('resize', () => this.resize());
   }
@@ -248,7 +255,8 @@ export class DriveScene {
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.2), new THREE.MeshBasicMaterial({ map: textTexture(['솔로 1004'], { w: 256, h: 72, bg: '#ffffff', fg: '#222', border: '#222', font: 'bold 40px sans-serif' }) }));
     plate.position.set(0, 0.55, 1.91);
     g.add(body, cabin, wf, wb, sideL, sideR, plate);
-    this.wheels = [];
+    const wheels = [];
+    g.userData.wheels = wheels;
     const wg = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 14);
     wg.rotateZ(Math.PI / 2);
     const wm = mat('#2b2b2b');
@@ -256,7 +264,7 @@ export class DriveScene {
       const w = new THREE.Mesh(wg, wm);
       w.position.set(x, 0.36, z);
       g.add(w);
-      this.wheels.push(w);
+      wheels.push(w);
     }
     return g;
   }
@@ -280,7 +288,69 @@ export class DriveScene {
     const left = Math.max(0, need - have);
     if (this.lastHave != null && have > this.lastHave && left > 0) this.passSign(left * 2);
     this.lastHave = have;
+    this.setConvoy(Math.max(0, have - 1));
   }
+
+  /** 같이 가는 차 수 맞추기 (나를 뺀 대기 인원) */
+  setConvoy(n) {
+    n = Math.min(n, HUES.length - 1);
+    const alive = this.convoy.filter((c) => !c.leaving);
+    let spawned = 0;
+    while (alive.length < n) {
+      const slot = alive.length;
+      const obj = this.makeVehicle(HUES[(slot + 1) % HUES.length]);
+      // 뒤에서 옆 차선으로 추월해 들어온다 (처음 시작할 때는 바로 제자리)
+      const first = this.lastConvoyN == null;
+      // 여러 대가 한꺼번에 들어오면 뒤로 간격을 두고 차례로 추월
+      const c = { obj, slot, x: first ? MY_X : -1.9, z: first ? -CONVOY_GAP * (slot + 1) : 14 + spawned++ * 7, leaving: false };
+      obj.position.set(c.x, 0, c.z);
+      this.scene.add(obj);
+      this.convoy.push(c);
+      alive.push(c);
+    }
+    while (alive.length > n) {
+      const c = alive.pop();
+      c.leaving = true; // 대기 취소: 앞으로 빠르게 달려 사라짐
+    }
+    this.lastConvoyN = n;
+  }
+
+  /** 차 한 대: 3D 모델이 있으면 그 복제 + 색조, 없으면 코드로 그린 차 */
+  makeVehicle(hue = 0) {
+    if (!this.carModel) {
+      const colors = ['#ff6f91', '#6fd6b3', '#74b9ff', '#b39ddb', '#ffd166', '#a3d977', '#ff9ecb', '#7ad7f0', '#9aa8ff', '#ffb37a', '#f78fb3', '#c5e17a'];
+      const g = this.makeCar(colors[Math.round(hue / 30) % colors.length]);
+      g.userData.procedural = true;
+      return g;
+    }
+    const g = this.carModel.clone(true);
+    if (hue) {
+      g.traverse((o) => {
+        if (!o.isMesh) return;
+        o.material = o.material.clone();
+        const rad = (hue * Math.PI) / 180;
+        o.material.onBeforeCompile = (sh) => {
+          sh.uniforms.uHue = { value: rad };
+          sh.fragmentShader = 'uniform float uHue;\n' + sh.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            {
+              // 색조 회전 (YIQ). 흰색·회색(크롬·바퀴)은 거의 그대로
+              const mat3 toY = mat3(0.299, 0.596, 0.211, 0.587, -0.274, -0.523, 0.114, -0.322, 0.312);
+              const mat3 toR = mat3(1.0, 1.0, 1.0, 0.956, -0.272, -1.106, 0.621, -0.647, 1.703);
+              vec3 yiq = toY * diffuseColor.rgb;
+              float c = cos(uHue), s = sin(uHue);
+              yiq.yz = mat2(c, s, -s, c) * yiq.yz;
+              diffuseColor.rgb = clamp(toR * yiq, 0.0, 1.0);
+            }`,
+          );
+        };
+        o.material.customProgramCacheKey = () => `hue${hue}`;
+      });
+    }
+    return g;
+  }
+
 
   start() {
     if (this.active) return;
@@ -289,6 +359,9 @@ export class DriveScene {
     this.lastHave = null;
     this.speed = 14;
     this.car.position.z = 0;
+    for (const c of this.convoy) this.scene.remove(c.obj);
+    this.convoy = [];
+    this.lastConvoyN = null;
     this.clock.getDelta();
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
@@ -371,11 +444,28 @@ export class DriveScene {
       p.array[i * 3 + 1] = Math.sin(x * 0.15 + t * 1.3) * 0.18 + Math.cos(z * 0.12 + t * 0.9) * 0.18;
     }
     p.needsUpdate = true;
-    // 차: 바퀴 회전·살짝 흔들림
-    for (const w of this.wheels) w.rotation.x -= dz / 0.36;
+    // 차: 바퀴 회전(코드로 그린 차)·살짝 흔들림
+    for (const o of [this.car, ...this.convoy.map((c) => c.obj)]) for (const w of o.userData.wheels ?? []) w.rotation.x -= (dz + 0.0001) / 0.36;
     this.car.position.y = this.speed > 0.5 ? Math.abs(Math.sin(t * 9)) * 0.03 : 0;
     this.car.rotation.y = Math.sin(t * 0.6) * 0.015;
-    this.car.position.x = 1.9 + Math.sin(t * 0.35) * 0.15;
+    this.car.position.x = MY_X + Math.sin(t * 0.35) * 0.15;
+    // 같이 가는 차들: 자기 자리(앞쪽 줄)로 추월해 들어오고, 도착·취소 때는 앞으로 빠져나감
+    for (const c of this.convoy) {
+      const goAway = c.leaving || this.arriving;
+      const tz = goAway ? c.z - 30 : -CONVOY_GAP * (c.slot + 1);
+      const passing = c.z > tz + 2;
+      const tx = goAway ? (c.leaving ? -1.9 : MY_X) : passing && c.z > -4 ? -1.9 : MY_X;
+      const vz = goAway ? (this.arriving ? 16 : 22) : 9;
+      c.z += Math.sign(tz - c.z) * Math.min(Math.abs(tz - c.z), vz * dt);
+      c.x += (tx - c.x) * Math.min(1, dt * 1.8);
+      c.obj.position.set(c.x + Math.sin(t * 0.4 + c.slot) * 0.12, Math.abs(Math.sin(t * 9 + c.slot)) * 0.03, c.z);
+      c.obj.rotation.y = (c.x - tx) * 0.12;
+      if (goAway && c.z < -140) {
+        this.scene.remove(c.obj);
+        c.dead = true;
+      }
+    }
+    this.convoy = this.convoy.filter((c) => !c.dead);
     // 갈매기
     for (const g of this.gulls) {
       g.position.x += Math.sin(t * 0.3 + g.userData.ph) * dt * 2;

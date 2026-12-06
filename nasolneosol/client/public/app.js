@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { DriveScene } from './drive.js?v=1';
+import { DriveScene } from './drive.js?v=2';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -378,6 +378,7 @@ $('#signup-form').addEventListener('submit', async (e) => {
 // ───────────── 대기 ─────────────
 // ───────────── 대기 중 드라이브 (촬영지로 가는 길) ─────────────
 const drive = { scene: null, on: false, arriving: false };
+window.__nsnsDrive = drive; // 진단용
 function startDrive() {
   if (drive.on) return;
   try {
