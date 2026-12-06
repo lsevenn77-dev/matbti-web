@@ -1504,6 +1504,9 @@ export function createServer(opts = {}) {
       if (msg.t === 'park.move') return park.move(user.id, msg);
       if (msg.t === 'park.jump') return park.jump(user.id);
       if (msg.t === 'park.chat') return park.chat(user.id, msg.text);
+      if (msg.t === 'park.pick') return park.pick(user.id);
+      if (msg.t === 'park.drop') return park.drop(user.id);
+      if (msg.t === 'park.attack') return park.attack(user.id, msg);
       if (msg.t === 'party.invite' || msg.t === 'party.respond' || msg.t === 'party.leave') {
         try {
           if (msg.t === 'party.invite') partyInvite(user.id, String(msg.to ?? ''));

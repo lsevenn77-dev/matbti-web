@@ -386,6 +386,161 @@ export class ParkScene {
     this.people.delete(id);
   }
 
+  // ───────── 무기 (칼·창·활·방패) ─────────
+  makeItem(kind) {
+    const g = new THREE.Group();
+    const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+    if (kind === 'sword') {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.9, 0.03), L('#dfe6ee'));
+      blade.position.y = 0.6;
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.09), L('#e2b23c'));
+      guard.position.y = 0.14;
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 6), L('#6b4226'));
+      g.add(blade, guard, grip);
+    } else if (kind === 'spear') {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.9, 6), L('#8a5a36'));
+      shaft.position.y = 0.6;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 6), L('#dfe6ee'));
+      tip.position.y = 1.7;
+      g.add(shaft, tip);
+    } else if (kind === 'bow') {
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.035, 6, 16, Math.PI), L('#a0612c'));
+      arc.rotation.z = -Math.PI / 2;
+      arc.position.y = 0.5;
+      const str = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.96, 4), L('#f2f2f2'));
+      str.position.y = 0.5;
+      g.add(arc, str);
+    } else {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 16), L('#d2504e'));
+      disc.rotation.x = Math.PI / 2;
+      disc.position.y = 0.5;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 18), L('#e2b23c'));
+      rim.position.y = 0.5;
+      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), L('#e2b23c'));
+      boss.position.set(0, 0.5, 0.06);
+      g.add(disc, rim, boss);
+    }
+    // 바닥에 있을 때 눈에 띄게 고리
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 20), new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, opacity: 0.7, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    ring.userData.ring = true;
+    g.add(ring);
+    return g;
+  }
+
+  setItems(list) {
+    this.items ??= new Map();
+    const seen = new Set();
+    for (const it of list) {
+      seen.add(it.id);
+      let rec = this.items.get(it.id);
+      if (!rec) {
+        rec = { mesh: this.makeItem(it.kind), kind: it.kind };
+        this.items.set(it.id, rec);
+      }
+      rec.holder = it.holder;
+      rec.x = it.x;
+      rec.z = it.z;
+      const ring = rec.mesh.children.find((c) => c.userData.ring);
+      if (ring) ring.visible = !it.holder;
+      rec.mesh.parent?.remove(rec.mesh);
+      const p = it.holder && this.people.get(it.holder);
+      if (p) {
+        // 손에 들기: 칼·창·활은 오른쪽, 방패는 왼쪽 앞
+        const h = p.model ? CHAR_H : 1.65;
+        rec.mesh.scale.setScalar(0.85);
+        if (it.kind === 'shield') {
+          rec.mesh.position.set(-0.42, h * 0.3, 0.22);
+          rec.mesh.rotation.set(0, 0, 0);
+        } else {
+          rec.mesh.position.set(0.45, h * 0.28, 0.1);
+          rec.mesh.rotation.set(it.kind === 'bow' ? 0 : 0.5, 0, 0);
+        }
+        p.avatar.add(rec.mesh);
+        if (it.kind === 'shield') p.shieldMesh = rec.mesh;
+        else p.weaponMesh = rec.mesh;
+      } else {
+        rec.mesh.scale.setScalar(1);
+        rec.mesh.position.set(it.x, 0.15, it.z);
+        rec.mesh.rotation.set(0, 0, Math.PI / 2.2);
+        this.scene.add(rec.mesh);
+      }
+    }
+    for (const [id, rec] of this.items) {
+      if (seen.has(id)) continue;
+      rec.mesh.parent?.remove(rec.mesh);
+      this.items.delete(id);
+    }
+    for (const p of this.people.values()) {
+      const has = (k) => [...this.items.values()].some((r) => r.holder && this.people.get(r.holder) === p && (k === 'shield' ? r.kind === 'shield' : r.kind !== 'shield'));
+      if (!has('weapon')) p.weaponMesh = null;
+      if (!has('shield')) p.shieldMesh = null;
+    }
+  }
+
+  /** 내 근처에 주울 수 있는 무기가 있는지 */
+  nearItem() {
+    if (!this.items) return null;
+    for (const [id, r] of this.items) if (!r.holder && Math.hypot(r.x - this.me.x, r.z - this.me.z) < 1.8) return { id, kind: r.kind };
+    return null;
+  }
+
+  myWeapon() {
+    if (!this.items) return 'fist';
+    for (const r of this.items.values()) if (r.holder === this.meId && r.kind !== 'shield') return r.kind;
+    return 'fist';
+  }
+
+  /** 휘두르기 연출 (+ 활은 화살) */
+  swing(id, kind, face, x, z) {
+    const p = this.people.get(id);
+    if (!p) return;
+    p.swingT = 0.28;
+    if (kind === 'bow') {
+      const arrow = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), new THREE.MeshLambertMaterial({ color: '#8a5a36' }));
+      shaft.rotation.x = Math.PI / 2;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 5), new THREE.MeshLambertMaterial({ color: '#dfe6ee' }));
+      tip.rotation.x = Math.PI / 2;
+      tip.position.z = 0.45;
+      arrow.add(shaft, tip);
+      const base = id === this.meId ? this.me.base ?? 0 : p.base ?? 0;
+      arrow.position.set(x, base + 1.2, z);
+      arrow.rotation.y = face;
+      this.scene.add(arrow);
+      (this.arrows ??= []).push({ mesh: arrow, dx: Math.sin(face), dz: Math.cos(face), left: 18 });
+    }
+  }
+
+  /** 맞음: 서버가 정한 자리로 밀려나고, 창이면 넘어짐 */
+  gotHit(id, x, z, down, blocked) {
+    const p = this.people.get(id);
+    if (!p) return;
+    if (id === this.meId) {
+      this.knock = { x, z, t: 0 };
+    } else {
+      p.tx = x;
+      p.tz = z;
+    }
+    if (down) p.downT = 1.6;
+    this.flash(id, blocked ? '🛡️ 막았다!' : down ? '💫' : '💥');
+  }
+
+  flash(id, text) {
+    const p = this.people.get(id);
+    if (!p) return;
+    if (p.fx) {
+      p.g.remove(p.fx);
+      p.fx.material.map.dispose();
+      p.fx.material.dispose();
+    }
+    p.fx = labelSprite(text, { bg: 'rgba(255,255,255,0)', size: 34 });
+    p.fx.position.y = (p.model ? CHAR_H : 1.65) + 0.5;
+    p.g.add(p.fx);
+    p.fxUntil = performance.now() + 900;
+  }
+
   setState(meId, members) {
     for (const id of [...this.people.keys()]) this.removePerson(id);
     this.meId = meId;
@@ -518,6 +673,7 @@ export class ParkScene {
   moveMe(dx, dz, dt) {
     const m = this.me;
     const meP = this.people.get(this.meId);
+    if (this.knock || meP?.downT > 0) return null; // 밀려나는 중·넘어진 동안은 조작 불가
     const air = !!meP && (meP.jy > 0 || meP.vy > 0);
     // 대쉬 점프: 공중에서는 손을 떼도 앞으로 계속 날아간다
     if (!dx && !dz && air && this.airBoost && this.lastDir) [dx, dz] = this.lastDir;
@@ -593,6 +749,20 @@ export class ParkScene {
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       p.faceY += diff * Math.min(1, dt * 10);
       // 점프 (중력). 나는 발판까지 계산, 남은 서버가 알려 준 바닥 높이(tb) 위에서
+      if (mine && this.knock) {
+        // 서버가 정한 자리로 0.25초 동안 밀려남
+        const k = this.knock;
+        k.t += dt;
+        const f = Math.min(1, dt * 12);
+        this.me.x += (k.x - this.me.x) * f;
+        this.me.z += (k.z - this.me.z) * f;
+        if (k.t > 0.25) {
+          this.me.x = k.x;
+          this.me.z = k.z;
+          this.knock = null;
+          this.onMove?.(this.me, true);
+        }
+      }
       if (mine) this.myPhysics(p, dt);
       else {
         p.base = (p.base ?? 0) + ((p.tb ?? 0) - (p.base ?? 0)) * Math.min(1, dt * 10);
@@ -616,7 +786,28 @@ export class ParkScene {
       const lean = walking && (mine ? this.dashing : p.fast) ? 0.28 : 0;
       p.lean = (p.lean ?? 0) + (lean - (p.lean ?? 0)) * Math.min(1, dt * 10);
       p.avatar.rotation.order = 'YXZ';
-      p.avatar.rotation.set(p.lean, p.faceY + spinA, 0);
+      // 넘어짐: 뒤로 눕혔다가 일어남
+      let fall = 0;
+      if (p.downT > 0) {
+        p.downT = Math.max(0, p.downT - dt);
+        const u = 1.6 - p.downT;
+        fall = u < 0.2 ? (u / 0.2) * 1.45 : p.downT < 0.3 ? (p.downT / 0.3) * 1.45 : 1.45;
+      }
+      p.avatar.rotation.set(p.lean - fall, p.faceY + spinA, 0);
+      // 휘두르기
+      if (p.swingT > 0) {
+        p.swingT = Math.max(0, p.swingT - dt);
+        const u = 1 - p.swingT / 0.28;
+        const a = Math.sin(u * Math.PI);
+        if (p.weaponMesh) p.weaponMesh.rotation.x = 0.5 + a * 1.4;
+        else p.avatar.position.z = 0;
+      } else if (p.weaponMesh && p.weaponMesh.rotation.x !== 0.5 && !p.weaponMesh.userData.bow) p.weaponMesh.rotation.x = 0.5;
+      if (p.fx && now > p.fxUntil) {
+        p.g.remove(p.fx);
+        p.fx.material.map.dispose();
+        p.fx.material.dispose();
+        p.fx = null;
+      }
       const air = p.jy > 0;
       const y = (walking && !air ? Math.abs(Math.sin(t * 12 + (mine ? 0 : hash(id)))) * 0.12 : 0) + p.jy + base;
       p.avatar.position.y = y;
@@ -641,6 +832,22 @@ export class ParkScene {
         p.bubble.material.dispose();
         p.bubble = null;
       }
+    }
+    // 화살 날아가기
+    if (this.arrows?.length) {
+      for (const a of this.arrows) {
+        const step = 25 * dt;
+        a.mesh.position.x += a.dx * step;
+        a.mesh.position.z += a.dz * step;
+        a.left -= step;
+      }
+      for (const a of this.arrows.filter((x) => x.left <= 0)) this.scene.remove(a.mesh);
+      this.arrows = this.arrows.filter((x) => x.left > 0);
+    }
+    // 바닥 무기: 천천히 돌며 둥실
+    if (this.items) for (const r of this.items.values()) if (!r.holder) {
+      r.mesh.rotation.y = t * 0.8;
+      r.mesh.position.y = 0.15 + Math.sin(t * 2 + r.x) * 0.06;
     }
     // 카메라: 내 뒤 위에서 따라감
     const me = this.me;

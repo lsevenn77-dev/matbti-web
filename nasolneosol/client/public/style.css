@@ -1020,3 +1020,13 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
   .park-jump { width: 54px; height: 54px; }
   .park-log { max-height: 60px; }
 }
+
+/* 대기 공원 무기 */
+.park-attack { position: absolute; right: 90px; bottom: calc(22px + var(--safe-b)); width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fffaf2; background: #e05a4f; color: #fff; font-weight: 800; box-shadow: 0 4px 0 #b9443a; touch-action: manipulation; }
+.park-pick { position: absolute; right: 22px; bottom: calc(92px + var(--safe-b)); padding: 8px 14px; border-radius: 99px; border: 2px solid #fff; background: #f8cd4a; color: #3a2e25; font-weight: 800; box-shadow: 0 3px 0 #d9a92a; touch-action: manipulation; }
+.park-hint { position: absolute; right: 12px; top: calc(56px + var(--safe-t)); font-size: 11px; color: rgba(40,40,50,.75); background: rgba(255,255,255,.7); border-radius: 99px; padding: 3px 10px; pointer-events: none; }
+@media (pointer: coarse) { .park-hint { display: none; } }
+@media (orientation: landscape) and (max-height: 560px) {
+  .park-attack { right: 78px; width: 50px; height: 50px; bottom: 18px; }
+  .park-pick { bottom: 80px; }
+}

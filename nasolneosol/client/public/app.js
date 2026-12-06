@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=8';
+import { ParkScene } from './park.js?v=9';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -441,6 +441,9 @@ function onParkMsg(m) {
   else if (m.t === 'park.leave') sc.removePerson(m.id);
   else if (m.t === 'park.tick') sc.applyTick(m.p);
   else if (m.t === 'park.jump') sc.jump(m.id);
+  else if (m.t === 'park.items') sc.setItems(m.items);
+  else if (m.t === 'park.swing') sc.swing(m.id, m.kind, m.face, m.x, m.z);
+  else if (m.t === 'park.hit') sc.gotHit(m.id, m.x, m.z, m.down, m.blocked);
   else if (m.t === 'park.chat') {
     sc.chat(m.id, m.text);
     parkLog(m.name, m.text, m.id === sc.meId);
@@ -463,6 +466,26 @@ function arriveThen(go) {
     go();
   }, 1500);
 }
+function parkAttack() {
+  if (!park.on || !park.scene?.meId) return;
+  const me = park.scene.me;
+  sendWs({ t: 'park.attack', face: me.face, x: me.x, z: me.z });
+}
+function parkPick() {
+  if (park.on && park.scene?.nearItem()) sendWs({ t: 'park.pick' });
+}
+$('#btn-park-attack').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  parkAttack();
+});
+$('#btn-park-pick').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  parkPick();
+});
+// PC: 공원 화면을 클릭하면 공격
+$('#park-canvas').addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse' && e.button === 0) parkAttack();
+});
 function parkJump() {
   if (!park.on || !park.scene?.meId) return;
   if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 더 누르면 2단·3단 점프
@@ -528,6 +551,9 @@ $('#park-form').addEventListener('submit', (e) => {
       if (e.key === 'Escape') e.target.blur();
       return;
     }
+    if (e.code === 'KeyE' && !e.repeat) return parkPick();
+    if (e.code === 'KeyF' && !e.repeat) return parkAttack();
+    if (e.code === 'KeyQ' && !e.repeat) return sendWs({ t: 'park.drop' });
     if (e.code === 'Space') {
       e.preventDefault();
       if (!e.repeat) parkJump(); // 꾹 누르고 있어도 한 번만 (2·3단 점프는 다시 눌러야)
@@ -560,6 +586,13 @@ $('#park-form').addEventListener('submit', (e) => {
       park.scene.input.z = park.joy.active ? park.joy.z : kz;
       // 달리기: Shift 를 누른 채 이동 (PC) / 조이스틱을 끝까지 밀기 (폰)
       park.scene.dashing = park.joy.active ? Math.hypot(park.joy.x, park.joy.z) > 0.92 : park.shift;
+      const near = park.scene.nearItem();
+      const pb = $('#btn-park-pick');
+      if (!!near !== !pb.hidden) pb.hidden = !near;
+      if (near && pb.dataset.kind !== near.kind) {
+        pb.dataset.kind = near.kind;
+        pb.textContent = `줍기 · ${{ sword: '칼', spear: '창', bow: '활', shield: '방패' }[near.kind] ?? ''}`;
+      }
     }
     requestAnimationFrame(loop);
   };
