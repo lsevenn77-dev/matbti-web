@@ -564,7 +564,9 @@ export class ParkScene {
   /** 점프: 땅에서 한 번, 공중에서 두 번 더 (3단 점프). 뛰었으면 true */
   jump(id) {
     const p = this.people.get(id);
-    if (!p || p.jumps >= 3) return false;
+    // 내 점프 횟수는 상점에서 산 만큼 (기본 1, 2단·3단 점프 상품). 남의 점프는 받은 대로 보여 준다
+    const max = id === this.meId ? this.maxJumps ?? 1 : 3;
+    if (!p || p.jumps >= max) return false;
     p.vy = [7.5, 7, 7][p.jumps];
     if (id === this.meId && p.jumps === 0 && this.dashing) this.airBoost = true; // 대쉬 점프
     p.jumps++;

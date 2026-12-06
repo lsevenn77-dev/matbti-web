@@ -74,10 +74,17 @@ export const DANCE_ITEMS = {
   dance11: { label: '유 그루브', icon: '🕺', krw: 2000 }, // 녹화된 춤
 };
 
-const TABLES = { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS, dance: DANCE_ITEMS };
+// 이동 능력 (대기 공원). 사면 바로 쓸 수 있다 (장착 없음). 3단 점프를 사면 2단도 된다
+export const MOVE_ITEMS = {
+  dash: { label: '달리기(대쉬)', icon: '💨', krw: 1000 },
+  jump2: { label: '2단 점프', icon: '⤴️', krw: 1000 },
+  jump3: { label: '3단 점프', icon: '🚀', krw: 2000, best: true },
+};
+
+const TABLES = { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS, dance: DANCE_ITEMS, move: MOVE_ITEMS };
 export const STYLE_KINDS = ['name', 'frame', 'chat', 'hair', 'outfit', 'pants']; // 장착하는 것 (춤은 사 두면 게임에서 고른다)
 export const DEFAULT_STYLE = { name: 'default', frame: 'default', chat: 'default', hair: 'default', outfit: 'default', pants: 'default' };
-const KIND_LABEL = { name: '명찰', frame: '명찰 테두리', chat: '채팅 글씨', hair: '머리색', outfit: '옷 색', pants: '바지 색', dance: '춤' };
+const KIND_LABEL = { name: '명찰', frame: '명찰 테두리', chat: '채팅 글씨', hair: '머리색', outfit: '옷 색', pants: '바지 색', dance: '춤', move: '이동' };
 
 /** 상점 상품 하나 ('hair:pink' 같은 아이디). 없거나 무료면 null */
 export function shopItem(itemId) {
@@ -143,5 +150,5 @@ export function styleForRoom(user) {
 
 /** /api/info 로 내보내는 상점 목록 */
 export function catalog() {
-  return { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS, dance: DANCE_ITEMS };
+  return { name: NAME_STYLES, frame: FRAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS, dance: DANCE_ITEMS, move: MOVE_ITEMS };
 }
