@@ -377,7 +377,7 @@ $('#signup-form').addEventListener('submit', async (e) => {
 
 // ───────────── 대기 ─────────────
 // ───────────── 대기 공원 (대기 중인 사람들이 함께 걷고 점프하고 채팅) ─────────────
-const park = { scene: null, on: false, arriving: false, lastSend: 0, joy: { active: false, x: 0, z: 0 }, keys: new Set() };
+const park = { scene: null, on: false, arriving: false, lastSend: 0, joy: { active: false, x: 0, z: 0 }, keys: new Set(), keyAt: {} };
 window.__nsnsPark = park; // 진단용
 function startPark() {
   if (park.on) return;
@@ -388,6 +388,10 @@ function startPark() {
   }
   park.on = true;
   park.arriving = false;
+  park.keys.clear();
+  park.shift = false;
+  // 대기실 버튼에 남은 포커스 풀기 (Space·Enter 가 그 버튼을 누르지 않게)
+  document.activeElement?.blur?.();
   $('#park').hidden = false;
   $('#park').classList.remove('arrive');
   $('#park-fade').classList.remove('on');
@@ -537,6 +541,7 @@ $('#park-form').addEventListener('submit', (e) => {
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', end);
   // 키보드 (PC): 방향키·WASD 이동, Space 점프, Enter 채팅
   const KEY = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
   addEventListener('keydown', (e) => {
@@ -560,6 +565,7 @@ $('#park-form').addEventListener('submit', (e) => {
     } else if (KEY[e.code]) {
       e.preventDefault();
       park.keys.add(KEY[e.code]);
+      park.keyAt[KEY[e.code]] = performance.now(); // 누르고 있으면 계속 갱신됨 (키 반복)
     }
   });
   addEventListener('keyup', (e) => {
@@ -573,9 +579,17 @@ $('#park-form').addEventListener('submit', (e) => {
     park.keys.clear();
     park.shift = false;
   });
+  document.addEventListener('visibilitychange', () => {
+    park.keys.clear();
+    park.shift = false;
+  });
   $('#park-input').addEventListener('focus', () => park.keys.clear());
   const loop = () => {
     if (park.on && park.scene) {
+      // 키를 뗀 신호를 놓친 경우(한글 입력·다른 곳 클릭 등) 그 방향으로 계속 가지 않게:
+      // 누르고 있으면 키 반복으로 계속 신호가 오므로, 1.2초 넘게 안 오면 뗀 것으로 본다 (윈도 키 반복 지연 최대 약 1초)
+      const now = performance.now();
+      for (const k of [...park.keys]) if (now - (park.keyAt[k] ?? 0) > 1200) park.keys.delete(k);
       let kx = (park.keys.has('r') ? 1 : 0) - (park.keys.has('l') ? 1 : 0);
       let kz = (park.keys.has('d') ? 1 : 0) - (park.keys.has('u') ? 1 : 0);
       if (kx && kz) {
