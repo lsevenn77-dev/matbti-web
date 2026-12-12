@@ -1046,3 +1046,18 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .park-charge { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(120px + var(--safe-b)); width: 180px; height: 16px; border-radius: 99px; background: rgba(255,255,255,.8); border: 2px solid #fff; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
 .park-charge .fill { height: 100%; width: 0; background: linear-gradient(90deg, #7fd0ff, #2f8fe8); }
 .park-charge span { position: absolute; inset: 0; font-size: 10px; font-weight: 700; color: #234; display: flex; align-items: center; justify-content: center; }
+
+/* 대기 공원 폰: 대화창이 공격·점프 버튼을 가리지 않게 — 조이스틱과 버튼 사이에 놓음 */
+@media (pointer: coarse) {
+  .park-chat { left: 132px; right: 230px; width: auto; transform: none; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 560px) {
+  .park-chat { left: 112px; right: 200px; bottom: calc(10px + var(--safe-b)); }
+  .park-charge { bottom: 70px; }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  /* 세로: 버튼 위 한 줄로 */
+  .park-chat { left: 12px; right: 12px; bottom: calc(96px + var(--safe-b)); }
+  .park-joy { bottom: calc(150px + var(--safe-b)); }
+  .park-charge { bottom: calc(190px + var(--safe-b)); }
+}
