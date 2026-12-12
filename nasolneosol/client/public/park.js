@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { Winter, isWinter } from './winter.js?v=1';
 
 const MALE_IDS = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06'];
 const FEMALE_IDS = ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'];
@@ -93,14 +94,21 @@ export class ParkScene {
     this.skin = new THREE.MeshLambertMaterial({ color: '#ffe0c7' });
     this.shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.18, depthWrite: false });
     this.build();
+    if (isWinter()) {
+      this.winter = new Winter(this.scene);
+      this.winter.setMood({ hemi: this.hemi, sun: this.sun });
+      this.fpState = {};
+      this.breathAt = new Map();
+    }
     this.loadAssets();
     addEventListener('resize', () => this.resize());
   }
 
   build() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight('#ffffff', '#86b56b', 1.35));
-    const sun = new THREE.DirectionalLight('#fff0d6', 1.5);
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#86b56b', 1.35);
+    s.add(this.hemi);
+    const sun = (this.sun = new THREE.DirectionalLight('#fff0d6', 1.5));
     sun.position.set(20, 40, 15);
     s.add(sun);
     const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
@@ -121,7 +129,9 @@ export class ParkScene {
       s.add(ground);
     }
     // 산책로 (십자 + 원형)
-    const path = lam('#ead9b0');
+    const winter = isWinter();
+    const path = lam(winter ? '#c6d2df' : '#ead9b0'); // 겨울: 밟아 다져진 눈길
+    path.userData.noSnow = true;
     for (const [w, h, x, z] of [[4, B * 2, 0, 0], [B * 2, 4, 0, 0]]) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), path);
       p.rotation.x = -Math.PI / 2;
@@ -135,7 +145,8 @@ export class ParkScene {
     // 가운데 분수
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.3, 0.6, 24), lam('#d9d4cc'));
     basin.position.y = 0.3;
-    const water = new THREE.Mesh(new THREE.CircleGeometry(3.6, 24), lam('#6cc3f0'));
+    const water = new THREE.Mesh(new THREE.CircleGeometry(3.6, 24), lam(winter ? '#a9d8f0' : '#6cc3f0'));
+    water.material.userData.noSnow = true;
     water.rotation.x = -Math.PI / 2;
     water.position.y = 0.62;
     const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 1.8, 10), lam('#d9d4cc'));
@@ -145,7 +156,8 @@ export class ParkScene {
     this.platforms = [{ x: 0, z: 0, r: 4.3, h: 0.62 }]; // 분수 테두리
     this.obstacles = [];
     // 연못
-    const pond = new THREE.Mesh(new THREE.CircleGeometry(7, 28), lam('#5cb8e6'));
+    const pond = new THREE.Mesh(new THREE.CircleGeometry(7, 28), lam(winter ? '#b9e2f5' : '#5cb8e6')); // 겨울: 언 연못
+    pond.material.userData.noSnow = true;
     pond.rotation.x = -Math.PI / 2;
     pond.position.set(-28, 0.015, -26);
     s.add(pond);
@@ -389,12 +401,18 @@ export class ParkScene {
       p.bubble.material.dispose();
     }
     this.people.delete(id);
+    this.breathAt?.delete(id);
+    if (this.fpState) delete this.fpState[id];
   }
 
   // ───────── 무기 (칼·창·활·방패) ─────────
   makeItem(kind) {
     const g = new THREE.Group();
-    const L = (c) => new THREE.MeshLambertMaterial({ color: c });
+    const L = (c) => {
+      const m = new THREE.MeshLambertMaterial({ color: c });
+      m.userData.noSnow = true;
+      return m;
+    };
     if (kind === 'hammer') {
       // 뿅망치: 손잡이 위에 앞뒤로 누운 빨간 머리. 앞(+z)이 때리는 쪽 — 노란 뽁뽁이(주름 패드)
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.75, 8), L('#4a8fe0'));
@@ -865,6 +883,17 @@ export class ParkScene {
         }
       }
       const base = mine ? this.me.base ?? 0 : p.base;
+      if (this.winter) {
+        const gx = p.g.position.x, gz = p.g.position.z;
+        this.winter.walkPrints(id, { x: gx, z: gz, y: base }, p.faceY, !(p.jy > 0), now, this.fpState);
+        // 입김: 가까운 사람만, 사람마다 2~3.5초 간격
+        const near = Math.abs(gx - this.me.x) < 14 && Math.abs(gz - this.me.z) < 16;
+        const next = this.breathAt.get(id) ?? now + (hash(id) % 2000);
+        if (now >= next) {
+          if (near) this.winter.breath(gx, base + p.jy + (p.model ? CHAR_H * 0.86 : 1.4), gz, p.faceY);
+          this.breathAt.set(id, now + 2000 + Math.random() * 1500);
+        } else if (!this.breathAt.has(id)) this.breathAt.set(id, next);
+      }
       // 2단 점프 때 한 바퀴
       let spinA = 0;
       if (p.spin > 0) {
@@ -994,6 +1023,7 @@ export class ParkScene {
       r.mesh.rotation.y = t * 0.8;
       r.mesh.position.y = (r.kind === 'shield' ? 0.05 : 0.15) + Math.sin(t * 2 + r.x) * 0.06;
     }
+    this.winter?.update(dt, t, this.me);
     // 카메라: 내 뒤 위에서 따라감
     const me = this.me;
     this.camera.position.set(me.x, 6.2, me.z + 9.5);
