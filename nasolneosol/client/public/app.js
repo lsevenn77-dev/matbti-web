@@ -504,6 +504,7 @@ function startPark() {
   }
   park.on = true;
   park.arriving = false;
+  $('#btn-park-bots').hidden = !st.info?.devTools;
   park.keys.clear();
   park.shift = false;
   // 대기실 버튼에 남은 포커스 풀기 (Space·Enter 가 그 버튼을 누르지 않게)
@@ -662,6 +663,11 @@ function parkJump() {
   if (!park.on || !park.scene?.meId) return;
   if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 더 누르면 2단·3단 점프
 }
+$('#btn-park-bots').addEventListener('click', async (e) => {
+  e.currentTarget.blur();
+  const r = await fetch('/api/dev/fill-bots', { method: 'POST' }).catch(() => null);
+  if (!r?.ok) toast((await r?.json().catch(() => null))?.error || '봇 채우기 실패');
+});
 $('#btn-park-cancel').addEventListener('click', () => {
   if ($('#btn-queue').dataset.in) $('#btn-queue').click();
 });
