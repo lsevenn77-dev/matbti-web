@@ -269,6 +269,15 @@ export class GameScene {
     ground.name = 'floor';
     s.add(ground);
     this.floor = ground;
+    // 블렌더로 구운 땅 그림자(AO): 집·나무·소품 둘레가 은은하게 어두워져 땅에 붙어 보인다 (해 방향과 무관)
+    ground.material = ground.material.clone();
+    new THREE.TextureLoader().load('/img/village-ao.png?v=1', (tex) => {
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.anisotropy = 4;
+      ground.material.aoMap = tex;
+      ground.material.aoMapIntensity = 1;
+      ground.material.needsUpdate = true;
+    });
 
     this.buildPath();
     // 집은 예전의 1.5배 (가구는 그대로라 안이 넉넉해진다). 3D 건물 모델이 붙으면 실제 안쪽 벽에 맞춰 가구·벽 충돌을 다시 잡는다 (refitHouse)
