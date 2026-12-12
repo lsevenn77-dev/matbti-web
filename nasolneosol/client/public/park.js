@@ -396,22 +396,26 @@ export class ParkScene {
     const g = new THREE.Group();
     const L = (c) => new THREE.MeshLambertMaterial({ color: c });
     if (kind === 'hammer') {
-      // 뿅망치: 빨간 머리 + 노란 테 + 파란 손잡이
+      // 뿅망치: 손잡이 위에 앞뒤로 누운 빨간 머리. 앞(+z)이 때리는 쪽 — 노란 뽁뽁이(주름 패드)
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.75, 8), L('#4a8fe0'));
       handle.position.y = 0.38;
-      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 14), L('#ff5d6c'));
-      head.rotation.z = Math.PI / 2;
-      head.position.y = 0.82;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.09, 14), L('#ffd34d'));
-      band.rotation.z = Math.PI / 2;
-      band.position.y = 0.82;
-      for (const sx of [-1, 1]) {
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.05, 14), L('#ffd34d'));
-        cap.rotation.z = Math.PI / 2;
-        cap.position.set(sx * 0.25, 0.82, 0);
-        g.add(cap);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.42, 14), L('#ff5d6c'));
+      head.rotation.x = Math.PI / 2;
+      head.position.set(0, 0.84, 0.02);
+      const back = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.05, 14), L('#ff8a95'));
+      back.rotation.x = Math.PI / 2;
+      back.position.set(0, 0.84, -0.21);
+      g.add(handle, head, back);
+      // 뽁뽁이: 주름진 고리 3겹 + 말랑한 앞판
+      for (let i = 0; i < 3; i++) {
+        const fold = new THREE.Mesh(new THREE.TorusGeometry(0.17 - i * 0.012, 0.035, 6, 16), L('#ffd34d'));
+        fold.position.set(0, 0.84, 0.25 + i * 0.055);
+        g.add(fold);
       }
-      g.add(handle, head, band);
+      const pad = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), L('#ffe27a'));
+      pad.scale.z = 0.45;
+      pad.position.set(0, 0.84, 0.4);
+      g.add(pad);
     } else if (kind === 'pepero') {
       // 빼빼로: 과자 손잡이 + 초콜릿 막대
       const biscuit = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), L('#e8c48a'));
@@ -470,7 +474,7 @@ export class ParkScene {
         rec.mesh.scale.setScalar(0.85);
         // 쥐는 자세: 칼은 앞으로 비스듬히, 창은 가운데를 잡고 앞으로, 활은 왼손에 세워, 방패는 왼팔 앞에서 정면
         const HOLD = {
-          hammer: { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [0.9, 0, 0], grip: -0.1 },
+          hammer: { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [0.25, 0, 0], grip: -0.1, kind: 'hammer' },
           pepero: { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [1.2, 0, 0], grip: -0.12 },
           balloon: { hand: 'right', pos: [0.42, h * 0.32, 0.18], rot: [0, 0, 0], grip: -0.3 },
         }[it.kind] ?? { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [0.9, 0, 0], grip: 0 };
@@ -533,6 +537,17 @@ export class ParkScene {
   swing(id, kind) {
     const p = this.people.get(id);
     if (p) p.swingT = 0.28;
+  }
+
+  /** 물풍선 조준: 떨어질 자리 표시 (dist=null 이면 숨김) */
+  setAim(dist) {
+    if (!this.aim) {
+      this.aim = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.8, 28), new THREE.MeshBasicMaterial({ color: '#5cb8ff', transparent: true, opacity: 0.75, depthWrite: false }));
+      this.aim.rotation.x = -Math.PI / 2;
+      this.scene.add(this.aim);
+    }
+    this.aimDist = dist;
+    this.aim.visible = dist != null;
   }
 
   /** 물풍선 던지기: 포물선으로 날아감 (ms 뒤 서버가 터뜨림) */
@@ -877,7 +892,12 @@ export class ParkScene {
         const hd = wm?.userData.hold;
         if (wm && hd) {
           // 칼은 내려베기, 창은 앞으로 찌르기, 활은 당겼다 놓기
-          if (wm.userData.hold === hd && hd.rot[0] && hd.hand === 'right' && hd.rot[0] < 1.2) wm.rotation.x = hd.rot[0] + a * 1.3;
+          if (hd.kind === 'hammer') {
+            // 뿅망치: 머리 위로 들었다가 위에서 아래로 쾅 (뽁뽁이 면이 아래로)
+            const u = 1 - p.swingT / 0.28;
+            const r = u < 0.35 ? -(u / 0.35) * 1.2 : u < 0.65 ? -1.2 + ((u - 0.35) / 0.3) * 2.9 : 1.7 - ((u - 0.65) / 0.35) * 1.7;
+            wm.rotation.x = hd.rot[0] + r;
+          } else if (wm.userData.hold === hd && hd.rot[0] && hd.hand === 'right' && hd.rot[0] < 1.2) wm.rotation.x = hd.rot[0] + a * 1.3;
           else if (hd.hand === 'right') wm.position.z = hd.pos[2] + a * 0.6;
         }
       } else if (p.weaponMesh?.userData.hold) {
@@ -933,6 +953,10 @@ export class ParkScene {
         p.bubble.material.dispose();
         p.bubble = null;
       }
+    }
+    if (this.aim?.visible && this.aimDist != null) {
+      const f = this.me.face;
+      this.aim.position.set(this.me.x + Math.sin(f) * this.aimDist, 0.06, this.me.z + Math.cos(f) * this.aimDist);
     }
     // 물풍선 날아가기 (포물선)
     if (this.flying?.length) {

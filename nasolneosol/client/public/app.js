@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=13';
+import { ParkScene } from './park.js?v=14';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -599,18 +599,42 @@ function parkBlock(on) {
   $('#btn-park-block').classList.toggle('on', on);
   sendWs({ t: 'park.block', on });
 }
+// 공격: 물풍선은 누르고 있는 동안 힘을 모아 떼면 던짐 (짧게 = 바로 앞, 1.2초 = 최대 거리)
+const BALLOON_FULL_MS = 1200;
 function parkAttack() {
+  parkAttackDown();
+  parkAttackUp();
+}
+function parkAttackDown() {
   if (!park.on || !park.scene?.meId || park.blocking) return;
+  if (park.scene.myWeapon() === 'balloon') {
+    if (park.charge) return;
+    park.charge = { at: performance.now() };
+    $('#park-charge').hidden = false;
+    return;
+  }
   const me = park.scene.me;
   sendWs({ t: 'park.attack', face: me.face, x: me.x, z: me.z });
+}
+function parkAttackUp() {
+  if (!park.charge) return;
+  const power = Math.min(1, (performance.now() - park.charge.at) / BALLOON_FULL_MS);
+  park.charge = null;
+  $('#park-charge').hidden = true;
+  park.scene?.setAim(null);
+  if (!park.on || !park.scene?.meId) return;
+  const me = park.scene.me;
+  sendWs({ t: 'park.attack', face: me.face, x: me.x, z: me.z, power });
 }
 function parkPick() {
   if (park.on && park.scene?.nearItem()) sendWs({ t: 'park.pick' });
 }
 $('#btn-park-attack').addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  parkAttack();
+  $('#btn-park-attack').setPointerCapture?.(e.pointerId);
+  parkAttackDown();
 });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('#btn-park-attack').addEventListener(ev, () => parkAttackUp());
 {
   const b = $('#btn-park-block');
   b.addEventListener('pointerdown', (e) => {
@@ -626,10 +650,11 @@ $('#btn-park-pick').addEventListener('pointerdown', (e) => {
 });
 // PC: 공원 화면을 클릭하면 공격
 $('#park-canvas').addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'mouse' && e.button === 0) parkAttack();
+  if (e.pointerType === 'mouse' && e.button === 0) parkAttackDown();
   if (e.pointerType === 'mouse' && e.button === 2) parkBlock(true); // 우클릭 = 막기
 });
 $('#park-canvas').addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse' && e.button === 0) parkAttackUp();
   if (e.pointerType === 'mouse' && e.button === 2) parkBlock(false);
 });
 $('#park-canvas').addEventListener('contextmenu', (e) => e.preventDefault());
@@ -700,7 +725,10 @@ $('#park-form').addEventListener('submit', (e) => {
       return;
     }
     if (e.code === 'KeyE' && !e.repeat) return parkPick();
-    if (e.code === 'KeyF' && !e.repeat) return parkAttack();
+    if (e.code === 'KeyF') {
+      if (!e.repeat) parkAttackDown();
+      return;
+    }
     if (e.code === 'KeyQ' && !e.repeat) {
       parkBlock(false);
       return sendWs({ t: 'park.drop' });
@@ -721,6 +749,7 @@ $('#park-form').addEventListener('submit', (e) => {
   addEventListener('keyup', (e) => {
     if (KEY[e.code]) park.keys.delete(KEY[e.code]);
     if (e.code === 'KeyG') parkBlock(false);
+    if (e.code === 'KeyF') parkAttackUp();
     if (e.key === 'Shift') park.shift = false;
   });
   addEventListener('keydown', (e) => {
@@ -754,6 +783,12 @@ $('#park-form').addEventListener('submit', (e) => {
       const ab = parkAbilities();
       park.scene.maxJumps = ab.jumps;
       park.scene.dashing = ab.dash && (park.joy.active ? Math.hypot(park.joy.x, park.joy.z) > 0.92 : park.shift);
+      if (park.charge) {
+        const pw = Math.min(1, (performance.now() - park.charge.at) / BALLOON_FULL_MS);
+        $('#park-charge-fill').style.width = `${Math.round(pw * 100)}%`;
+        park.scene.setAim(2 + pw * 12); // 서버와 같은 계산 (2m ~ 14m)
+        if (park.scene.myWeapon() !== 'balloon') parkAttackUp();
+      }
       const hasShield = park.scene.hasShieldMe();
       if ($('#btn-park-block').hidden === hasShield) $('#btn-park-block').hidden = !hasShield;
       if (!hasShield && park.blocking) parkBlock(false);

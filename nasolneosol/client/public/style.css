@@ -1042,3 +1042,7 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .park-block { position: absolute; right: 156px; bottom: calc(22px + var(--safe-b)); width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fffaf2; background: #8a6bd1; color: #fff; font-weight: 800; box-shadow: 0 4px 0 #6a50ab; touch-action: none; }
 .park-block.on { transform: translateY(3px); box-shadow: none; }
 @media (orientation: landscape) and (max-height: 560px) { .park-block { right: 136px; width: 50px; height: 50px; bottom: 18px; } }
+
+.park-charge { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(120px + var(--safe-b)); width: 180px; height: 16px; border-radius: 99px; background: rgba(255,255,255,.8); border: 2px solid #fff; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.park-charge .fill { height: 100%; width: 0; background: linear-gradient(90deg, #7fd0ff, #2f8fe8); }
+.park-charge span { position: absolute; inset: 0; font-size: 10px; font-weight: 700; color: #234; display: flex; align-items: center; justify-content: center; }

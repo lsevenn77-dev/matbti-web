@@ -92,7 +92,7 @@ export class Park {
   }
 
   /** 공격: 앞쪽 범위 안의 사람을 밀어낸다 (활은 화살이 날아가 처음 맞는 사람) */
-  attack(userId, { face, x, z }) {
+  attack(userId, { face, x, z, power }) {
     const a = this.members.get(userId);
     if (!a) return;
     const t = Date.now();
@@ -111,16 +111,9 @@ export class Park {
     const fx = Math.sin(a.face);
     const fz = Math.cos(a.face);
     if (w.thrown) {
-      // 물풍선: 앞으로 던져 처음 만나는 사람 자리(없으면 최대 거리)에서 터짐. 터진 자리 주변 모두 맞음
-      let land = w.range;
-      for (const b of this.members.values()) {
-        if (b.id === userId) continue;
-        const rx = b.x - a.x;
-        const rz = b.z - a.z;
-        const along = rx * fx + rz * fz;
-        const side = Math.abs(rx * fz - rz * fx);
-        if (along > 0.5 && along < land && side < 1.0) land = along;
-      }
+      // 물풍선: 짧게 누르면 바로 앞, 오래 누를수록 멀리 (power 0~1 → 2m~최대 거리). 터진 자리 주변 모두 맞음
+      const pw = Math.max(0, Math.min(1, Number(power) || 0));
+      const land = 2 + pw * (w.range - 2);
       const tx = clamp(a.x + fx * land, PARK.minX, PARK.maxX);
       const tz = clamp(a.z + fz * land, PARK.minZ, PARK.maxZ);
       const ms = Math.round(250 + land * 45); // 포물선 비행 시간
