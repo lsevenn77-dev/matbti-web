@@ -83,7 +83,7 @@ function show(id) {
 async function boot() {
   registerSW();
   setupInstall();
-  st.info = await fetch('/api/info').then((r) => r.json()).catch(() => null);
+  st.info = await fetch('/api/info', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).catch(() => null);
   initSocial();
   // 카카오 로그인·결제에서 돌아온 경우
   const qs = new URLSearchParams(location.search);
@@ -113,11 +113,17 @@ async function boot() {
       st.signupTicket = sessionStorage.getItem('nsns_signup_cert');
       sessionStorage.removeItem('nsns_signup_cert');
     } catch {}
-    if (st.signupTicket) {
-      showSignup();
-      await updateSignupKcp(qs.get('signup_check'));
-      return;
-    }
+  }
+  if (!st.signupTicket) try {
+    const saved = JSON.parse(sessionStorage.getItem('nsns_signup_resume') || 'null');
+    if (saved?.expires > Date.now() && typeof saved.ticket === 'string') st.signupTicket = saved.ticket;
+    else sessionStorage.removeItem('nsns_signup_resume');
+  } catch {}
+  if (st.signupTicket) {
+    showSignup();
+    if (qs.has('signup_check')) await updateSignupKcp(qs.get('signup_check'));
+    else if ($('#signup-form').birthDate.value) await updateSignupKcp();
+    return;
   }
   showStart();
 }
@@ -459,12 +465,21 @@ $('#signup-form').addEventListener('submit', async (e) => {
   });
   const j = await r.json();
   if (!r.ok) {
-    if (!editing && j.code === 'KCP_SIGNUP_REQUIRED') { signupVerifiedBirth = ''; renderSignupGate(); }
+    if (!editing && j.code === 'KCP_SIGNUP_REQUIRED') {
+      signupVerifiedBirth = '';
+      const info = await fetch('/api/info', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(()=>null);
+      if (info?.signupKcp?.required) {
+        st.info = info;
+        $('#signup-kcp').hidden = false;
+        $('#btn-signup-kcp').disabled = !info.signupKcp.available;
+      }
+      renderSignupGate();
+    }
     return ($('#signup-error').textContent = j.error);
   }
   if (!editing) {
     st.signupTicket = null;
-    try { localStorage.removeItem(DRAFT_KEY); } catch {}
+    try { sessionStorage.removeItem('nsns_signup_resume'); localStorage.removeItem(DRAFT_KEY); } catch {}
     st.token = j.token;
     safeSet('nsns_token', j.token);
     st.me = j.me;
@@ -1641,6 +1656,7 @@ async function handleAuth(ok, j) {
   }
   if (j.signupTicket) {
     st.signupTicket = j.signupTicket;
+    try { sessionStorage.setItem('nsns_signup_resume', JSON.stringify({ ticket: j.signupTicket, expires: Date.now() + 9*60_000 })); } catch {}
     showSignup();
     $('#pf-ok').textContent = `✅ ${PROVIDER[j.provider] ?? ''} 계정 확인됨. 아래 프로필만 입력하면 가입 끝!`;
     $('#pf-ok').hidden = false;
