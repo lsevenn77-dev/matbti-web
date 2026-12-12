@@ -1047,17 +1047,25 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .park-charge .fill { height: 100%; width: 0; background: linear-gradient(90deg, #7fd0ff, #2f8fe8); }
 .park-charge span { position: absolute; inset: 0; font-size: 10px; font-weight: 700; color: #234; display: flex; align-items: center; justify-content: center; }
 
-/* 대기 공원 폰: 대화창이 공격·점프 버튼을 가리지 않게 — 조이스틱과 버튼 사이에 놓음 */
+/* 대기 공원 폰: 대화창은 맨 아래 한 줄, 그 위에 이동(조이스틱)·공격·점프 버튼 */
 @media (pointer: coarse) {
-  .park-chat { left: 132px; right: 230px; width: auto; transform: none; }
+  .park-chat { left: 12px; right: 12px; width: auto; transform: none; bottom: calc(8px + var(--safe-b)); }
+  .park-log { max-height: 54px; }
+  .park-joy { bottom: calc(62px + var(--safe-b)); }
+  .park-jump { bottom: calc(66px + var(--safe-b)); }
+  .park-attack { bottom: calc(70px + var(--safe-b)); }
+  .park-block { bottom: calc(70px + var(--safe-b)); }
+  .park-pick { bottom: calc(140px + var(--safe-b)); }
+  .park-charge { bottom: calc(140px + var(--safe-b)); }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 560px) {
-  .park-chat { left: 112px; right: 200px; bottom: calc(10px + var(--safe-b)); }
-  .park-charge { bottom: 70px; }
-}
-@media (pointer: coarse) and (orientation: portrait) {
-  /* 세로: 버튼 위 한 줄로 */
-  .park-chat { left: 12px; right: 12px; bottom: calc(96px + var(--safe-b)); }
-  .park-joy { bottom: calc(150px + var(--safe-b)); }
-  .park-charge { bottom: calc(190px + var(--safe-b)); }
+  .park-chat { bottom: calc(6px + var(--safe-b)); }
+  .park-chat input { padding: 4px 10px; }
+  .park-log { display: none; }
+  .park-joy { bottom: 58px; width: 80px; height: 80px; }
+  .park-jump { bottom: 56px; }
+  .park-attack { bottom: 58px; }
+  .park-block { bottom: 58px; }
+  .park-pick { bottom: 118px; }
+  .park-charge { bottom: 118px; }
 }
