@@ -271,7 +271,7 @@ export class GameScene {
     this.floor = ground;
     // 블렌더로 구운 땅 그림자(AO): 집·나무·소품 둘레가 은은하게 어두워져 땅에 붙어 보인다 (해 방향과 무관)
     ground.material = ground.material.clone();
-    new THREE.TextureLoader().load('/img/village-ao.png?v=1', (tex) => {
+    new THREE.TextureLoader().load('/img/village-ao.png?v=2', (tex) => {
       tex.colorSpace = THREE.NoColorSpace;
       tex.anisotropy = 4;
       ground.material.aoMap = tex;
@@ -796,6 +796,7 @@ export class GameScene {
       for (let k = 0; k < 10; k++) {
         const st = mesh(new THREE.DodecahedronGeometry(0.22, 0), k % 2 ? '#8e8a84' : '#a3a09a', { receive: true });
         st.position.set(Math.cos(k * 0.628) * 0.85, 0.12, Math.sin(k * 0.628) * 0.85);
+        st.userData.codePit = true; // 3D 모닥불 모델이 오면 숨김
         ring.add(st);
       }
       for (let k = 0; k < 4; k++) {
@@ -803,6 +804,7 @@ export class GameScene {
         log.rotation.z = Math.PI / 2 - 0.35;
         log.rotation.y = (k * Math.PI) / 4;
         log.position.y = 0.25;
+        log.userData.codePit = true;
         ring.add(log);
       }
       const flames = [];
@@ -861,6 +863,7 @@ export class GameScene {
       tree.add(carpet);
       tree.position.set(0, 0, -1.9);
       tree.traverse((o) => (o.userData.keep = true));
+      for (const o of tree.children) if (o !== carpet) o.userData.codeTree = true; // 3D 벚꽃나무 모델이 오면 숨김
       g.add(tree);
       const seat = mesh(new THREE.BoxGeometry(2.4, 0.12, 0.7), '#a8693a');
       seat.position.y = 0.5;
@@ -1417,10 +1420,37 @@ export class GameScene {
       if (d.kind === 'swing' && P.swing) m = this.makeProp('swing', { fit: 'x', size: 3.4 });
       if (d.kind === 'bridge' && P.bridge) m = this.makeProp('bridge', { fit: 'z', size: 5.2 });
       if (d.kind === 'table' && P.cafe) m = this.makeProp('cafe', { fit: 'x', size: 2.4 });
+      // 벚꽃나무·모닥불: 코드 도형 대신 3D 모델 (꽃잎·불꽃·불빛은 그대로)
+      if (d.kind === 'blossom' && P.sakura) {
+        const t = this.makeProp('sakura', { fit: 'y', size: 4.8, rotY: 0.3 });
+        if (t) {
+          g.traverse((o) => o.userData.codeTree && (o.visible = false));
+          t.position.set(0, 0, -1.9);
+          t.userData.keep = true;
+          g.add(t);
+        }
+      }
+      if (d.kind === 'campfire' && P.campfire) {
+        const t = this.makeProp('campfire', { fit: 'x', size: 2.0 });
+        if (t) {
+          g.traverse((o) => o.userData.codePit && (o.visible = false));
+          t.userData.keep = true;
+          g.add(t);
+        }
+      }
       if (!m) continue;
       for (const ch of g.children) if (!ch.userData.keep) ch.visible = false;
       if (d.kind === 'table') m.position.y += 0.15;
       g.add(m);
+    }
+    // 자기소개 마당 뒤(라운지 가는 길) 하트 꽃 아치: 지나다닐 수 있고 기둥만 막힘
+    if (P.arch) {
+      const a = this.makeProp('arch', { fit: 'x', size: 3.0 });
+      if (a) {
+        a.position.set(0, 0, -4.3);
+        this.scene.add(a);
+        for (const sx of [-1, 1]) (this.colliders ??= []).push({ minX: sx * 1.35 - 0.2, maxX: sx * 1.35 + 0.2, minZ: -4.5, maxZ: -4.1 });
+      }
     }
     this.placeBackgroundProps();
   }
@@ -1573,6 +1603,7 @@ export class GameScene {
       const m = P[id] && this.makeProp(id, { fit: 'y', size, rotY });
       if (!m) continue;
       m.position.set(x, 0, z);
+      m.userData.winterDecor = true; // 땅 그림자 굽기에서 뺌 (겨울에만 있으니까)
       m.traverse((o) => o.material && (o.material.userData.noSnow = true));
       this.scene.add(m);
       (this.colliders ??= []).push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r });

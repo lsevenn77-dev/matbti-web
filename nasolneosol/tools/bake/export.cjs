@@ -5,7 +5,7 @@ eval(fs.readFileSync('park.cjs', 'utf8').split('(async () => {')[0]);
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const A = await signup(b, 'male', 1100, 650, false);
   await A.click('#btn-park-bots');
-  for (let i = 0; i < 80; i++) { await A.waitForTimeout(1500); if (await A.evaluate(() => { const p = window.__nsnsScene?.props; return !!(p?.house_m && p?.lounge && p?.house_f && p?.tree); })) break; }
+  for (let i = 0; i < 80; i++) { await A.waitForTimeout(1500); if (await A.evaluate(() => { const p = window.__nsnsScene?.props; return !!(p?.house_m && p?.lounge && p?.house_f && p?.tree && p?.sakura && p?.arch && p?.campfire); })) break; }
   await A.waitForTimeout(3000);
   const res = await A.evaluate(async () => {
     const THREE = await import('three');
@@ -15,7 +15,7 @@ eval(fs.readFileSync('park.cjs', 'utf8').split('(async () => {')[0]);
     const v = new THREE.Vector3();
     const m4 = new THREE.Matrix4();
     let skipped = 0, used = 0;
-    const visible = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible || p.userData?.noSnowTree) return false; } return true; };
+    const visible = (o) => { for (let p = o; p; p = p.parent) { if (!p.visible || p.userData?.noSnowTree || p.userData?.winterDecor) return false; } return true; };
     const push = (geo, mat) => {
       const pos = geo.attributes.position; const idx = geo.index;
       const n = idx ? idx.count : pos.count;
