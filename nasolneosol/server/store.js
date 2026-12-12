@@ -46,7 +46,8 @@ export class FileStore {
     const real = [...this.users.values()].filter((u) => !u.isBot);
     // 쓰다가 꺼져도 파일이 깨지지 않게: 임시 파일에 쓰고 바꿔치기
     const f = path.join(this.dir, 'users.json');
-    fs.writeFileSync(f + '.tmp', JSON.stringify(real, null, 1));
+    fs.writeFileSync(f + '.tmp', JSON.stringify(real, null, 1), { mode: 0o600 });
+    if (process.platform !== 'win32') fs.chmodSync(f + '.tmp', 0o600);
     fs.renameSync(f + '.tmp', f);
   }
 
@@ -80,13 +81,29 @@ export class FileStore {
     return order;
   }
 
-  createUser(profile, { isBot = false } = {}) {
+  createUser(profile, { isBot = false, preverified = null } = {}) {
     const id = randomUUID();
     const token = randomBytes(24).toString('base64url');
     const user = { id, token, isBot, createdAt: Date.now(), profile };
+    let identityKey, handleKey;
+    if (preverified) {
+      const { identity, proof, handle } = preverified;
+      identityKey = `${identity.provider}:${identity.sub}`;
+      if (this.identities.has(identityKey)) throw new Error('identity already in use');
+      handleKey = handle ? this.checkHandle(handle) : null;
+      Object.assign(user, { identities: [identityKey], kcpAdult: proof, adultConsentAt: Date.now(), ...(handleKey ? { handle: handleKey } : {}) });
+    }
     this.users.set(id, user);
     this.tokens.set(token, id);
-    this.persist();
+    if (identityKey) this.identities.set(identityKey, id);
+    if (handleKey) this.handles.set(handleKey, id);
+    try { this.persist(); } catch (error) {
+      this.users.delete(id);
+      this.tokens.delete(token);
+      if (identityKey) this.identities.delete(identityKey);
+      if (handleKey) this.handles.delete(handleKey);
+      throw error;
+    }
     return user;
   }
 

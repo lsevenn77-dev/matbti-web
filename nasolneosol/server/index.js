@@ -36,6 +36,7 @@ import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthoriz
 import { payConfig, newOrderId, niceApprove } from './payments.js';
 import { Relations, RelationError } from './relations.js';
 import { Reports, ReportError, REPORT_REASONS } from './reports.js';
+import { createKcpAdultVerification, loadKcpProvider } from './kcp-cert.js';
 import { Metrics } from './metrics.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
@@ -78,6 +79,9 @@ export function createServer(opts = {}) {
 
   const social = socialConfig(env);
   const pay = payConfig(env);
+  const kcpEnv = { ...env, KCP_SIGNUP_FIXTURE: opts.dataDir === null && opts.kcpProvider ? '1' : '0' };
+  const kcpAdult = createKcpAdultVerification({ env: kcpEnv, store, minAge: config.minAge,
+    provider: (opts.dataDir === null ? opts.kcpProvider : null) ?? loadKcpProvider(env) });
   const signupTickets = new Map(); // ticket → { identity, until }  (간편 로그인 후 아직 프로필이 없는 사람)
   const kakaoStates = new Map(); // state → { linkUserId, until }
   const findHits = new Map(); // userId → [시각] 아이디 찾기 횟수 제한
@@ -702,8 +706,16 @@ export function createServer(opts = {}) {
     const incoming = keep(relations.incoming(me).filter((r) => same(r.userId)).map((r) => card(r.userId) && { ...card(r.userId), at: r.at }));
     const sent = keep(out.map((r) => card(r.userId) && { ...card(r.userId), at: r.at }));
     const met = keep([...(relations.met.get(me) ?? [])].reverse().map(([id, m]) => card(id) && { ...card(id), at: m.at, friend: relations.areFriends(me, id) && same(id), requested: outgoing.has(id), canFriend: same(id), matched: relations.isMatched(me, id) }));
-    const matches = (relations.matches.get(me) ?? []).filter((m) => !relations.isBlocked(me, m.partnerId)).map((m) => card(m.partnerId) && { ...card(m.partnerId), at: m.at, roomId: m.roomId }).filter(Boolean);
-    const threads = relations.threadsOf(me).map((t) => card(t.userId) && { ...card(t.userId), last: { text: t.last.text, at: t.last.at, mine: t.last.from === me }, unread: t.unread }).filter(Boolean);
+    const matches = (relations.matches.get(me) ?? []).filter((m) => !relations.isBlocked(me, m.partnerId)).map((m) => {
+      const peer = card(m.partnerId);
+      if (!peer) return null;
+      const meUser = store.get(me);
+      const ownOk = !kcpAdult.enforce || kcpAdult.verified(meUser);
+      const peerOk = !kcpAdult.enforce || kcpAdult.verified(store.get(m.partnerId));
+      const chatState = !ownOk ? 'verify' : !peerOk ? 'waiting' : 'ready';
+      return { ...peer, at: m.at, roomId: m.roomId, chatState };
+    }).filter(Boolean);
+    const threads = (kcpAdult.enforce && !kcpAdult.verified(store.get(me)) ? [] : relations.threadsOf(me)).map((t) => card(t.userId) && { ...card(t.userId), last: { text: t.last.text, at: t.last.at, mine: t.last.from === me }, unread: t.unread }).filter(Boolean);
     return { friends, incoming, sent, met, matches, threads, unread: threads.reduce((n, t) => n + t.unread, 0) };
   }
 
@@ -983,9 +995,35 @@ export function createServer(opts = {}) {
         const profile = validateProfile(body, { minAge: config.minAge });
         if (body.adultConsent !== true) return json(res, 400, { error: '만 19세 이상 확인에 동의해 줘' });
         // 아이디: 가입 화면에서 받는다 (안 보내면 나중에 친구 화면에서 정한다)
-        const handle = body.handle != null && body.handle !== '' ? store.checkHandle(body.handle) : null;
+        const handle = body.handle != null && body.handle !== '' ? body.handle : null;
+        if (handle !== null && !kcpAdult.signupRequired) store.checkHandle(handle);
         // 간편 로그인으로 시작한 경우 그 계정에 연결
         let ident = null;
+        if (kcpAdult.signupRequired) {
+          const ticket = typeof body.signupTicket === 'string' ? body.signupTicket : '';
+          const registration = signupTickets.get(ticket);
+          if (!registration || registration.until <= Date.now()) return json(res, 401, { error: '간편 로그인을 다시 해줘.' });
+          if (!kcpAdult.signupProof(ticket, profile.birthDate)) return json(res, 403, { error: '가입하려면 휴대폰 성인인증을 완료해 줘.', code: 'KCP_SIGNUP_REQUIRED' });
+          if (registration.completing) return json(res, 409, { error: '이미 가입을 처리 중이야.' });
+          registration.completing = true;
+          try {
+            const { buf, mime } = await toWebp(decodeDataUrl(body.photo));
+            const proof = kcpAdult.signupProof(ticket, profile.birthDate);
+            if (signupTickets.get(ticket) !== registration || registration.until <= Date.now() || !proof) {
+              return json(res, 403, { error: '인증 시간이 지났거나 이미 사용됐어. 다시 인증해 줘.', code: 'KCP_SIGNUP_REQUIRED' });
+            }
+            const identity = registration.identity;
+            if (store.byIdentity(identity.provider, identity.sub)) return json(res, 409, { error: '이미 가입했어. 다시 로그인해 줘.' });
+            const checkedHandle = handle ? store.checkHandle(handle) : null;
+            profile.photoUrl = store.savePhoto(buf, mime);
+            const u = store.createUser(profile, { preverified: { identity, handle: checkedHandle, proof } });
+            signupTickets.delete(ticket);
+            kcpAdult.discardSignup(ticket);
+            return json(res, 200, { token: u.token, me: meResponse(u) });
+          } finally {
+            registration.completing = false;
+          }
+        }
         if (body.signupTicket) {
           const t = signupTickets.get(String(body.signupTicket));
           if (!t || t.until < Date.now()) return json(res, 400, { error: '간편 로그인 시간이 지났어. 다시 로그인해 줘' });
@@ -1043,6 +1081,10 @@ export function createServer(opts = {}) {
         const b = validateBirthDate(body.birthDate, { minAge: config.minAge });
         if (changing && b.birthDate === u.profile.birthDate) return json(res, 400, { error: '지금과 같은 생년월일이야' });
         const from = u.profile.birthDate ?? null;
+        if (from !== b.birthDate) {
+          delete u.kcpAdult;
+          kcpAdult.invalidate(u.id);
+        }
         store.updateProfile(u.id, b);
         u.adultConsentAt = Date.now();
         if (changing) {
@@ -1185,8 +1227,48 @@ export function createServer(opts = {}) {
         for (const id of touched) send(id, { t: 'social' });
         for (const ws of sockets.get(u.id) ?? []) ws.close(4004, 'deleted');
         sockets.delete(u.id);
+        kcpAdult.invalidate(u.id);
         console.log(`[account] 탈퇴 ${u.id.slice(0, 8)}`);
         return json(res, 200, { ok: true });
+      }
+      // KCP result callbacks carry no session token. Bind the provider result to a short-lived request instead.
+      if (p === '/api/kcp/callback') {
+        if (req.method !== 'POST') return json(res, 405, { error: 'method' });
+        if (!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers['content-type'] ?? '')) return json(res, 415, { error: 'unsupported' });
+        const result = await kcpAdult.finish(await readForm(req), u => !banOf(u));
+        const outcome = encodeURIComponent(result.outcome);
+        const dest = result.signup
+          ? (result.mobile ? '/?signup_check=' : '/kcp-return.html?signup_check=')
+          : (result.mobile ? '/?adult_check=' : '/kcp-return.html?adult_check=');
+        res.writeHead(303, { Location: dest + outcome, 'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' });
+        return res.end();
+      }
+      if ((p === '/api/kcp/signup/start' || p === '/api/kcp/signup/status') && req.method === 'POST') {
+        const body = await readBody(req, 2048);
+        const ticket = typeof body.signupTicket === 'string' ? body.signupTicket : '';
+        const signup = signupTickets.get(ticket);
+        if (!signup || signup.until <= Date.now() || signup.completing || store.byIdentity(signup.identity.provider, signup.identity.sub)) return json(res, 401, { error: '간편 로그인을 다시 해줘.' });
+        if (!kcpAdult.signupReady) return json(res, 503, { error: '휴대폰 본인확인을 시작할 수 없어. 잠시 뒤 다시 시도해 줘.' });
+        if (p.endsWith('/status')) return json(res, 200, { verified: !!kcpAdult.signupProof(ticket, body.birthDate) });
+        if (body.notice !== 'adult-signup-v1') return json(res, 400, { error: '본인확인 안내를 확인해 줘.' });
+        try { return json(res, 200, await kcpAdult.startSignup(ticket, JSON.stringify([signup.identity.provider, signup.identity.sub]), body.birthDate, body.mobile)); }
+        catch (err) {
+          return json(res, err.status ?? 400, { error: err.status ? err.message : '만 19세 이상인지 생년월일을 확인해 줘.' });
+        }
+      }
+      if (p === '/api/kcp/start' && req.method === 'POST') {
+        const u = authUser(req);
+        if (!u) return json(res, 401, { error: '로그인이 필요해.' });
+        const body = await readBody(req, 2048);
+        if (body.notice !== 'adult-chat-v1') return json(res, 400, { error: '본인확인 안내를 읽고 동의해 줘.' });
+        const peer = typeof body.peer === 'string' ? store.get(body.peer) : null;
+        if (!peer || peer.isBot || banOf(peer) || !relations.canMessage(u.id, peer.id)) {
+          return json(res, 403, { error: '1:1 대화가 가능한 상대에게만 본인확인을 시작할 수 있어.' });
+        }
+        if (kcpAdult.verified(u)) return json(res, 200, { verified: true });
+        try { return json(res, 200, await kcpAdult.start(u, body.mobile)); }
+        catch (err) { return json(res, err.status ?? 503, { error: err.status ? err.message : '본인확인을 시작할 수 없어.' }); }
       }
       // ── 친구 · 나의 인연 · 메시지 ──
       if (p.startsWith('/api/social') || p.startsWith('/api/friends') || p.startsWith('/api/messages') || p === '/api/block') {
@@ -1198,8 +1280,16 @@ export function createServer(opts = {}) {
             const other = String(url.searchParams.get('with') ?? '');
             const peer = personCard(u.id, other);
             if (!peer) return json(res, 404, { error: '상대를 찾을 수 없어' });
-            const list = relations.history(u.id, other).map((m) => ({ id: m.id, mine: m.from === u.id, text: m.text, at: m.at }));
-            return json(res, 200, { peer, canMessage: relations.canMessage(u.id, other), friend: relations.areFriends(u.id, other), matched: relations.isMatched(u.id, other), messages: list });
+            const recipient = store.get(other);
+            const allowed = relations.canMessage(u.id, other) && !banOf(recipient);
+            const ownOk = !kcpAdult.enforce || kcpAdult.verified(u);
+            const peerOk = !kcpAdult.enforce || kcpAdult.verified(recipient);
+            const list = kcpAdult.enforce && (!ownOk || relations.isBlocked(u.id, other)) ? [] :
+              relations.history(u.id, other).map((m) => ({ id: m.id, mine: m.from === u.id, text: m.text, at: m.at }));
+            return json(res, 200, { peer, canMessage: allowed && ownOk && peerOk, friend: relations.areFriends(u.id, other),
+              matched: relations.isMatched(u.id, other), messages: list,
+              verification: allowed && !ownOk ? { required: true, ...kcpAdult.status(u) } : null,
+              waitingForPeer: allowed && ownOk && !peerOk });
           }
           if (req.method !== 'POST') return json(res, 405, { error: 'method' });
           const body = await readBody(req, 8 * 1024);
@@ -1235,6 +1325,10 @@ export function createServer(opts = {}) {
             return json(res, 200, { ok: true });
           }
           if (p === '/api/messages') {
+            if (kcpAdult.enforce && (!kcpAdult.verified(u) || !kcpAdult.verified(store.get(other)))) {
+              return json(res, 403, { code: 'ADULT_VERIFICATION_REQUIRED', error: '두 사람 모두 성인인증을 마친 뒤에 메시지를 보낼 수 있어.' });
+            }
+            if (banOf(store.get(other))) return json(res, 403, { error: '지금은 상대에게 메시지를 보낼 수 없어.' });
             const m = relations.send(u.id, other, body.text);
             const out = (mine) => ({ t: 'dm', peer: mine ? other : u.id, message: { id: m.id, mine, text: m.text, at: m.at } });
             send(other, out(false));
@@ -1376,6 +1470,7 @@ export function createServer(opts = {}) {
           modes: Object.fromEntries(Object.entries(GAME_MODES).map(([m, x]) => [m, { label: x.label, slots: modeCfg[m].slots, minutes: estimateMinutes(modeCfg[m]) }])),
           minAge: config.minAge,
           adultConsentText: ADULT_CONSENT_TEXT,
+          signupKcp: { required: kcpAdult.signupRequired, available: kcpAdult.signupReady },
           voice: rtVoice ? 'sfu' : 'mock',
           auth: {
             google: social.googleClientIds[0] ?? null,
@@ -1591,6 +1686,7 @@ export function createServer(opts = {}) {
     rooms,
     store,
     rel: relations,
+    ...(opts.dataDir === null && opts.kcpProvider ? { fixtureResolveIdentity: resolveIdentity } : {}),
     reports,
     metrics,
     voice,

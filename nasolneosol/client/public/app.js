@@ -87,7 +87,7 @@ async function boot() {
   initSocial();
   // 카카오 로그인·결제에서 돌아온 경우
   const qs = new URLSearchParams(location.search);
-  if (qs.has('auth') || qs.has('pay')) history.replaceState(null, '', '/');
+  if (qs.has('auth') || qs.has('pay') || qs.has('adult_check') || qs.has('signup_check')) history.replaceState(null, '', '/');
   if (qs.has('auth')) {
     const r = await fetch('/api/auth/result', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: qs.get('auth') }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
@@ -99,12 +99,24 @@ async function boot() {
     if (r?.ok) {
       st.me = await r.json();
       connect();
+      if (qs.has('adult_check')) restoreAdultChat(qs.get('adult_check'));
       return;
     }
     if (r && r.status === 401) safeSet('nsns_token', null);
     if (r && r.status === 403) {
       const j = await r.json().catch(() => ({}));
       if (j.banned) return showBanned(j.banned);
+    }
+  }
+  if (qs.has('signup_check')) {
+    try {
+      st.signupTicket = sessionStorage.getItem('nsns_signup_cert');
+      sessionStorage.removeItem('nsns_signup_cert');
+    } catch {}
+    if (st.signupTicket) {
+      showSignup();
+      await updateSignupKcp(qs.get('signup_check'));
+      return;
     }
   }
   showStart();
@@ -157,6 +169,13 @@ function showSignup(editing = false) {
     $('#photo-hint').hidden = true;
   }
   if (!editing) restoreDraft();
+  signupVerifiedBirth = '';
+  const showGate = !editing && !!st.info?.signupKcp?.required;
+  $('#signup-kcp').hidden = !showGate;
+  $('#signup-kcp-status').textContent = '';
+  $('#btn-signup-kcp').disabled = !st.info?.signupKcp?.available;
+  if (showGate && !st.info?.signupKcp?.available) $('#signup-kcp-status').textContent = '현재 본인확인을 시작할 수 없어.';
+  renderSignupGate();
 }
 
 // ── 생년월일 · 성인 확인 ──
@@ -217,6 +236,82 @@ $('#signup-form').birthDate.addEventListener('change', (e) => {
 });
 
 // 가입 입력 임시 저장: 사진 고르는 사이 폰 브라우저가 페이지를 다시 불러와도 입력이 남게
+let signupVerifiedBirth = '';
+function renderSignupGate() {
+  const f = $('#signup-form');
+  const guarded = f.dataset.editing !== '1' && !!st.info?.signupKcp?.required;
+  f.querySelector('button[type=submit]').disabled = guarded && (!signupVerifiedBirth || signupVerifiedBirth !== f.birthDate.value);
+}
+async function updateSignupKcp(outcome = '') {
+  const f = $('#signup-form');
+  const birthDate = f.birthDate.value;
+  const ticket = st.signupTicket;
+  if (f.dataset.editing === '1' || !ticket || !birthDate) return;
+  const r = await fetch('/api/kcp/signup/status', { method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({signupTicket:ticket,birthDate}) }).catch(()=>null);
+  const result = r?.ok ? await r.json().catch(()=>({})) : {};
+  if (ticket !== st.signupTicket || f.dataset.editing === '1' || birthDate !== f.birthDate.value) return;
+  signupVerifiedBirth = result.verified ? birthDate : '';
+  if (result.verified && outcome === 'ok') f.adultConsent.checked = true;
+  $('#signup-kcp-status').textContent = result.verified ? '성인인증 완료. 이제 가입할 수 있어.' :
+    outcome === 'mismatch' ? '입력한 생년월일과 본인확인 결과가 달라.' :
+    outcome === 'age' ? '만 19세 이상만 가입할 수 있어.' :
+    outcome === 'linked' ? '이미 다른 계정에 인증된 정보야.' :
+    r?.status === 401 ? '간편 로그인을 다시 해줘.' : '인증이 완료되지 않았어. 다시 시도해 줘.';
+  renderSignupGate();
+}
+$('#signup-form').birthDate.addEventListener('input', () => {
+  if ($('#signup-form').dataset.editing !== '1') {
+    signupVerifiedBirth = '';
+    $('#signup-kcp-status').textContent = '';
+    renderSignupGate();
+  }
+});
+$('#btn-signup-kcp').addEventListener('click', async (e) => {
+  const f = $('#signup-form');
+  const button = e.currentTarget;
+  const birthDate = f.birthDate.value, signupTicket = st.signupTicket;
+  const hint = $('#signup-kcp-status');
+  if (!signupTicket) { hint.textContent = '먼저 간편 로그인을 해 줘.'; return; }
+  if (!(ageFromBirth(birthDate) >= MIN_AGE()) || !f.adultConsent.checked) {
+    hint.textContent = '생년월일을 확인하고 필수 확인 항목에 체크해 줘.'; return;
+  }
+  const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|KAKAOTALK/i.test(navigator.userAgent);
+  const popup = mobile ? null : window.open('about:blank','_blank','popup,width=460,height=670');
+  button.disabled = true;
+  hint.textContent = '본인확인 화면을 준비 중이야.';
+  signupVerifiedBirth = '';
+  renderSignupGate();
+  try {
+    if (popup) { popup.document.title = '휴대폰 본인확인'; popup.document.body.textContent = hint.textContent; }
+    else { saveDraft(); sessionStorage.setItem('nsns_signup_cert',signupTicket); }
+    const r = await fetch('/api/kcp/signup/start',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({signupTicket,birthDate,mobile:!popup,notice:'adult-signup-v1'})});
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || '본인확인을 시작할 수 없어.');
+    if (st.signupTicket !== signupTicket || f.dataset.editing === '1' || f.birthDate.value !== birthDate) throw new Error('가입 정보가 바뀌었어. 다시 시도해 줘.');
+    const doc = popup ? popup.document : document;
+    const form = doc.createElement('form');
+    form.method = 'POST'; form.action = j.action;
+    for (const [name,value] of Object.entries({reg_cert_key:j.regKey,kcp_page_submit_yn:j.page})) {
+      const input = doc.createElement('input'); input.type='hidden'; input.name=name; input.value=value; form.appendChild(input);
+    }
+    if (popup) {
+      popup.opener = null;
+      const deadline = Date.now() + 10*60_000;
+      const timer = setInterval(async () => {
+        if (!popup.closed && Date.now() < deadline) return;
+        clearInterval(timer);
+        button.disabled = false;
+        if (st.signupTicket === signupTicket && f.birthDate.value === birthDate) await updateSignupKcp();
+      },500);
+    }
+    doc.body.appendChild(form); form.submit(); setTimeout(()=>form.remove(),1000);
+  } catch (err) {
+    popup?.close(); button.disabled = false; hint.textContent = err.message;
+    if (!popup) try { sessionStorage.removeItem('nsns_signup_cert'); } catch {}
+  }
+});
 const DRAFT_KEY = 'nsns_signup_draft';
 function saveDraft() {
   const f = $('#signup-form');
@@ -320,6 +415,9 @@ $('#signup-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.target;
   const editing = f.dataset.editing === '1';
+  if (!editing && st.info?.signupKcp?.required && signupVerifiedBirth !== f.birthDate.value) {
+    return ($('#signup-error').textContent = '가입 전에 휴대폰 성인인증을 완료해 줘.');
+  }
   const body = { gender: f.gender.value, job: f.job.value, region: f.region.value, ageUp: Number(f.ageUp.value), ageDown: Number(f.ageDown.value) };
   // 생년월일: 가입·예전 회원 처음 입력·1회 바꾸기. 화면에서도 만 19세 미만은 막는다
   const changingBirth = editing && birthChanging && !!st.me?.profile?.birthDate && f.birthDate.value !== st.me.profile.birthDate;
@@ -360,7 +458,10 @@ $('#signup-form').addEventListener('submit', async (e) => {
     body: JSON.stringify(body),
   });
   const j = await r.json();
-  if (!r.ok) return ($('#signup-error').textContent = j.error);
+  if (!r.ok) {
+    if (!editing && j.code === 'KCP_SIGNUP_REQUIRED') { signupVerifiedBirth = ''; renderSignupGate(); }
+    return ($('#signup-error').textContent = j.error);
+  }
   if (!editing) {
     st.signupTicket = null;
     try { localStorage.removeItem(DRAFT_KEY); } catch {}
@@ -657,10 +758,13 @@ function showLobby(status) {
   if (st.pendingDm) {
     const id = st.pendingDm;
     st.pendingDm = null;
+    const outcome = st.pendingAdultResult;
+    st.pendingAdultResult = null;
     setTimeout(async () => {
       openSocial('matches');
       await loadSocial();
-      openDm(id);
+      await openDm(id);
+      if (outcome) showAdultResult(outcome);
     }, 300);
   }
   audio.update(null); // 대기 화면 음악
@@ -900,9 +1004,30 @@ function renderSocialBadges() {
   set($('#badge-friends'), d?.incoming.length ?? 0);
   set($('#badge-msgs'), d?.unread ?? 0);
 }
+function lobbyMatchCopy(state) {
+  if (state === 'verify') return ['1:1 대화를 하려면 본인인증이 필요합니다.', '본인인증하기'];
+  if (state === 'waiting') return ['상대도 본인인증을 마치면 대화할 수 있어요.', '상태 보기'];
+  if (state === 'ready') return ['', '대화하기'];
+  return ['', '인연 보기'];
+}
+function renderLobbyMatches(d) {
+  const area = $('#fc-match-area');
+  const list = $('#fc-match-list');
+  const seen = new Set();
+  const matches = (d.matches ?? []).filter(c => !seen.has(c.id) && seen.add(c.id));
+  area.hidden = matches.length === 0;
+  list.innerHTML = matches.slice(0, 3).map(c => {
+    const [note, button] = lobbyMatchCopy(c.chatState);
+    return personRow(c, '<button type="button" class="pill-btn pk" data-act="chat">' + esc(button) + '</button>',
+      note ? '<span class="st">' + esc(note) + '</span>' : '<span class="tag pk">매치 성공</span>');
+  }).join('');
+  $('#fc-match-more').hidden = matches.length <= 3;
+  bindPeople(list);
+}
 function renderFriendsCard() {
   const d = soc.data;
   if (!d) return;
+  renderLobbyMatches(d);
   $('#fc-count').textContent = `${d.friends.length}명`;
   $('#fc-list').innerHTML = d.friends.length
     ? d.friends.slice(0, 6).map((c) => personRow(c, `<button type="button" class="ic" data-act="chat" aria-label="대화하기">💬</button>`)).join('')
@@ -910,6 +1035,7 @@ function renderFriendsCard() {
   bindPeople($('#fc-list'));
 }
 $('#btn-friend-add').addEventListener('click', () => openSocial('friends', 'add'));
+$('#fc-match-more').addEventListener('click', () => openSocial('matches'));
 
 function openSocial(mode, sub) {
   soc.mode = mode;
@@ -1072,8 +1198,81 @@ function bindPeople(root, rowOpensChat = false) {
   }
 }
 
+const adultNotice = 'adult-chat-v1';
+const adultResumeKey = 'nsns_adult_chat';
+function restoreAdultChat(outcome) {
+  let id;
+  try {
+    id = sessionStorage.getItem(adultResumeKey);
+    sessionStorage.removeItem(adultResumeKey);
+  } catch {}
+  if (!id) return;
+  st.pendingDm = id;
+  st.pendingAdultResult = outcome;
+}
+function showAdultResult(outcome) {
+  if (outcome === 'mismatch') toastLobby('프로필 생년월일과 인증 정보가 달라. 설정에서 생년월일을 확인해 줘.');
+  else if (outcome === 'age') toastLobby('만 19세 이상만 1:1 채팅을 이용할 수 있어.');
+  else if (outcome === 'linked') toastLobby('이미 다른 계정에 연결된 인증이야. 고객센터로 문의해 줘.');
+  else if (outcome !== 'ok') toastLobby('인증이 완료되지 않았어. 다시 시도할 수 있어.');
+}
+
+async function startAdultChat(button, id) {
+  if (!id || !$('#dm-adult-agree').checked) return;
+  button.disabled = true;
+  const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|KAKAOTALK/i.test(navigator.userAgent);
+  const popup = mobile ? null : window.open('about:blank', '_blank', 'popup,width=460,height=670');
+  if (popup) {
+    popup.document.title = '휴대폰 본인확인';
+    popup.document.body.textContent = '휴대폰 본인확인 화면을 준비하고 있어요.';
+  }
+  try {
+    const samePage = !popup;
+    const j = await api('/api/kcp/start', { peer: id, mobile: samePage, notice: adultNotice });
+    if (soc.dmWith !== id || $('#modal-social').hidden) { popup?.close(); return; }
+    if (j.verified) { popup?.close(); return openDm(id); }
+    const doc = popup ? popup.document : document;
+    const form = doc.createElement('form');
+    form.method = 'POST';
+    form.action = j.action;
+    for (const [name, value] of Object.entries({ reg_cert_key: j.regKey, kcp_page_submit_yn: j.page })) {
+      const input = doc.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+    if (samePage) {
+      try { sessionStorage.setItem(adultResumeKey, id); } catch {}
+    } else {
+      // Don't let the provider or a third-party page navigate the game's original window.
+      popup.opener = null;
+      const deadline = Date.now() + 10 * 60_000;
+      const timer = setInterval(() => {
+        if (!popup.closed && Date.now() < deadline) return;
+        clearInterval(timer);
+        button.disabled = !$('#dm-adult-agree').checked;
+        if (soc.dmWith === id && !$('#modal-social').hidden) openDm(id);
+      }, 500);
+    }
+    doc.body.appendChild(form);
+    try { form.submit(); } finally { form.remove(); }
+  } catch (err) {
+    popup?.close();
+    toastLobby(err.message);
+    button.disabled = !$('#dm-adult-agree').checked;
+  }
+}
+
+$('#dm-adult-agree').addEventListener('change', e => { $('#dm-adult-start').disabled = !e.target.checked; });
+$('#dm-adult-start').addEventListener('click', e => startAdultChat(e.currentTarget, soc.dmWith));
+
 async function openDm(id) {
   soc.dmWith = id;
+  $('#dm-form').hidden = true;
+  $('#dm-adult').hidden = true;
+  $('#dm-adult-agree').checked = false;
+  $('#dm-adult-start').disabled = true;
   $('#soc-tabs').hidden = true;
   $('#soc-body').hidden = true;
   $('#dm').hidden = false;
@@ -1088,8 +1287,14 @@ async function openDm(id) {
     $('#dm-state').innerHTML = `${j.matched ? '💗 매칭 · ' : j.friend ? '친구 · ' : ''}${presence(c)}`;
     $('#dm-unfriend').hidden = !j.friend;
     $('#dm-form').hidden = !j.canMessage;
-    $('#dm-note').textContent = j.canMessage ? '상대를 존중해 줘. 불쾌한 대화는 ⋯ 에서 차단할 수 있어.' : '최종 선택에서 서로 고른 상대나 같은 성별 친구에게만 메시지를 보낼 수 있어.';
-    $('#dm-log').innerHTML = j.messages.length ? '' : '<p class="empty">첫 메시지를 보내 봐 👋</p>';
+    $('#dm-note').textContent = j.canMessage ? '상대를 존중해 줘. 불쾌한 대화는 ⋯ 에서 차단할 수 있어.'
+      : j.waitingForPeer ? '상대도 성인인증을 완료하면 대화할 수 있어.'
+      : j.verification ? (j.verification.birthDateRequired ? '설정에서 생년월일을 먼저 등록해 줘.'
+        : j.verification.available ? '' : '지금은 성인인증을 시작할 수 없어. 잠시 후 다시 시도해 줘.')
+      : '최종 선택에서 서로 고른 상대나 같은 성별 친구에게만 메시지를 보낼 수 있어.';
+    $('#dm-adult').hidden = !j.verification?.available;
+    $('#dm-log').innerHTML = j.messages.length ? '' :
+      j.canMessage ? '<p class="empty">첫 메시지를 보내 봐 👋</p>' : '';
     for (const m of j.messages) appendDm(m);
     if (j.canMessage && matchMedia('(pointer: fine)').matches) $('#dm-input').focus();
     loadSocial(); // 읽음 처리 반영
@@ -2908,6 +3113,7 @@ function leaveToLobby() {
   endPop.at = 0;
   $('#end-popup').hidden = true;
   sendWs({ t: 'leaveResult' });
+  refreshSocialSoon();
   st.view = null;
   st.lastPhase = null;
 }

@@ -25,6 +25,7 @@ export class RoomWorker {
           'node /opt/nasol-game/server/room-worker.js'
         ];
     this.proc = spawn(local ? process.execPath : 'ssh', args, {
+      env: Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^KCP_/i.test(name))),
       stdio: ['pipe', 'pipe', 'ignore'],
       windowsHide: true
     });

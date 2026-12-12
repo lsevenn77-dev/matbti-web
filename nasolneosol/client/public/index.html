@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=54" />
+  <link rel="stylesheet" href="/style.css?v=54-kcp1" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body>
@@ -102,6 +102,11 @@
         <label>직업<input name="job" maxlength="20" required placeholder="예: 디자이너" /></label>
         <label>사는 곳<input name="region" maxlength="20" required placeholder="시·구 정도까지만 (예: 서울 마포구)" /></label>
         <label class="adult-consent" id="adult-consent-row"><input type="checkbox" name="adultConsent" /> <span><b>[필수]</b> 본인은 만 19세 이상이며, 입력한 생년월일이 사실임을 확인합니다. 미성년자의 이용 및 허위 정보 등록이 확인될 경우 서비스 이용이 제한될 수 있습니다.</span></label>
+        <div id="signup-kcp" hidden>
+          <p class="tiny">가입하려면 NHN KCP 휴대폰 본인확인으로 만 19세 이상인지 확인해 줘. 본인확인 정보는 <a href="/privacy.html">개인정보처리방침</a>에서 확인할 수 있어.</p>
+          <button type="button" class="btn" id="btn-signup-kcp">휴대폰 성인인증</button>
+          <small id="signup-kcp-status" class="tiny" role="status" aria-live="polite"></small>
+        </div>
         <p class="error" id="signup-error"></p>
         <button class="btn primary" type="submit">시작하기</button>
       </form>
@@ -195,6 +200,11 @@
       <aside class="lb-right">
         <div class="pcard-lg friends-card" id="friends-card">
           <div class="fc-head"><strong>친구 목록</strong> <span class="muted small" id="fc-count"></span><button type="button" class="chip-pk" id="btn-friend-add">＋ 친구 추가</button></div>
+          <section id="fc-match-area" hidden aria-labelledby="fc-match-title">
+            <h3 id="fc-match-title" class="soc-sec">매치된 인연</h3>
+            <div class="people" id="fc-match-list"></div>
+            <button id="fc-match-more" type="button" class="pill-btn" hidden>모든 인연 보기</button>
+          </section>
           <div class="people" id="fc-list"></div>
         </div>
         <div class="pcard-lg account" id="account-box">
@@ -278,6 +288,13 @@
           <button type="button" id="dm-block" class="danger">차단하기</button>
         </div>
         <div class="dm-log" id="dm-log"></div>
+        <section class="dm-adult" id="dm-adult" hidden aria-labelledby="dm-adult-title">
+          <h3 id="dm-adult-title">1:1 채팅은 성인인증 후에</h3>
+          <p>NHN KCP 휴대폰 본인확인으로 만 19세 이상인지 확인해. 가입이나 게임 참여에는 이 인증이 추가되지 않아.</p>
+          <p>이름·전화번호와 CI/DI 원문은 저장하지 않아. 인증 완료 시각과 개인 식별값(DI)·인증 거래번호의 보호된 값만 계정에 연결해.</p>
+          <label><input id="dm-adult-agree" type="checkbox"> <span><a href="/privacy.html#adult-chat" target="_blank" rel="noopener">본인확인 정보 처리 안내</a>를 읽었고, 1:1 채팅을 위한 본인확인에 동의해.</span></label>
+          <button class="btn primary" id="dm-adult-start" type="button" disabled>휴대폰으로 성인인증</button>
+        </section>
         <form class="dm-form" id="dm-form" autocomplete="off">
           <input id="dm-input" maxlength="500" placeholder="메시지 입력" />
           <button class="dm-send" type="submit" aria-label="보내기">➤</button>
@@ -412,7 +429,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=83"></script>
+  <script type="module" src="/app.js?v=83-kcp2"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
 </body>
 </html>

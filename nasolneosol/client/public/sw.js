@@ -1,5 +1,5 @@
 // 서비스 워커: 버전별 정적 파일 캐시. API·사진·게임 연결은 캐시하지 않는다.
-const VERSION = 'nsns-proto-0.9.86';
+const VERSION = 'nsns-proto-0.9.86-kcp-signup';
 const MODEL_CACHE = 'nsns-models'; // 캐릭터·소품 3D 모델 보관 (scene.js, 'nsns-models…'). 버전이 바뀌어도 지우지 않는다
 const ASSETS = ['/', '/index.html', '/style.css', '/app.js', '/scene.js', '/audio.js', '/voice.js', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/vendor/three/three.module.js', '/vendor/three/three.core.js',
@@ -22,6 +22,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.searchParams.has('adult_check') || url.searchParams.has('signup_check') || url.pathname === '/kcp-return.html') return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/photos/') || url.pathname.startsWith('/models/') || url.pathname === '/ws') return; // 모델 파일은 교체될 수 있어 캐시하지 않음
   if (e.request.mode === 'navigate') {
     // 화면 문서는 네트워크 우선, 오프라인이면 캐시
