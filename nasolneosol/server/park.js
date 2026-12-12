@@ -3,15 +3,15 @@
 
 export const PARK = { minX: -48, maxX: 48, minZ: -48, maxZ: 48 };
 
-// 무기 (놀이용: 체력 없음, 밀려나거나 넘어지기만)
-//  range: 닿는 거리, arc: 앞쪽 각도(반쪽, 라디안), push: 밀려나는 거리, down: 넘어지는지, cd: 다시 칠 때까지(ms)
+// 장난감 무기 (놀이용: 체력 없음). 맞으면 잠깐 헤롱헤롱(못 움직임, 머리 위 별이 빙글빙글)
+//  range: 닿는 거리, arc: 앞쪽 각도(반쪽, 라디안), push: 살짝 밀림, dizzy: 헤롱헤롱 시간(ms), cd: 다시 칠 때까지(ms)
 export const WEAPONS = {
-  fist: { range: 1.3, arc: 0.9, push: 1.0, down: false, cd: 500 },
-  sword: { range: 2.0, arc: 1.1, push: 2.6, down: false, cd: 300 }, // 공격 속도 2배
-  spear: { range: 2.8, arc: 0.5, push: 3.2, down: true, cd: 600 }, // 공격 속도 1.5배
-  bow: { range: 18, arc: 0, push: 1.6, down: false, cd: 1100, ranged: true },
+  fist: { range: 1.3, arc: 0.9, push: 0.6, dizzy: 0, cd: 500 },
+  hammer: { range: 1.9, arc: 1.0, push: 0.5, dizzy: 1300, cd: 450 }, // 뿅망치: 가까이서 내려치기
+  pepero: { range: 2.6, arc: 0.45, push: 0.3, dizzy: 900, cd: 350 }, // 빼빼로: 길게 콕 찌르기
+  balloon: { range: 14, arc: 0, push: 0.4, dizzy: 1600, cd: 1000, thrown: true, splash: 1.8 }, // 물풍선: 던지면 터진 자리 주변 모두
 };
-const ITEM_KINDS = ['sword', 'spear', 'bow', 'shield', 'sword'];
+const ITEM_KINDS = ['hammer', 'pepero', 'balloon'];
 const ITEM_SPOTS = [[-9, 9], [9, 9], [-9, -9], [9, -9], [0, 12], [12, 0], [-12, 0], [0, -12], [-15, 15], [15, 15], [-15, -15], [15, -15], [24, 24], [-24, 24], [24, -24], [-24, -24], [30, 0], [-30, 0], [0, 30], [0, -30]];
 const angDiff = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -110,25 +110,33 @@ export class Park {
     this.broadcast({ t: 'park.swing', id: userId, kind, face: a.face, x: a.x, z: a.z });
     const fx = Math.sin(a.face);
     const fz = Math.cos(a.face);
-    if (w.ranged) {
-      let hit = null;
-      let hd = w.range;
+    if (w.thrown) {
+      // 물풍선: 앞으로 던져 처음 만나는 사람 자리(없으면 최대 거리)에서 터짐. 터진 자리 주변 모두 맞음
+      let land = w.range;
       for (const b of this.members.values()) {
         if (b.id === userId) continue;
         const rx = b.x - a.x;
         const rz = b.z - a.z;
         const along = rx * fx + rz * fz;
         const side = Math.abs(rx * fz - rz * fx);
-        if (along > 0.3 && along < hd && side < 0.6) {
-          hd = along;
-          hit = b;
+        if (along > 0.5 && along < land && side < 1.0) land = along;
+      }
+      const tx = clamp(a.x + fx * land, PARK.minX, PARK.maxX);
+      const tz = clamp(a.z + fz * land, PARK.minZ, PARK.maxZ);
+      const ms = Math.round(250 + land * 45); // 포물선 비행 시간
+      this.broadcast({ t: 'park.throw', id: userId, x: a.x, z: a.z, tx, tz, ms });
+      const tm = setTimeout(() => {
+        this.broadcast({ t: 'park.splash', x: tx, z: tz });
+        for (const b of this.members.values()) {
+          if (b.id === userId) continue;
+          const d = Math.hypot(b.x - tx, b.z - tz);
+          if (d > w.splash) continue;
+          const dx = d > 1e-3 ? (b.x - tx) / d : fx;
+          const dz = d > 1e-3 ? (b.z - tz) / d : fz;
+          this.hit(a, b, w, dx, dz, 'balloon');
         }
-      }
-      if (hit) {
-        const target = hit;
-        const tm = setTimeout(() => this.members.has(target.id) && this.hit(a, target, w, fx, fz), Math.round((hd / 25) * 1000));
-        tm.unref?.();
-      }
+      }, ms);
+      tm.unref?.();
       return;
     }
     for (const b of this.members.values()) {
@@ -138,23 +146,19 @@ export class Park {
       const d = Math.hypot(rx, rz);
       if (d > w.range || d < 1e-3) continue;
       if (angDiff(Math.atan2(rx, rz), a.face) > w.arc) continue;
-      this.hit(a, b, w, rx / d, rz / d);
+      this.hit(a, b, w, rx / d, rz / d, kind);
     }
   }
 
-  hit(a, b, w, dx, dz) {
+  hit(a, b, w, dx, dz, kind = 'fist') {
     const t = Date.now();
-    if (b.downUntil > t) return; // 넘어져 있으면 더 안 맞음
-    // 방패: 맞는 사람이 공격한 쪽을 보고 있으면 막음 (조금만 밀림, 안 넘어짐)
-    const toA = Math.atan2(a.x - b.x, a.z - b.z);
-    const blocked = !!b.blocking && this.hasShield(b.id) && angDiff(toA, b.face) < 1.2;
-    const push = blocked ? w.push * 0.25 : w.push;
-    const down = !blocked && w.down;
-    b.x = clamp(b.x + dx * push, PARK.minX, PARK.maxX);
-    b.z = clamp(b.z + dz * push, PARK.minZ, PARK.maxZ);
-    if (down) b.downUntil = t + 1600;
-    this.broadcast({ t: 'park.hit', id: b.id, by: a.id, x: b.x, z: b.z, down, blocked });
+    if (b.downUntil > t) return; // 이미 헤롱헤롱이면 더 안 맞음
+    b.x = clamp(b.x + dx * w.push, PARK.minX, PARK.maxX);
+    b.z = clamp(b.z + dz * w.push, PARK.minZ, PARK.maxZ);
+    if (w.dizzy) b.downUntil = t + w.dizzy; // 헤롱헤롱: 그동안 못 움직이고 공격도 못 함
+    this.broadcast({ t: 'park.hit', id: b.id, by: a.id, x: b.x, z: b.z, dizzy: w.dizzy, kind });
   }
+
 
   has(userId) {
     return this.members.has(userId);

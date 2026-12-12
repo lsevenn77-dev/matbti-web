@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=50';
 import { AudioDirector } from './audio.js?v=29';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=12';
+import { ParkScene } from './park.js?v=13';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -562,8 +562,10 @@ function onParkMsg(m) {
   else if (m.t === 'park.tick') sc.applyTick(m.p);
   else if (m.t === 'park.jump') sc.jump(m.id);
   else if (m.t === 'park.items') sc.setItems(m.items);
-  else if (m.t === 'park.swing') sc.swing(m.id, m.kind, m.face, m.x, m.z);
-  else if (m.t === 'park.hit') sc.gotHit(m.id, m.x, m.z, m.down, m.blocked);
+  else if (m.t === 'park.swing') sc.swing(m.id, m.kind);
+  else if (m.t === 'park.throw') sc.throwBalloon(m.id, m.x, m.z, m.tx, m.tz, m.ms);
+  else if (m.t === 'park.splash') sc.splash(m.x, m.z);
+  else if (m.t === 'park.hit') sc.gotHit(m.id, m.x, m.z, m.dizzy, m.kind);
   else if (m.t === 'park.block') sc.setBlock(m.id, m.on);
   else if (m.t === 'park.chat') {
     sc.chat(m.id, m.text);
@@ -760,7 +762,7 @@ $('#park-form').addEventListener('submit', (e) => {
       if (!!near !== !pb.hidden) pb.hidden = !near;
       if (near && pb.dataset.kind !== near.kind) {
         pb.dataset.kind = near.kind;
-        pb.textContent = `줍기 · ${{ sword: '칼', spear: '창', bow: '활', shield: '방패' }[near.kind] ?? ''}`;
+        pb.textContent = `줍기 · ${{ hammer: '뿅망치', pepero: '빼빼로', balloon: '물풍선' }[near.kind] ?? ''}`;
       }
     }
     requestAnimationFrame(loop);

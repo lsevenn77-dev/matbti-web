@@ -395,35 +395,48 @@ export class ParkScene {
   makeItem(kind) {
     const g = new THREE.Group();
     const L = (c) => new THREE.MeshLambertMaterial({ color: c });
-    if (kind === 'sword') {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.9, 0.03), L('#dfe6ee'));
-      blade.position.y = 0.6;
-      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.09), L('#e2b23c'));
-      guard.position.y = 0.14;
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 6), L('#6b4226'));
-      g.add(blade, guard, grip);
-    } else if (kind === 'spear') {
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.9, 6), L('#8a5a36'));
-      shaft.position.y = 0.6;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 6), L('#dfe6ee'));
-      tip.position.y = 1.7;
-      g.add(shaft, tip);
-    } else if (kind === 'bow') {
-      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.035, 6, 16, Math.PI), L('#a0612c'));
-      arc.rotation.z = -Math.PI / 2;
-      arc.position.y = 0.5;
-      const str = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.96, 4), L('#f2f2f2'));
-      str.position.y = 0.5;
-      g.add(arc, str);
+    if (kind === 'hammer') {
+      // 뿅망치: 빨간 머리 + 노란 테 + 파란 손잡이
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.75, 8), L('#4a8fe0'));
+      handle.position.y = 0.38;
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 14), L('#ff5d6c'));
+      head.rotation.z = Math.PI / 2;
+      head.position.y = 0.82;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.09, 14), L('#ffd34d'));
+      band.rotation.z = Math.PI / 2;
+      band.position.y = 0.82;
+      for (const sx of [-1, 1]) {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.05, 14), L('#ffd34d'));
+        cap.rotation.z = Math.PI / 2;
+        cap.position.set(sx * 0.25, 0.82, 0);
+        g.add(cap);
+      }
+      g.add(handle, head, band);
+    } else if (kind === 'pepero') {
+      // 빼빼로: 과자 손잡이 + 초콜릿 막대
+      const biscuit = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 8), L('#e8c48a'));
+      biscuit.position.y = 0.15;
+      const choco = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 1.15, 8), L('#5a3420'));
+      choco.position.y = 0.87;
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 6), L('#5a3420'));
+      tip.position.y = 1.45;
+      for (let i = 0; i < 6; i++) {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.03), L(['#ff8fb3', '#ffffff', '#ffd34d'][i % 3]));
+        sp.position.set(Math.cos(i * 2.1) * 0.06, 0.45 + i * 0.16, Math.sin(i * 2.1) * 0.06);
+        g.add(sp);
+      }
+      g.add(biscuit, choco, tip);
     } else {
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 16), L('#d2504e'));
-      disc.rotation.x = Math.PI / 2;
-      disc.position.y = 0.5;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.04, 6, 18), L('#e2b23c'));
-      rim.position.y = 0.5;
-      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), L('#e2b23c'));
-      boss.position.set(0, 0.5, 0.06);
-      g.add(disc, rim, boss);
+      // 물풍선: 파란 풍선 + 묶은 매듭
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), new THREE.MeshLambertMaterial({ color: '#5cb8ff', transparent: true, opacity: 0.9 }));
+      ball.scale.y = 1.15;
+      ball.position.y = 0.35;
+      const knot = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.1, 6), L('#3d8fd6'));
+      knot.position.y = 0.06;
+      knot.rotation.x = Math.PI;
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      shine.position.set(0.1, 0.48, 0.17);
+      g.add(ball, knot, shine);
     }
     // 바닥에 있을 때 눈에 띄게 고리
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 20), new THREE.MeshBasicMaterial({ color: '#fff3a0', transparent: true, opacity: 0.7, depthWrite: false }));
@@ -457,11 +470,10 @@ export class ParkScene {
         rec.mesh.scale.setScalar(0.85);
         // 쥐는 자세: 칼은 앞으로 비스듬히, 창은 가운데를 잡고 앞으로, 활은 왼손에 세워, 방패는 왼팔 앞에서 정면
         const HOLD = {
-          sword: { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [1.0, 0, 0], grip: -0.12 },
-          spear: { hand: 'right', pos: [0.4, h * 0.32, 0.1], rot: [1.35, 0, 0], grip: -0.75 },
-          bow: { hand: 'left', pos: [-0.42, h * 0.32, 0.18], rot: [0, Math.PI / 2, 0], grip: -0.5 },
-          shield: { hand: 'left', pos: [-0.38, h * 0.32, 0.3], rot: [0, 0.25, 0], grip: -0.5 },
-        }[it.kind];
+          hammer: { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [0.9, 0, 0], grip: -0.1 },
+          pepero: { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [1.2, 0, 0], grip: -0.12 },
+          balloon: { hand: 'right', pos: [0.42, h * 0.32, 0.18], rot: [0, 0, 0], grip: -0.3 },
+        }[it.kind] ?? { hand: 'right', pos: [0.42, h * 0.3, 0.12], rot: [0.9, 0, 0], grip: 0 };
         rec.mesh.userData.hold = HOLD;
         rec.mesh.position.set(...HOLD.pos);
         rec.mesh.rotation.set(...HOLD.rot);
@@ -477,7 +489,7 @@ export class ParkScene {
         for (const c of rec.mesh.children) if (c.userData.baseY != null) c.position.y = c.userData.baseY;
         // 바닥: 방패는 세워서, 나머지는 눕혀서 둥실
         rec.mesh.position.set(it.x, it.kind === 'shield' ? 0.05 : 0.15, it.z);
-        rec.mesh.rotation.set(0, 0, it.kind === 'shield' ? 0 : Math.PI / 2.2);
+        rec.mesh.rotation.set(0, 0, it.kind === 'shield' || it.kind === 'balloon' ? 0 : Math.PI / 2.2);
         this.scene.add(rec.mesh);
       }
     }
@@ -518,38 +530,73 @@ export class ParkScene {
   }
 
   /** 휘두르기 연출 (+ 활은 화살) */
-  swing(id, kind, face, x, z) {
+  swing(id, kind) {
     const p = this.people.get(id);
-    if (!p) return;
-    p.swingT = 0.28;
-    if (kind === 'bow') {
-      const arrow = new THREE.Group();
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8, 4), new THREE.MeshLambertMaterial({ color: '#8a5a36' }));
-      shaft.rotation.x = Math.PI / 2;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 5), new THREE.MeshLambertMaterial({ color: '#dfe6ee' }));
-      tip.rotation.x = Math.PI / 2;
-      tip.position.z = 0.45;
-      arrow.add(shaft, tip);
-      const base = id === this.meId ? this.me.base ?? 0 : p.base ?? 0;
-      arrow.position.set(x, base + 1.2, z);
-      arrow.rotation.y = face;
-      this.scene.add(arrow);
-      (this.arrows ??= []).push({ mesh: arrow, dx: Math.sin(face), dz: Math.cos(face), left: 18 });
-    }
+    if (p) p.swingT = 0.28;
   }
 
-  /** 맞음: 서버가 정한 자리로 밀려나고, 창이면 넘어짐 */
-  gotHit(id, x, z, down, blocked) {
+  /** 물풍선 던지기: 포물선으로 날아감 (ms 뒤 서버가 터뜨림) */
+  throwBalloon(id, x, z, tx, tz, ms) {
+    const p = this.people.get(id);
+    if (p) p.swingT = 0.28;
+    const ball = this.makeItem('balloon');
+    ball.children.find((c) => c.userData.ring)?.removeFromParent();
+    ball.scale.setScalar(0.8);
+    const base = id === this.meId ? this.me.base ?? 0 : p?.base ?? 0;
+    this.scene.add(ball);
+    (this.flying ??= []).push({ mesh: ball, x, z, tx, tz, y0: base + 1.3, t: 0, dur: ms / 1000 });
+  }
+
+  /** 물풍선이 터진 자리: 물보라 고리 + 물방울 */
+  splash(x, z) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.45, 24), new THREE.MeshBasicMaterial({ color: '#7fd0ff', transparent: true, opacity: 0.85, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.05, z);
+    this.scene.add(ring);
+    const drops = [];
+    const dm = new THREE.MeshBasicMaterial({ color: '#9ddcff' });
+    for (let i = 0; i < 10; i++) {
+      const d = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), dm);
+      d.position.set(x, 0.3, z);
+      const a = (i / 10) * Math.PI * 2;
+      d.userData.v = [Math.cos(a) * (2 + Math.random()), 3 + Math.random() * 2, Math.sin(a) * (2 + Math.random())];
+      this.scene.add(d);
+      drops.push(d);
+    }
+    (this.splashes ??= []).push({ ring, drops, t: 0 });
+  }
+
+  /** 맞음: 살짝 밀리고 헤롱헤롱 (그동안 못 움직임, 머리 위 별이 빙글빙글) */
+  gotHit(id, x, z, dizzyMs, kind) {
     const p = this.people.get(id);
     if (!p) return;
-    if (id === this.meId) {
-      this.knock = { x, z, t: 0 };
-    } else {
+    if (id === this.meId) this.knock = { x, z, t: 0 };
+    else {
       p.tx = x;
       p.tz = z;
     }
-    if (down) p.downT = 1.6;
-    this.flash(id, blocked ? '🛡️ 막았다!' : down ? '💫' : '💥');
+    if (dizzyMs > 0) {
+      p.dizzyT = dizzyMs / 1000;
+      if (!p.stars) {
+        // 머리 위 별 동그라미
+        const g = new THREE.Group();
+        const sm = new THREE.MeshBasicMaterial({ color: '#ffd84d' });
+        for (let i = 0; i < 5; i++) {
+          const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), sm);
+          const a = (i / 5) * Math.PI * 2;
+          st.position.set(Math.cos(a) * 0.38, 0, Math.sin(a) * 0.38);
+          g.add(st);
+        }
+        const ringM = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.015, 6, 28), new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.7 }));
+        ringM.rotation.x = Math.PI / 2;
+        g.add(ringM);
+        p.stars = g;
+        p.avatar.add(g);
+      }
+      p.stars.visible = true;
+      p.stars.position.y = (p.model ? CHAR_H : 1.65) + 0.15;
+    }
+    this.flash(id, { hammer: '뿅!', pepero: '콕!', balloon: '첨벙!' }[kind] ?? '툭!');
   }
 
   flash(id, text) {
@@ -700,7 +747,7 @@ export class ParkScene {
   moveMe(dx, dz, dt) {
     const m = this.me;
     const meP = this.people.get(this.meId);
-    if (this.knock || meP?.downT > 0) return null; // 밀려나는 중·넘어진 동안은 조작 불가
+    if (this.knock || meP?.dizzyT > 0) return null; // 밀려나는 중·헤롱헤롱 동안은 조작 불가
     const air = !!meP && (meP.jy > 0 || meP.vy > 0);
     // 대쉬 점프: 공중에서는 손을 떼도 앞으로 계속 날아간다
     if (!dx && !dz && air && this.airBoost && this.lastDir) [dx, dz] = this.lastDir;
@@ -813,14 +860,14 @@ export class ParkScene {
       const lean = walking && (mine ? this.dashing : p.fast) ? 0.28 : 0;
       p.lean = (p.lean ?? 0) + (lean - (p.lean ?? 0)) * Math.min(1, dt * 10);
       p.avatar.rotation.order = 'YXZ';
-      // 넘어짐: 뒤로 눕혔다가 일어남
-      let fall = 0;
-      if (p.downT > 0) {
-        p.downT = Math.max(0, p.downT - dt);
-        const u = 1.6 - p.downT;
-        fall = u < 0.2 ? (u / 0.2) * 1.45 : p.downT < 0.3 ? (p.downT / 0.3) * 1.45 : 1.45;
-      }
-      p.avatar.rotation.set(p.lean - fall, p.faceY + spinA, 0);
+      // 헤롱헤롱: 몸이 비틀비틀, 머리 위 별 동그라미가 빙글빙글
+      let wob = 0;
+      if (p.dizzyT > 0) {
+        p.dizzyT = Math.max(0, p.dizzyT - dt);
+        wob = Math.sin(t * 9) * 0.18 * Math.min(1, p.dizzyT * 3);
+        if (p.stars) p.stars.rotation.y += dt * 6;
+      } else if (p.stars?.visible) p.stars.visible = false;
+      p.avatar.rotation.set(p.lean, p.faceY + spinA, wob);
       // 휘두르기
       if (p.swingT > 0) {
         p.swingT = Math.max(0, p.swingT - dt);
@@ -887,16 +934,36 @@ export class ParkScene {
         p.bubble = null;
       }
     }
-    // 화살 날아가기
-    if (this.arrows?.length) {
-      for (const a of this.arrows) {
-        const step = 25 * dt;
-        a.mesh.position.x += a.dx * step;
-        a.mesh.position.z += a.dz * step;
-        a.left -= step;
+    // 물풍선 날아가기 (포물선)
+    if (this.flying?.length) {
+      for (const f of this.flying) {
+        f.t += dt;
+        const u = Math.min(1, f.t / f.dur);
+        f.mesh.position.set(f.x + (f.tx - f.x) * u, f.y0 * (1 - u) + Math.sin(u * Math.PI) * 2.2, f.z + (f.tz - f.z) * u);
+        f.mesh.rotation.x += dt * 6;
       }
-      for (const a of this.arrows.filter((x) => x.left <= 0)) this.scene.remove(a.mesh);
-      this.arrows = this.arrows.filter((x) => x.left > 0);
+      for (const f of this.flying.filter((x) => x.t >= x.dur)) this.scene.remove(f.mesh);
+      this.flying = this.flying.filter((x) => x.t < x.dur);
+    }
+    // 물보라
+    if (this.splashes?.length) {
+      for (const sp of this.splashes) {
+        sp.t += dt;
+        const k = 1 + sp.t * 8;
+        sp.ring.scale.set(k, k, k);
+        sp.ring.material.opacity = Math.max(0, 0.85 - sp.t * 1.6);
+        for (const d of sp.drops) {
+          d.userData.v[1] -= 14 * dt;
+          d.position.x += d.userData.v[0] * dt;
+          d.position.y = Math.max(0.05, d.position.y + d.userData.v[1] * dt);
+          d.position.z += d.userData.v[2] * dt;
+        }
+      }
+      for (const sp of this.splashes.filter((x) => x.t > 0.6)) {
+        this.scene.remove(sp.ring);
+        for (const d of sp.drops) this.scene.remove(d);
+      }
+      this.splashes = this.splashes.filter((x) => x.t <= 0.6);
     }
     // 바닥 무기: 천천히 돌며 둥실
     if (this.items) for (const r of this.items.values()) if (!r.holder) {
