@@ -78,5 +78,9 @@
   },
   "sakura": {
     "url": "/models/props/sakura.glb?v=1"
+  },
+  "ferris": {
+    "url": "/models/props/ferris.glb?v=1",
+    "origUrl": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_163859_d95e3b7c-c6d1-4ba9-9e47-630897d27e2f.glb"
   }
 }

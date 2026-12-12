@@ -176,6 +176,19 @@ export class ParkScene {
     this.snowmanSpots = isWinter() ? [{ x: 10.5, z: -6, rot: -0.9 }, { x: 6, z: 11.5, rot: 2.6 }] : [];
     for (const t of this.xmasTreeSpots) this.obstacles.push({ x: t.x, z: t.z, r: 1.5 });
     for (const t of this.snowmanSpots) this.obstacles.push({ x: t.x, z: t.z, r: 0.6 });
+    // 꾸밈: 벤치 뒤 벚꽃나무 4그루, 광장 둘레 길 입구 꽃 아치 4개, 앞쪽 끝 관람차 (게임 마을 소품 재사용)
+    this.sakuraSpots = [[6, 23.5], [-6, 23.5], [6, -23.5], [-6, -23.5]].map(([x, z], i) => ({ x, z, rot: i * 1.3 }));
+    this.archSpots = [{ x: 0, z: 21, rot: 0 }, { x: 0, z: -21, rot: Math.PI }, { x: 21, z: 0, rot: Math.PI / 2 }, { x: -21, z: 0, rot: -Math.PI / 2 }];
+    this.ferrisSpots = [{ x: 0, z: -41, rot: 0 }];
+    for (const t of this.sakuraSpots) this.obstacles.push({ x: t.x, z: t.z, r: 0.7 });
+    for (const a of this.archSpots) {
+      // 아치 기둥 두 개만 막힘 (가운데로 지나갈 수 있음)
+      const side = a.rot === 0 || a.rot === Math.PI;
+      for (const k of [-1, 1]) this.obstacles.push({ x: a.x + (side ? k * 1.6 : 0), z: a.z + (side ? 0 : k * 1.6), r: 0.3 });
+    }
+    for (const t of this.ferrisSpots) this.obstacles.push({ x: t.x, z: t.z, r: 4.2 });
+    this.decorSpots = [...this.sakuraSpots, ...this.ferrisSpots.map((f) => ({ ...f, big: true }))];
+    this.lampSpots = this.lampSpots.filter((l) => !this.ferrisSpots.some((f) => Math.hypot(l.x - f.x, l.z - f.z) < 6)); // 관람차 자리의 가로등은 뺌
     this.planterSpots = [];
     for (let a = 0; a < 6; a++) this.planterSpots.push({ x: Math.cos((a / 6) * Math.PI * 2) * 6.5, z: Math.sin((a / 6) * Math.PI * 2) * 6.5, rot: a });
     this.rockSpots = [];
@@ -206,6 +219,7 @@ export class ParkScene {
       const d = Math.hypot(x, z);
       if (d < 19) continue; // 광장 제외
       if (Math.hypot(x + 28, z + 26) < 9) continue; // 연못 제외
+      if (this.decorSpots.some((d) => Math.hypot(x - d.x, z - d.z) < (d.big ? 9 : 3.5))) continue; // 꾸밈 자리 제외
       spots.push([x, z, 0.8 + rnd() * 0.6]);
     }
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.3, 1.6, 6), lam('#8a5a36'), spots.length);
@@ -254,13 +268,12 @@ export class ParkScene {
         } catch {}
       }));
       this.placeProps();
-      // 겨울 장식은 다른 소품 배치를 늦추지 않게 나중에 따로
-      if (this.winter) {
-        await Promise.all(['xmas_tree', 'snowman'].map(async (id) => {
-          if (list[id]?.url) this.props[id] = await this.loader.loadAsync(list[id].url).catch(() => null);
-        }));
-        this.placeWinterDecor();
-      }
+      // 꾸밈·겨울 장식은 기본 소품 배치를 늦추지 않게 나중에 따로
+      await Promise.all(['sakura', 'arch', 'ferris', ...(this.winter ? ['xmas_tree', 'snowman'] : [])].map(async (id) => {
+        if (list[id]?.url) this.props[id] = await this.loader.loadAsync(list[id].url).catch(() => null);
+      }));
+      this.placeDecor();
+      if (this.winter) this.placeWinterDecor();
     } catch {}
     try {
       const files = (await this.opts.prefetchModels?.()) ?? {};
@@ -311,6 +324,17 @@ export class ParkScene {
     });
     this.scene.add(group);
     return group;
+  }
+
+  /** 꾸밈: 벚꽃나무 · 꽃 아치 · 관람차 (천천히 돎) */
+  placeDecor() {
+    this.instanced('sakura', this.sakuraSpots, 5.2, 'y');
+    this.instanced('arch', this.archSpots, 3.6, 'x');
+    const P = this.props;
+    if (P.ferris) {
+      const g = this.instanced('ferris', this.ferrisSpots, 13, 'y');
+      g?.traverse((o) => o.material && (o.material.userData.noSnow = true));
+    }
   }
 
   /** 겨울 장식 (크리스마스 트리 · 눈사람): 원래 색 그대로, 위에 눈 덮지 않음 */
