@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { Winter, isWinter } from './winter.js?v=1';
+import { Winter, isWinter } from './winter.js?v=2';
 
 const MALE_IDS = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06'];
 const FEMALE_IDS = ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'];

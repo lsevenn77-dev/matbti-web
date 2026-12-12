@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { Winter, isWinter } from './winter.js?v=2';
 
 // ───────── 캐릭터 3D 모델 미리 받기 · 기기에 보관 ─────────
 // 모델(GLB, 개당 약 3.5MB)을 게임 화면이 열린 뒤에 받기 시작하면 몇 초 동안 캐릭터가 늦게 나온다.
@@ -153,6 +154,13 @@ export class GameScene {
     this.manifestReady = false;
     this.modelTimeout = false;
     this.buildWorld();
+    if (isWinter()) {
+      // 겨울: 쌓인 눈·내리는 눈·발자국·입김 (하늘은 시간대 색에 차갑게 섞음)
+      this.winter = new Winter(this.scene);
+      this.fpState = {};
+      this.breathAt = new Map();
+      this.syncWinterIndoor();
+    }
     this.bindInput();
     this.loadModels();
     this.loadProps();
@@ -746,7 +754,8 @@ export class GameScene {
     }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.computeVertexNormals();
-    const water = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#4c9ee8', roughness: 0.25, metalness: 0.05, side: THREE.DoubleSide }));
+    const water = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: isWinter() ? '#a9d4ee' : '#4c9ee8', roughness: 0.25, metalness: 0.05, side: THREE.DoubleSide }));
+    water.material.userData.noSnow = true; // 겨울엔 언 개울 색 그대로
     water.receiveShadow = true;
     this.scene.add(water);
     this.water = water;
@@ -2299,6 +2308,12 @@ export class GameScene {
     return p;
   }
 
+  /** 겨울: 건물 안(바닥·가구)에는 눈이 안 쌓이게 집 범위를 알려 준다 (3D 건물이 붙으면 범위가 바뀜) */
+  syncWinterIndoor() {
+    const hs = this.houses ?? [];
+    this.winter.setIndoor(hs.map((h) => ({ minX: h.minX - 0.05, minZ: h.minZ - 0.05, maxX: h.maxX + 0.05, maxZ: h.maxZ + 0.05 })), Math.max(2.4, ...hs.map((h) => h.H ?? 2.6)) + 0.25);
+  }
+
   applyTimeOfDay(t) {
     if (this._lastTod != null && Math.abs(this._lastTod - t) < 0.0005) return;
     this._lastTod = t;
@@ -2327,6 +2342,15 @@ export class GameScene {
       this.cloudMat.emissiveIntensity = 0.35 * k.cloud;
       this.cloudMat.emissive.copy(k.cloudC);
       this.cloudMat.color.copy(k.cloudC);
+    }
+    if (this.winter) {
+      // 겨울 하늘: 낮엔 회청색으로, 땅에서 올라오는 빛은 눈빛으로
+      const day = 1 - k.stars;
+      const W = (this._wc ??= { top: new THREE.Color('#9fb6cc'), bot: new THREE.Color('#e3ebf3'), ground: new THREE.Color('#c9d6e4') });
+      su.top.value.lerp(W.top, 0.45 * day);
+      su.bottom.value.lerp(W.bot, 0.5 * day);
+      this.scene.fog.color.lerp(W.bot, 0.4 * day);
+      this.hemi.groundColor.lerp(W.ground, 0.6);
     }
   }
 
@@ -2531,6 +2555,17 @@ export class GameScene {
       }
       // 가구에 앉을 때는 앉은 자세(아래로 0.15 내려감)만큼 올려 의자·소파에 파묻히지 않게
       g.position.y = (lying ? 0.95 : seated && c.freePose ? (c.freePose.y ?? 0) + SIT_LIFT : 0) + jumpY;
+      if (this.winter && !lying && !seated && !this.winter.isIndoor(g.position.x, g.position.z)) {
+        const nowMs = performance.now();
+        this.winter.walkPrints(id, { x: g.position.x, z: g.position.z, y: 0 }, c.face ?? 0, jumpY === 0, nowMs, this.fpState);
+        // 입김: 화면 근처 사람만, 사람마다 2~3.5초 간격
+        const next = this.breathAt.get(id);
+        if (next == null) this.breathAt.set(id, nowMs + Math.random() * 2500);
+        else if (nowMs >= next) {
+          if (Math.abs(g.position.x - this.camLook.x) < 16 && Math.abs(g.position.z - this.camLook.z) < 14) this.winter.breath(g.position.x, g.position.y + 1.45, g.position.z, c.face ?? 0);
+          this.breathAt.set(id, nowMs + 2000 + Math.random() * 1500);
+        }
+      }
       c.legs.forEach((leg, i) => {
         const goal = seated ? -1.45 : moving ? Math.sin(w + i * Math.PI) * 0.6 : 0;
         leg.rotation.x += (goal - leg.rotation.x) * Math.min(1, dt * 12);
@@ -2692,6 +2727,13 @@ export class GameScene {
     if (portrait) dist *= 1.35;
     this.camera.position.set(this.camLook.x, dist * 0.62, this.camLook.z + dist);
     this.camera.lookAt(this.camLook.x, 0.8, this.camLook.z - 0.5);
+    if (this.winter) {
+      if ((this._wIn = (this._wIn ?? 0) + dt) > 2) {
+        this._wIn = 0;
+        this.syncWinterIndoor();
+      }
+      this.winter.update(dt, t, this.camLook);
+    }
     const sa = this.sunAngle ?? 1.2; // 0=동쪽 지평선, π=서쪽
     this.sun.position.set(this.camLook.x + Math.cos(sa) * 20, 6 + Math.sin(sa) * 18, this.camLook.z + 12);
     this.sun.target.position.set(this.camLook.x, 0, this.camLook.z);

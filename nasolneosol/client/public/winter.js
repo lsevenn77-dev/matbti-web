@@ -33,6 +33,9 @@ export class Winter {
     this.scene = scene;
     this.patched = new WeakSet();
     this.uniform = { value: 1 }; // 눈 덮임 정도 (0~1)
+    // 건물 안(바닥·가구)은 눈 없음: 사각형 (minX, minZ, maxX, maxZ) 과 지붕 아래 높이
+    this.indoor = { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) };
+    this.indoorH = { value: 0 };
     this.patchT = 0;
     this.makeSnowfall();
     this.makeFootprints();
@@ -80,6 +83,8 @@ export class Winter {
         m.onBeforeCompile = (sh, r) => {
           prev?.call(m, sh, r);
           sh.uniforms.uSnow = this.uniform;
+          sh.uniforms.uIndoor = this.indoor;
+          sh.uniforms.uIndoorH = this.indoorH;
           sh.vertexShader = 'varying float vSnowY;\nvarying vec3 vSnowW;\n' + sh.vertexShader.replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
@@ -94,18 +99,25 @@ export class Winter {
               vSnowW = (modelMatrix * sp).xyz;
             }`,
           );
-          sh.fragmentShader = 'uniform float uSnow;\nvarying float vSnowY;\nvarying vec3 vSnowW;\n' + sh.fragmentShader.replace(
+          sh.fragmentShader = 'uniform float uSnow;\nuniform vec4 uIndoor[4];\nuniform float uIndoorH;\nvarying float vSnowY;\nvarying vec3 vSnowW;\n' + sh.fragmentShader.replace(
             '#include <color_fragment>',
             `#include <color_fragment>
             {
               // 가장자리를 살짝 들쭉날쭉하게 (눈이 고르게 쌓이지 않은 느낌)
               float n = sin(vSnowW.x * 3.1) * sin(vSnowW.z * 2.7) * 0.08;
               float k = smoothstep(0.45 + n, 0.75 + n, vSnowY) * uSnow;
+              for (int i = 0; i < 4; i++) {
+                vec4 r = uIndoor[i];
+                if (vSnowW.y > 0.03 && vSnowW.y < uIndoorH && vSnowW.x > r.x && vSnowW.x < r.z && vSnowW.z > r.y && vSnowW.z < r.w) k = 0.0;
+              }
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${SNOW_COLOR.r.toFixed(3)}, ${SNOW_COLOR.g.toFixed(3)}, ${SNOW_COLOR.b.toFixed(3)}), k);
             }`,
           );
         };
-        m.customProgramCacheKey = () => 'snow';
+        // 원래 셰이더 조각(랜턴 불빛 등)이 다른 재질과 섞이지 않게 원래 키에 덧붙인다
+        const prevKey = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey : null;
+        const prevSrc = prev ? prev.toString() : '';
+        m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : prevSrc) + '|snow';
         m.needsUpdate = true;
       }
     });
@@ -159,6 +171,20 @@ export class Winter {
     this.fp.setMatrixAt(i, m);
     this.fpBorn[i] = now;
     this.fp.instanceMatrix.needsUpdate = true;
+  }
+
+  /** 건물 안 사각형들 (최대 4개). h: 이 높이 아래만 눈 없음 (지붕은 눈) */
+  setIndoor(rects, h) {
+    this.indoor.value.forEach((v, i) => {
+      const r = rects[i];
+      if (r) v.set(r.minX, r.minZ, r.maxX, r.maxZ);
+      else v.set(0, 0, 0, 0);
+    });
+    this.indoorH.value = h;
+  }
+
+  isIndoor(x, z) {
+    return this.indoor.value.some((r) => x > r.x && x < r.z && z > r.y && z < r.w);
   }
 
   /** 걷는 사람 발밑에 좌우 번갈아 발자국 */
