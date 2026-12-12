@@ -57,5 +57,13 @@
   },
   "rocks": {
     "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/903214e2-0227-4b70-81eb-154641e75e8e.glb"
+  },
+  "xmas_tree": {
+    "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_155034_cb3934dd-4525-46c3-a52c-992c788ad921.glb",
+    "winterOnly": true
+  },
+  "snowman": {
+    "url": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_155035_b31ab023-6a12-4cdd-825c-38a298cb29a8.glb",
+    "winterOnly": true
   }
 }

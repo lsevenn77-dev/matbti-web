@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { Winter, isWinter } from './winter.js?v=2';
+import { Winter, isWinter } from './winter.js?v=3';
 
 // ───────── 캐릭터 3D 모델 미리 받기 · 기기에 보관 ─────────
 // 모델(GLB, 개당 약 3.5MB)을 게임 화면이 열린 뒤에 받기 시작하면 몇 초 동안 캐릭터가 늦게 나온다.
@@ -1332,7 +1332,7 @@ export class GameScene {
     const cache = await openModelCache(PROP_CACHE);
     pruneCache(cache, Object.entries(list).filter(([id]) => !id.startsWith('_')).map(([, s]) => s.url));
     await Promise.all(Object.entries(list).map(async ([id, spec]) => {
-      if (id.startsWith('_')) return;
+      if (id.startsWith('_') || spec.winterOnly) return; // 겨울 장식은 아래에서 따로 (집·소품 배치를 늦추지 않게)
       try {
         const gltf = await loader.parseAsync(await modelFile(spec.url, cache), '');
         if (spec.mipmaps === false) disableMipmaps(gltf);
@@ -1342,6 +1342,16 @@ export class GameScene {
       }
     }));
     this.placeProps();
+    if (this.winter) {
+      await Promise.all(Object.entries(list).filter(([, sp]) => sp?.winterOnly).map(async ([id, spec]) => {
+        try {
+          this.props[id] = { gltf: await loader.parseAsync(await modelFile(spec.url, cache), ''), spec };
+        } catch (e) {
+          console.warn('prop load failed', id, e);
+        }
+      }));
+      this.placeWinterDecor();
+    }
   }
 
   /** 소품 하나를 정규화해서 만든다: 회전(spec.rot) → 지정 축 크기에 맞춤 → 바닥(y=0)·중앙 정렬 */
@@ -1542,6 +1552,24 @@ export class GameScene {
     this.seats = null; // 앉기·눕기 자리 다시 계산
   }
 
+  /** 겨울 장식: 라운지 앞 크리스마스 트리, 마당·숙소 앞 눈사람 (원래 색 그대로, 위에 눈 덮지 않음) */
+  placeWinterDecor() {
+    const P = this.props ?? {};
+    for (const [id, x, z, size, rotY, r] of [
+      ['xmas_tree', -3.4, -6.2, 3.3, 0.5, 0.9],
+      ['snowman', 3.6, -6.0, 1.6, -0.5, 0.45],
+      ['snowman', -12, 4.8, 1.5, 0.4, 0.45],
+      ['snowman', 12, 4.8, 1.5, -0.4, 0.45],
+    ]) {
+      const m = P[id] && this.makeProp(id, { fit: 'y', size, rotY });
+      if (!m) continue;
+      m.position.set(x, 0, z);
+      m.traverse((o) => o.material && (o.material.userData.noSnow = true));
+      this.scene.add(m);
+      (this.colliders ??= []).push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r });
+    }
+  }
+
   /** 나무·가로등·화단·울타리·바위 (배경) */
   placeBackgroundProps() {
     const P = this.props ?? {};
@@ -1716,6 +1744,9 @@ export class GameScene {
     c.body.visible = false;
     c.model = wrap;
     // 캐릭터별 머리 비율 보정 (생성 모델마다 머리:몸 비율이 달라서)
+    // 팔 뼈가 비틀려 만들어진 모델(c08): 다른 캐릭터와 같은 방향 축으로 팔을 돌린다 (안 그러면 박수 때 손이 얼굴로)
+    c.armFix = !!gltf.spec?.armFix;
+    c.armAxes = null;
     const hs = gltf.spec?.headScale;
     if (hs) model.traverse((o) => o.isBone && o.name === 'Head' && o.scale.multiplyScalar(hs));
     {
@@ -1784,6 +1815,7 @@ export class GameScene {
         c.characterId = p.characterId;
         c.pid = p.id;
         this.chars.set(p.id, c);
+        c.group.userData.noSnowTree = true; // 겨울 눈은 캐릭터에 안 쌓임
         this.scene.add(c.group);
         c.fresh = true;
         this.attachModel(c);
@@ -2588,6 +2620,9 @@ export class GameScene {
         });
         const clapping = c.clap && !moving && !seated;
         const CL = this.clapTune ?? CLAP;
+        if (c.armFix && !c.armAxes && c.boneArms) c.armAxes = armAxesFor(c);
+        const AX = (i) => c.armAxes?.[i]?.x ?? X;
+        const AZ = (i) => c.armAxes?.[i]?.z ?? Z_AXIS;
         // 춤 (걷거나 앉으면 바로 멈춤)
         if (c.dance && (moving || seated)) {
           if (c.dance.clip) this.stopClipDance(c);
@@ -2608,13 +2643,13 @@ export class GameScene {
         c.boneArms?.forEach(({ b, rest }, i) => {
           if (dn) {
             // 팔: 앞뒤(x) + 옆으로 벌리기(out, 양수면 바깥으로)
-            b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, dn.armX[i]));
-            b.quaternion.multiply(q.setFromAxisAngle(Z_AXIS, (i === 0 ? 1 : -1) * -CL.side * dn.armOut[i]));
+            b.quaternion.copy(rest).multiply(q.setFromAxisAngle(AX(i), dn.armX[i]));
+            b.quaternion.multiply(q.setFromAxisAngle(AZ(i), (i === 0 ? 1 : -1) * -CL.side * dn.armOut[i]));
             return;
           }
           const a = moving ? Math.sin(w + (1 - i) * Math.PI) * 0.5 : clapping ? CL.x : 0;
-          b.quaternion.copy(rest).multiply(q.setFromAxisAngle(X, a));
-          if (clapping) b.quaternion.multiply(q.setFromAxisAngle(CL.axis === 'y' ? Y_AXIS : Z_AXIS, (i === 0 ? 1 : -1) * CL.side * (CL.z0 + CL.z1 * Math.abs(Math.sin(t * 13 + c.phase)))));
+          b.quaternion.copy(rest).multiply(q.setFromAxisAngle(AX(i), a));
+          if (clapping) b.quaternion.multiply(q.setFromAxisAngle(CL.axis === 'y' ? Y_AXIS : AZ(i), (i === 0 ? 1 : -1) * CL.side * (CL.z0 + CL.z1 * Math.abs(Math.sin(t * 13 + c.phase)))));
         });
         // 몸 전체: 좌우 흔들기·회전·통통 (모델 안쪽 묶음만 돌려서 바라보는 방향은 그대로)
         c.model.rotation.z = dn ? dn.sway : 0;
@@ -2817,6 +2852,21 @@ export class GameScene {
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const SIT_LIFT = 0.17; // 가구에 앉을 때 몸을 올리는 높이
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+// 보통 캐릭터의 팔 뼈 축 방향 (캐릭터 기준). 0 = LeftArm, 1 = RightArm
+const ARM_REF = [
+  { x: new THREE.Vector3(-0.72, -0.56, 0.4).normalize(), z: new THREE.Vector3(0.3, 0.25, 0.92).normalize() },
+  { x: new THREE.Vector3(-0.71, 0.59, -0.37).normalize(), z: new THREE.Vector3(-0.27, 0.24, 0.93).normalize() },
+];
+/** 비틀린 팔 뼈: 보통 캐릭터 축(ARM_REF)을 이 뼈의 기본 자세 기준 축으로 바꿔 둔다 */
+function armAxesFor(c) {
+  c.group.updateMatrixWorld(true);
+  const inv = c.group.getWorldQuaternion(new THREE.Quaternion()).invert();
+  return c.boneArms.map(({ b, rest }, i) => {
+    const mq = inv.clone().multiply(b.parent.getWorldQuaternion(new THREE.Quaternion())).multiply(rest).invert();
+    return { x: ARM_REF[i].x.clone().applyQuaternion(mq), z: ARM_REF[i].z.clone().applyQuaternion(mq) };
+  });
+}
+
 // 3D 모델 박수 자세 (팔 뼈 회전): x 앞으로 드는 각, axis·side 안쪽으로 모으는 축·방향, z0+z1·|sin| 손뼉 폭
 const CLAP = { x: 1.35, axis: 'z', side: -1, z0: 0.45, z1: 0.35 };
 // 춤 (3D 모델 뼈를 코드로 움직임, 외부 동작 파일 없이). 서버 room.js act_emote 의 종류와 같은 이름

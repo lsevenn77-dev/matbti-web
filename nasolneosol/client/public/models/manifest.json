@@ -38,7 +38,8 @@
   "c08": {
     "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/21eb1cc3-c3e3-4240-a67e-b0d0de0b7296.glb",
     "prevUrl": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/4e1926f9-4e6d-4077-bca3-d80daf4846be.glb",
-    "ktx2": true
+    "ktx2": true,
+    "armFix": true
   },
   "c09": {
     "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/3275d030-e8d0-4113-ac95-8379cc2d8b16.glb",

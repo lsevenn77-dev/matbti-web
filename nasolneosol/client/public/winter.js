@@ -72,7 +72,16 @@ export class Winter {
 
   /** 위를 향한 면을 하얗게 (지붕·나무·벤치·잔디). 캐릭터·눈 제외 표시가 있는 재질은 그대로 */
   patch(root) {
-    root.traverse((o) => {
+    const walk = (o) => {
+      if (o.userData?.noSnowTree) return; // 캐릭터 전체(모자·머리 장식 포함)는 건너뜀
+      for (const ch of o.children) walk(ch);
+      this.patchMesh(o);
+    };
+    walk(root);
+  }
+
+  patchMesh(o) {
+    {
       if (!o.isMesh || o.isSkinnedMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
@@ -120,7 +129,7 @@ export class Winter {
         m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : prevSrc) + '|snow';
         m.needsUpdate = true;
       }
-    });
+    }
   }
 
   // ── 내리는 눈 ──

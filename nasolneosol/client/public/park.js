@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { Winter, isWinter } from './winter.js?v=2';
+import { Winter, isWinter } from './winter.js?v=3';
 
 const MALE_IDS = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06'];
 const FEMALE_IDS = ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'];
@@ -171,6 +171,11 @@ export class ParkScene {
     for (let v = -40; v <= 40; v += 10) if (Math.abs(v) > 6) this.lampSpots.push({ x: 3.2, z: v }, { x: v, z: -3.2 });
     for (let a = 0; a < 8; a++) this.lampSpots.push({ x: Math.cos((a / 8) * Math.PI * 2 + 0.4) * 19, z: Math.sin((a / 8) * Math.PI * 2 + 0.4) * 19 });
     for (const l of this.lampSpots) this.obstacles.push({ x: l.x, z: l.z, r: 0.25 });
+    // 겨울 장식 자리 (크리스마스 트리 · 눈사람). 모델이 늦게 와도 충돌은 처음부터
+    this.xmasTreeSpots = isWinter() ? [{ x: -10.5, z: 6, rot: 0.6 }] : [];
+    this.snowmanSpots = isWinter() ? [{ x: 10.5, z: -6, rot: -0.9 }, { x: 6, z: 11.5, rot: 2.6 }] : [];
+    for (const t of this.xmasTreeSpots) this.obstacles.push({ x: t.x, z: t.z, r: 1.5 });
+    for (const t of this.snowmanSpots) this.obstacles.push({ x: t.x, z: t.z, r: 0.6 });
     this.planterSpots = [];
     for (let a = 0; a < 6; a++) this.planterSpots.push({ x: Math.cos((a / 6) * Math.PI * 2) * 6.5, z: Math.sin((a / 6) * Math.PI * 2) * 6.5, rot: a });
     this.rockSpots = [];
@@ -249,6 +254,13 @@ export class ParkScene {
         } catch {}
       }));
       this.placeProps();
+      // 겨울 장식은 다른 소품 배치를 늦추지 않게 나중에 따로
+      if (this.winter) {
+        await Promise.all(['xmas_tree', 'snowman'].map(async (id) => {
+          if (list[id]?.url) this.props[id] = await this.loader.loadAsync(list[id].url).catch(() => null);
+        }));
+        this.placeWinterDecor();
+      }
     } catch {}
     try {
       const files = (await this.opts.prefetchModels?.()) ?? {};
@@ -299,6 +311,15 @@ export class ParkScene {
     });
     this.scene.add(group);
     return group;
+  }
+
+  /** 겨울 장식 (크리스마스 트리 · 눈사람): 원래 색 그대로, 위에 눈 덮지 않음 */
+  placeWinterDecor() {
+    const P = this.props;
+    for (const [id, spots, size] of [['xmas_tree', this.xmasTreeSpots, 4.6], ['snowman', this.snowmanSpots, 1.7]]) {
+      const g = P[id] && this.instanced(id, spots ?? [], size, 'y');
+      g?.traverse((o) => o.material && (o.material.userData.noSnow = true));
+    }
   }
 
   placeProps() {
@@ -384,6 +405,7 @@ export class ParkScene {
     avatar.add(body, head);
     g.add(avatar, shadow, label);
     g.position.set(m.x, 0, m.z);
+    g.userData.noSnowTree = true; // 겨울 눈은 캐릭터에 안 쌓임
     this.scene.add(g);
     const p = { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, gender: m.gender, model: null, shadow, jy: 0, vy: 0, jumps: 0, spin: 0, faceY: m.face ?? 0, base: m.y ?? 0, tb: m.y ?? 0 };
     this.people.set(m.id, p);
