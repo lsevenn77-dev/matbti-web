@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=58-kcp1" />
+  <link rel="stylesheet" href="/style.css?v=59-kcp1" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body>
@@ -396,11 +396,6 @@
 
       <div id="dance-menu" class="dance-menu" hidden></div>
     </div>
-    <div id="rotate-hint" class="rotate-hint">
-      <div class="rot-icon">📱↻</div>
-      <p>폰을 <b>가로</b>로 돌려 줘</p>
-      <button class="btn primary" id="btn-landscape">가로 전체화면으로</button>
-    </div>
     <div id="toast" class="toast" hidden></div>
     <div id="caption" class="bcap" aria-live="polite"></div>
     <div id="intro-stage" class="intro-stage" hidden></div>
@@ -431,7 +426,13 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=92-kcp-signup"></script>
+  <script type="module" src="/app.js?v=93-kcp-signup"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
+  <!-- 폰은 가로로만: 게임·대기 공원에서 세로면 가로로 돌리라고 덮는다 -->
+  <div id="rotate-hint" class="rotate-hint">
+    <div class="rot-icon">📱↻</div>
+    <p>폰을 <b>가로</b>로 돌려 줘</p>
+    <button class="btn primary" id="btn-landscape">가로 전체화면으로</button>
+  </div>
 </body>
 </html>

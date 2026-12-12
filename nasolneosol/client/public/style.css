@@ -173,8 +173,16 @@ ol.rank { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
   .actions { right: calc(min(320px, 38vw) + 28px); bottom: 16px; flex-direction: row; }
   .actions .act { width: 60px; height: 60px; }
 }
-/* 폰 세로: 가로로 돌리라고 막지 않고 세로 화면 그대로 플레이한다 (가로로 돌리면 가로 배치) */
-.rotate-hint { display: none !important; }
+/* 폰은 가로로만: 게임 화면·대기 공원에서 세로로 들면 가로로 돌리라고 화면을 덮는다 */
+.rotate-hint { display: none; }
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 900px) {
+  body[data-screen="screen-game"] .rotate-hint, body.park-on .rotate-hint {
+    display: flex; position: fixed; inset: 0; z-index: 9999; background: rgba(246, 239, 228, .98);
+    flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+  .rot-icon { font-size: 54px; animation: rot-hint 1.6s ease-in-out infinite; }
+  .rotate-hint .btn { width: auto; padding: 12px 22px; }
+}
+@keyframes rot-hint { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
 @media (orientation: portrait) and (max-width: 760px) {
   /* 위: 장소 알약은 장소만 (좁아서 '나솔너솔'이 잘리던 것) */
   .loc-pill { padding: 6px 10px; font-size: 12px; gap: 6px; }

@@ -73,7 +73,10 @@ function show(id) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
   document.body.dataset.screen = id; // 상단 바·배경 표시 여부를 CSS 가 정한다
   // 3D 장면은 게임 화면에서만 그린다 (대기 화면 뒤에서 계속 그리면 매우 느려짐)
-  if (id === 'screen-game') st.scene?.resume();
+  if (id === 'screen-game') {
+    st.scene?.resume();
+    lockLandscape();
+  }
   else st.scene?.pause();
   if(id!==previousScreen) updatePresence();
   closeModals();
@@ -504,6 +507,8 @@ function startPark() {
   }
   park.on = true;
   park.arriving = false;
+  document.body.classList.add('park-on');
+  lockLandscape();
   $('#btn-park-bots').hidden = !st.info?.devTools;
   park.keys.clear();
   park.shift = false;
@@ -525,6 +530,7 @@ function startPark() {
 function stopPark() {
   if (!park.on) return;
   park.on = false;
+  document.body.classList.remove('park-on');
   park.arriving = false;
   park.scene?.stop();
   park.keys.clear();
@@ -2718,7 +2724,12 @@ addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyE') togglePose();
 });
 
-// ───────────── 가로 화면 (폰) ─────────────
+// ───────────── 가로 화면 (폰은 가로로만) ─────────────
+/** 홈 화면 앱·전체화면이면 가로로 고정 (일반 브라우저 탭은 안 되므로 세로면 안내 화면이 덮는다) */
+function lockLandscape() {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  screen.orientation?.lock?.('landscape').catch(() => {});
+}
 $('#btn-landscape').addEventListener('click', async () => {
   try {
     await document.documentElement.requestFullscreen?.();
