@@ -101,7 +101,7 @@ test('프리미엄 이용권: 30일 동안 입장 무제한(무료 입장은 아
   const t0 = Date.parse('2026-12-01T10:00:00+09:00');
   const DAY = 24 * 3600 * 1000;
   const u = { id: 'p' };
-  consumeEntry(u, t0); // 오늘 무료 사용
+  for (let i = 0; i < 3; i++) consumeEntry(u, t0); // 오늘 무료 3회 다 씀
   assert.equal(entryStatus(u, t0).total, 0);
   grantProduct(u, 'premium30', t0);
   const s = entryStatus(u, t0);
@@ -116,7 +116,7 @@ test('프리미엄 이용권: 30일 동안 입장 무제한(무료 입장은 아
   grantProduct(u, 'premium30', t0 + 10 * DAY); // 기간 중에 다시 사면 이어서
   assert.equal(u.wallet.premiumUntil, t0 + 60 * DAY);
   assert.equal(entryStatus(u, t0 + 61 * DAY).premium, false); // 끝나면 원래대로
-  assert.equal(entryStatus(u, t0 + 61 * DAY).total, 1);
+  assert.equal(entryStatus(u, t0 + 61 * DAY).total, 3);
 });
 
 test('HTTP: 프리미엄 이용권 모의 구매 → 지갑에 무제한 표시', async () => {

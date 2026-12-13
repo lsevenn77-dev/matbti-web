@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { createServer } from '../server/index.js';
-import { entryStatus } from '../server/wallet.js';
+import { entryStatus, FREE_PER_DAY } from '../server/wallet.js';
 
 test(
   '작업 프로세스 장애 시 해당 서버 입장만 차단하고 입장권을 1회 복원한다',
@@ -74,12 +74,12 @@ test(
       }
       for (const c of clients) c.ws.send(JSON.stringify({ t: 'queue.join', serverId: c.id }));
       await until(() => [...app.rooms.values()].filter((e) => e.opened).length === 2);
-      assert(clients.every((c) => entryStatus(c.user).total === 0));
+      assert(clients.every((c) => entryStatus(c.user).total === FREE_PER_DAY - 1));
       const [bad, good] = ['1', '2'].map((id) => [...app.rooms.values()].find((e) => e.serverId === id));
       bad.worker.proc.kill();
       await until(() => app.rooms.size === 1);
       assert([...app.rooms.values()][0] === good && good.worker.ready);
-      assert(clients.every((c) => entryStatus(c.user).total === (c.id === '1' ? 1 : 0)));
+      assert(clients.every((c) => entryStatus(c.user).total === (c.id === '1' ? FREE_PER_DAY : FREE_PER_DAY - 1)));
       assert.equal((await api('capacity', '1')).status, 'FULL');
       assert.equal((await api('capacity', '2')).playing, 12);
       await until(
@@ -92,7 +92,7 @@ test(
       clients[0].ws.send(JSON.stringify({ t: 'queue.join', serverId: '1' }));
       await until(async () => (await api('capacity', '1')).queued === 1);
       await until(async () => (await api('capacity', '1')).queued === 0);
-      assert.equal(entryStatus(clients[0].user).total, 1);
+      assert.equal(entryStatus(clients[0].user).total, FREE_PER_DAY);
     } finally {
       for (const c of clients) c.ws.terminate();
       app.close();

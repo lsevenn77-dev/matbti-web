@@ -59,12 +59,12 @@ test('가입: 나이 조건 검사 (비우면 40 = 상관없음)', () => {
   assert.throws(() => validateProfile({ ...base, ageDown: -1 }, { minAge: 19 }));
 });
 
-test('입장권: 하루 무료 1회 → 월정액 3회 → 회차권, 한국 자정에 초기화', async () => {
+test('입장권: 하루 무료 3회 → 월정액 3회 → 회차권, 한국 자정에 초기화', async () => {
   const { entryStatus, consumeEntry, grantProduct, kstDay } = await import('../server/wallet.js');
   const u = { id: 'x' };
   const t0 = Date.parse('2026-11-26T10:00:00+09:00');
-  assert.equal(entryStatus(u, t0).total, 1);
-  assert.equal(consumeEntry(u, t0), 'free');
+  assert.equal(entryStatus(u, t0).total, 3);
+  for (let i = 0; i < 3; i++) assert.equal(consumeEntry(u, t0), 'free');
   assert.equal(consumeEntry(u, t0), null);
   grantProduct(u, 't5', t0);
   grantProduct(u, 'sub30', t0);
@@ -75,7 +75,7 @@ test('입장권: 하루 무료 1회 → 월정액 3회 → 회차권, 한국 자
   // 다음날 (한국 시간 자정 지나서)
   const t1 = Date.parse('2026-11-27T00:05:00+09:00');
   assert.notEqual(kstDay(t0), kstDay(t1));
-  assert.equal(entryStatus(u, t1).total, 1 + 3 + 4);
+  assert.equal(entryStatus(u, t1).total, 3 + 3 + 4);
   // 월정액 30일 뒤 만료, 다시 사면 이어서 연장
   const t31 = t0 + 31 * 86400_000;
   assert.equal(entryStatus(u, t31).subActive, false);

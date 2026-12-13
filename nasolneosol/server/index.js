@@ -1394,7 +1394,7 @@ export function createServer(opts = {}) {
         const item = shopItem(body.product);
         const prod = item ?? PRODUCTS[body.product];
         if (!prod) return json(res, 400, { error: '알 수 없는 상품' });
-        if (!item && !prod.onSale) return json(res, 410, { error: '입장권 판매는 끝났어. 하루 무료 입장과 광고 입장을 이용해 줘' });
+        if (!item && !prod.onSale) return json(res, 410, { error: '입장권 판매는 끝났어. 하루 무료 입장을 이용해 줘' });
         if (item && owns(u, item.kind, item.key)) return json(res, 409, { error: '이미 갖고 있어' });
         const realPay = !!(pay.clientKey && pay.secretKey);
         if (!realPay && !devTools) return json(res, 503, { error: '결제 준비 중이야' });

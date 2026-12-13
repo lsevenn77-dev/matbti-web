@@ -1775,10 +1775,10 @@ function renderWallet() {
   const w = st.me?.wallet;
   if (!w) return;
   $('#wallet-sum').textContent = w.premium ? '👑 프리미엄 · 무제한 입장' : `오늘 ${w.total}회 입장 가능`;
-  const adGot = (w.adPerDay ?? 3) - (w.adCanWatch ?? 0);
+  const adGot = (w.adPerDay ?? 0) - (w.adCanWatch ?? 0);
   const parts = w.premium
-    ? [`프리미엄 이용권 ${new Date(w.premiumUntil).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}까지 · 광고 없이 입장 무제한`]
-    : [`무료 ${w.free}/1`, `광고 입장 ${w.ad ?? 0}회 (오늘 ${adGot}/${w.adPerDay ?? 3} 받음)`];
+    ? [`프리미엄 이용권 ${new Date(w.premiumUntil).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}까지 · 입장 무제한`]
+    : [`오늘 무료 ${w.free}/${w.freePerDay ?? 3}`, ...(w.adPerDay ? [`광고 입장 ${w.ad ?? 0}회 (오늘 ${adGot}/${w.adPerDay} 받음)`] : [])];
   if (w.subActive) parts.push(`월정액 오늘 ${w.subLeft}/3 (${new Date(w.subUntil).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}까지)`);
   if (w.tickets) parts.push(`남은 입장권 ${w.tickets}장`);
   $('#wallet-detail').textContent = parts.join(' · ') + (w.premium ? '' : ' · 방이 시작될 때 1회 사용');
@@ -1810,7 +1810,7 @@ function renderAdButton() {
     $('#shop').before(b);
     b.addEventListener('click', watchAd);
   }
-  b.hidden = !!w?.premium; // 프리미엄: 광고 없이 무제한 입장
+  b.hidden = !!w?.premium || !w?.adPerDay; // 프리미엄이거나 광고 입장을 꺼 두면 숨김
   const left = w?.adCanWatch ?? 0;
   b.disabled = !left;
   b.innerHTML = left
@@ -2072,7 +2072,7 @@ function renderShop() {
     const head = (x, extra = '') => `<div class="ss-head"><span class="ss-ico">${SHOP_ICONS[x.icon]}</span><b>${x.title}</b><span class="ss-desc">${x.desc}</span>${extra}<button type="button" class="ss-more" data-v="${x.id}">전체 보기 ›</button></div>`;
     main.innerHTML = `
       ${prem ? `<div class="shop-banner">
-        <div class="sb-l"><span class="sb-tag">프리미엄 이용권</span><b>더 특별한 경험을 즐기세요!</b><span class="sb-checks"><span>광고 제거</span><span>무제한 입장</span></span></div>
+        <div class="sb-l"><span class="sb-tag">프리미엄 이용권</span><b>더 특별한 경험을 즐기세요!</b><span class="sb-checks"><span>무제한 입장</span></span></div>
         <span class="sb-art">${CROWN_ART}</span>
         <div class="sb-r">${w.premium
           ? `<span class="sb-on">이용 중</span><small>${mdDate(w.premiumUntil)}까지</small><button type="button" class="sb-btn" data-premium>30일 연장 ›</button>`
@@ -2175,7 +2175,7 @@ async function buyItem(kind, id) {
     try {
       const j = await api('/api/pay/mock', { orderId: o.orderId });
       st.me = j.me;
-      msg.textContent = `✅ (모의) 결제 완료! ${kind === 'premium' ? `프리미엄 이용권이 시작됐어. ${mdDate(st.me.wallet.premiumUntil)}까지 광고 없이 무제한 입장이야.` : kind === 'dance' ? '게임에서 춤 버튼으로 출 수 있어.' : kind === 'move' ? '대기 공원에서 바로 쓸 수 있어.' : '"장착하기"를 누르면 다음 게임부터 보여.'}`;
+      msg.textContent = `✅ (모의) 결제 완료! ${kind === 'premium' ? `프리미엄 이용권이 시작됐어. ${mdDate(st.me.wallet.premiumUntil)}까지 무제한 입장이야.` : kind === 'dance' ? '게임에서 춤 버튼으로 출 수 있어.' : kind === 'move' ? '대기 공원에서 바로 쓸 수 있어.' : '"장착하기"를 누르면 다음 게임부터 보여.'}`;
       renderShop();
       renderWallet();
     } catch (err) {

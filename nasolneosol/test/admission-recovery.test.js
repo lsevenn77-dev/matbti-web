@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createServer } from '../server/index.js';
 import { FileStore } from '../server/store.js';
-import { consumeEntry, entryStatus } from '../server/wallet.js';
+import { consumeEntry, entryStatus, FREE_PER_DAY } from '../server/wallet.js';
 
 test('interrupted admissions are reconciled once across two restarts', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nasol-reconcile-'));
@@ -23,8 +23,8 @@ test('interrupted admissions are reconciled once across two restarts', (t) => {
       env: { DATA_DIR: dir, CAPACITY_MANAGED: '1', GAME_WORKER_1: '', GAME_WORKER_2: '' }
     });
     try {
-      assert.equal(entryStatus(app.store.get(users[0])).total, 1);
-      assert.equal(entryStatus(app.store.get(users[1])).total, 0);
+      assert.equal(entryStatus(app.store.get(users[0])).total, FREE_PER_DAY);
+      assert.equal(entryStatus(app.store.get(users[1])).total, FREE_PER_DAY - 1);
       assert(users.every((id) => !app.store.get(id).pendingGameEntry));
     } finally {
       app.close();

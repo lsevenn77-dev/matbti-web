@@ -1,9 +1,9 @@
 // 입장
 // - 프리미엄 이용권(30일, 자동 결제 없음): 기간 중에는 광고 없이 입장 무제한 (무료 입장도 아끼지 않고 그대로 둔다)
-// - 하루 1회 무료 (한국 시간 자정에 초기화)
-// - 보상형 광고: 광고를 끝까지 보면 1회 더, 하루 최대 3회 (자정에 초기화, 쓰지 않으면 사라짐)
+// - 하루 3회 무료 (한국 시간 자정에 초기화)
+// - 보상형 광고 입장: 광고 승인이 안 나서 꺼 둠 (AD_PER_DAY = 0). 승인되면 숫자만 올리면 다시 켜진다
 // - (판매 종료) 월정액·회차권: 이미 산 사람은 남은 만큼 그대로 쓴다
-// 사용 순서: 오늘 무료 → 월정액 → 회차권 → 광고 입장. 방이 실제로 시작될 때 1회 쓴다 (대기만 하다 취소하면 안 씀).
+// 사용 순서: 오늘 무료 → 월정액 → 회차권 → 광고 입장(꺼 둠). 방이 실제로 시작될 때 1회 쓴다 (대기만 하다 취소하면 안 씀).
 
 // 입장권 판매는 끝났다 (onSale: false). 기존 주문·환불 계산을 위해 정의는 남긴다
 export const PRODUCTS = {
@@ -13,8 +13,8 @@ export const PRODUCTS = {
   // 판매 중: 프리미엄 이용권. 매달 자동 결제는 나이스페이 빌링 계약 후 (지금은 30일권을 다시 사면 기간이 이어진다)
   premium30: { id: 'premium30', name: '프리미엄 이용권 30일', krw: 4900, premiumDays: 30, onSale: true },
 };
-export const FREE_PER_DAY = 1;
-export const AD_PER_DAY = 3;
+export const FREE_PER_DAY = 3;
+export const AD_PER_DAY = 0; // 광고 입장 꺼 둠 (광고 승인 전)
 export const SUB_PER_DAY = 3;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -45,7 +45,7 @@ export function entryStatus(user, now = Date.now()) {
   const premium = w.premiumUntil > now;
   const total = free + subLeft + w.tickets + ad;
   // 프리미엄: 입장 무제한 (JSON 으로 보내므로 Infinity 대신 unlimited 표시)
-  return { free, subLeft, subActive, subUntil: w.subUntil, tickets: w.tickets, ad, adCanWatch, adPerDay: AD_PER_DAY, premium, premiumUntil: w.premiumUntil, unlimited: premium, total: premium ? Math.max(total, 1) : total };
+  return { free, subLeft, subActive, subUntil: w.subUntil, tickets: w.tickets, ad, adCanWatch, adPerDay: AD_PER_DAY, freePerDay: FREE_PER_DAY, premium, premiumUntil: w.premiumUntil, unlimited: premium, total: premium ? Math.max(total, 1) : total };
 }
 
 export function canEnter(user, now = Date.now()) {

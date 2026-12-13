@@ -37,7 +37,7 @@ test('지표: 입장권 없이 대기열에 들어가려 하면 벽으로 기록
   const port = await app.listen(0);
   try {
     const u = app.store.createUser({ birthDate: '1995-06-15', gender: 'male', age: 30, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
-    u.wallet = { tickets: 0, subUntil: 0, freeDay: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), freeUsed: 1, subDay: null, subUsed: 0 };
+    u.wallet = { tickets: 0, subUntil: 0, freeDay: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), freeUsed: 3, subDay: null, subUsed: 0 };
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     await new Promise((r) => ws.on('open', r));
     ws.send(JSON.stringify({ t: 'hello', token: u.token }));
