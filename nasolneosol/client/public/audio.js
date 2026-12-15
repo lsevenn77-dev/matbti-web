@@ -47,8 +47,18 @@ export class AudioDirector {
     try { const v = parseFloat(localStorage.getItem('nsns-volume')); if (v > 0.05 && v <= 1) this.volume = v; } catch {}
     this.duck = 1;
     this.files = {};
-    fetch('/audio/tracks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).then((j) => {
+    // 대기 화면 노래 고르기: tracks.json 의 songs 중 실제 파일이 있는 것만 보여 준다
+    this.songs = [];
+    this.songId = null;
+    try { this.songId = localStorage.getItem('nsns-song'); } catch {}
+    this.onSongs = null;
+    fetch('/audio/tracks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).then(async (j) => {
       this.files = j || {};
+      const list = Array.isArray(this.files.songs) ? this.files.songs : [];
+      const ok = await Promise.all(list.map((x) => fetch(x.url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false)));
+      this.songs = list.filter((_, i) => ok[i]);
+      if (!this.songs.some((x) => x.id === this.songId)) this.songId = this.songs[0]?.id ?? null;
+      this.onSongs?.(this.songs, this.songId);
       if (this.ctx && this.mood) this.applyMood(this.mood); // 파일 목록이 늦게 와도 반영
     }).catch(() => {});
     // 브라우저 정책: 사용자가 한 번 눌러야 소리를 낼 수 있다
@@ -109,6 +119,24 @@ export class AudioDirector {
     if (this.ctx && !this.muted) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
   }
 
+  /** 대기 화면 배경음악 바꾸기 (선택은 기억한다) */
+  setSong(id) {
+    if (!this.songs.some((x) => x.id === id)) return;
+    this.songId = id;
+    try { localStorage.setItem('nsns-song', id); } catch {}
+    if (this.ctx && this.mood) this.applyMood(this.mood);
+  }
+
+  /** 분위기에 맞는 음원 파일 (대기 화면은 고른 노래) */
+  fileFor(mood) {
+    if (mood === 'waiting') {
+      const song = this.songs.find((x) => x.id === this.songId);
+      if (song) return { ...song, key: `waiting:${song.id}` };
+    }
+    const f = this.files[mood];
+    return f && !Array.isArray(f) ? { ...(typeof f === 'string' ? { url: f } : f), key: mood } : null;
+  }
+
   /** 상태 반영: 분위기와 말하는 사람 여부 */
   update(view) {
     const mood = moodFor(view);
@@ -125,17 +153,17 @@ export class AudioDirector {
     this.m = m;
     this.step = 0;
     // 음원 파일이 있으면 합성 음악 대신 재생
-    const file = this.files[mood];
-    if (this.fileEl && this.fileEl.dataset.mood !== mood) {
+    const file = this.fileFor(mood);
+    if (this.fileEl && this.fileEl.dataset.key !== file?.key) {
       const old = this.fileEl;
       this.fileEl = null;
       this.fade(old, 0, 1.2, () => old.pause());
     }
     if (file && !this.fileEl) {
-      const el = new Audio(file.url ?? file);
+      const el = new Audio(file.url);
       el.loop = true;
       el.crossOrigin = 'anonymous';
-      el.dataset.mood = mood;
+      el.dataset.key = file.key;
       el.volume = 0;
       // 음소거(master)가 음원 파일에도 적용되도록 WebAudio 로 연결 (같은 출처 파일)
       try {

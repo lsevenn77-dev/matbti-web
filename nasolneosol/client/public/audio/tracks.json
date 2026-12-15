@@ -1,3 +1,20 @@
 {
-  "waiting": { "url": "/audio/waiting.mp3", "volume": 0.55 }
+  "waiting": {
+    "url": "/audio/waiting.mp3",
+    "volume": 0.55
+  },
+  "songs": [
+    {
+      "id": "theme",
+      "title": "나솔너솔 테마",
+      "url": "/audio/waiting.mp3",
+      "volume": 0.55
+    },
+    {
+      "id": "dooli",
+      "title": "올해는 둘이둘이 · 인아",
+      "url": "/audio/dooli.mp3",
+      "volume": 0.55
+    }
+  ]
 }

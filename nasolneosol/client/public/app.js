@@ -1,6 +1,6 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=54';
-import { AudioDirector } from './audio.js?v=29';
+import { AudioDirector } from './audio.js?v=30';
 import { VoiceClient } from './voice.js?v=4';
 import { ParkScene } from './park.js?v=18';
 
@@ -2393,6 +2393,18 @@ $('#vol').addEventListener('input', (e) => {
   renderSoundBtn();
 });
 renderSoundBtn();
+// 대기 화면 배경음악 고르기 (파일이 2곡 이상 있을 때만 보인다)
+audio.onSongs = (songs, cur) => {
+  const sel = $('#song-sel');
+  sel.innerHTML = songs.map((x) => `<option value="${x.id}">🎵 ${x.title}</option>`).join('');
+  sel.value = cur ?? '';
+  sel.hidden = songs.length < 2;
+};
+$('#song-sel').addEventListener('change', (e) => {
+  audio.setSong(e.target.value);
+  audio.start();
+  if (audio.muted || audio.volume === 0) { if (audio.volume === 0) audio.setVolume(0.6); audio.setMuted(false); renderSoundBtn(); }
+});
 
 function onState(v) {
   // 대기 드라이브 중에 방이 열리면: 도착 장면을 먼저 보여 주고 게임으로
