@@ -914,6 +914,7 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .shop-msg { min-height: 1.2em; margin: 0 2px; color: var(--plum); font-weight: 700; }
 /* 오른쪽 상품 목록 */
 .shop-main { min-width: 0; overflow-y: auto; max-height: calc(92vh - 170px); padding: 2px 4px 4px 2px; display: flex; flex-direction: column; gap: 12px; }
+.shop-main > * { flex-shrink: 0; } /* 상품이 많아도 배너·섹션이 눌려 잘리지 않게 (스크롤로 본다) */
 .shop-banner { position: relative; display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 20px; color: #fff; overflow: hidden;
   background: radial-gradient(circle at 70% 30%, rgba(255, 255, 255, .18), transparent 40%), linear-gradient(110deg, #6d3fd6 0%, #9b4fd8 55%, #e0569a 100%); box-shadow: 0 8px 20px rgba(109, 63, 214, .25); }
 .sb-l { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
