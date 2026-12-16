@@ -6,7 +6,7 @@ import { createServer } from '../server/index.js';
 const KEY = 'test-admin-key-0123456789abcdef';
 
 async function setup(env = { ADMIN_KEY: KEY }) {
-  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0', ...env } });
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0', ...env, SOCIAL_FEATURES: '1' } });
   const port = await app.listen(0);
   const base = `http://127.0.0.1:${port}`;
   const mk = (gender, age) => app.store.createUser({ birthDate: '1995-06-15', gender, age, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });

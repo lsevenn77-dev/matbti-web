@@ -20,7 +20,8 @@ test('파일 저장소 복원 후 두 서버가 같은 대화 기록과 서로 �
         GAME_SERVERS: '1,2',
         GAME_WORKER_1: 'local',
         GAME_WORKER_2: 'local',
-        DEV_TOOLS: '0'
+        DEV_TOOLS: '0',
+        SOCIAL_FEATURES: '1'
       }
     });
     const port = await app.listen(0, '127.0.0.1');

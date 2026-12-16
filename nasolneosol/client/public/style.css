@@ -1086,3 +1086,8 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
   .park-pick { bottom: 118px; }
   .park-charge { bottom: 118px; }
 }
+
+/* 친구·게임 밖 메시지·동반 입장 꺼 둠 (서버 info.social 이 false 일 때) */
+body.no-social .tb-nav [data-tab="friends"], body.no-social .tb-nav [data-tab="messages"],
+body.no-social #friends-card, body.no-social .party-note, body.no-social #party-bar,
+body.no-social #party-invite, body.no-social #modal-party, body.no-social #btn-set-handle { display: none !important; }

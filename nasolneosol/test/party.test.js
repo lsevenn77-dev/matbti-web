@@ -38,7 +38,7 @@ test('일행 중 한 명이라도 나이 조건이 안 맞으면 일행 전체�
 });
 
 test('WS: 동반 입장한 두 사람은 봇을 채워 시작한 같은 방에 들어간다', async () => {
-  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '1' } });
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '1', SOCIAL_FEATURES: '1' } });
   const port = await app.listen(0);
   const mk = (gender, age) => app.store.createUser({ birthDate: '1995-06-15', gender, age, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
   const a = mk('male', 30);
@@ -81,7 +81,7 @@ test('WS: 동반 입장한 두 사람은 봇을 채워 시작한 같은 방에 �
 });
 
 test('WS: 같은 성별 친구 초대 → 수락 → 함께 대기 → 한 명이 취소하면 둘 다 빠짐', async () => {
-  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0' } });
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0', SOCIAL_FEATURES: '1' } });
   const port = await app.listen(0);
   const mk = (gender, age) => app.store.createUser({ birthDate: '1995-06-15', gender, age, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
   const a = mk('male', 30);

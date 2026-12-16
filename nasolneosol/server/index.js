@@ -52,6 +52,8 @@ export function createServer(opts = {}) {
   const env = { ...process.env, ...opts.env };
   const timeScale = Number(env.TIME_SCALE || 1);
   const devTools = env.DEV_TOOLS === '1';
+  // 친구·게임 밖 메시지·동반 입장: 결제 심사(커뮤니티·메시지 기능 없음) 때문에 꺼 둔다. SOCIAL_FEATURES=1 이면 다시 켜진다
+  const socialOn = env.SOCIAL_FEATURES === '1';
   const config = makeConfig(PRESETS[env.PRESET] ?? {}, env.VOTER ? { firstVote: { voterGender: env.VOTER } } : {}, opts.config ?? {});
   const store = new FileStore(opts.dataDir === null ? null : path.resolve(env.DATA_DIR || path.join(ROOT, 'data')));
   const voice = new MockVoiceAdapter({ log: env.VOICE_LOG === '1' });
@@ -1276,6 +1278,8 @@ export function createServer(opts = {}) {
         if (!u) return json(res, 401, { error: '로그인이 필요하다' });
         try {
           if (p === '/api/social' && req.method === 'GET') return json(res, 200, socialSummary(u.id));
+          // 친구·게임 밖 메시지는 종료 (결제 심사: 커뮤니티·메시지 기능 없음). 매칭된 두 사람은 게임 안 '연락처 교환 타임'에서만 대화한다
+          if (!socialOn && (p.startsWith('/api/friends') || p === '/api/messages')) return json(res, 410, { error: '친구·메시지 기능은 종료됐어.' });
           if (req.method === 'GET' && p === '/api/messages') {
             const other = String(url.searchParams.get('with') ?? '');
             const peer = personCard(u.id, other);
@@ -1477,6 +1481,7 @@ export function createServer(opts = {}) {
             kakao: !!(social.kakaoRestKey && social.kakaoAppId),
             apple: social.appleAudiences[0] ?? null,
           },
+          social: socialOn,
           pay: { nice: !!(pay.clientKey && pay.secretKey), mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
           styles: { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS },
           shop: catalog(),
@@ -1605,6 +1610,7 @@ export function createServer(opts = {}) {
       if (msg.t === 'park.block') return park.block(user.id, msg.on);
       if (msg.t === 'party.invite' || msg.t === 'party.respond' || msg.t === 'party.leave') {
         try {
+          if (msg.t === 'party.invite' && !socialOn) throw new PartyError('친구와 함께 입장 기능은 종료됐어.'); // 친구 기능 종료
           if (msg.t === 'party.invite') partyInvite(user.id, String(msg.to ?? ''));
           if (msg.t === 'party.respond') partyRespond(user.id, !!msg.accept);
           if (msg.t === 'party.leave') leaveParty(user.id);

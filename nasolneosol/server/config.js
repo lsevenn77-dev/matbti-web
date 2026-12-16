@@ -58,7 +58,7 @@ export const DEFAULT_CONFIG = {
     date4: 360, //              4차 데이트 6분
     finalChoice: 180, //        최종 선택
     result: 60, //              결과 확인
-    contact: 120, //            연락처 교환 동의 (기능 사용 시)
+    contact: 180, //            연락처 교환 타임 (커플끼리 따로 대화 + 연락처 교환 동의)
   },
 
   // 자기소개
@@ -119,7 +119,7 @@ export const DEFAULT_CONFIG = {
   },
 
   // 연락처 교환 (결정 대기 9번) — 미채택. 켜면 양쪽 별도 동의 시에만 공개하는 추천안으로 동작
-  contactExchange: { enabled: false },
+  contactExchange: { enabled: true }, // 연락처 교환 타임: 매칭된 두 사람만 따로 떨어진 장소에서 대화하고, 둘 다 동의하면 연락처를 보여 준다
 
   // 음성 [확정] 자기소개(발표자 1명 송출) · 데이트(같은 그룹끼리)만. 그 외 단계는 텍스트.
   // 이 값을 바꿔 숙소 음성을 켜는 설정은 일부러 두지 않는다.

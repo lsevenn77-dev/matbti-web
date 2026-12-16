@@ -1,5 +1,5 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=54';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=55';
 import { AudioDirector } from './audio.js?v=30';
 import { VoiceClient } from './voice.js?v=4';
 import { ParkScene } from './park.js?v=18';
@@ -20,7 +20,7 @@ const PHASE_NAMES = {
   date4: '4차 랜덤 데이트',
   finalChoice: '최종 선택',
   result: '결과 발표',
-  contact: '연락처 교환',
+  contact: '연락처 교환 타임',
   ended: '회차 종료',
 };
 const G = { male: '남자', female: '여자' };
@@ -87,6 +87,7 @@ async function boot() {
   registerSW();
   setupInstall();
   st.info = await fetch('/api/info', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).catch(() => null);
+  document.body.classList.toggle('no-social', !st.info?.social); // 친구·메시지 기능 (결제 심사로 꺼 둠)
   initSocial();
   // 카카오 로그인·결제에서 돌아온 경우
   const qs = new URLSearchParams(location.search);
@@ -357,7 +358,7 @@ $('#btn-signup-back').addEventListener('click', () => {
 $('#signup-form').addEventListener('input', saveDraft);
 
 // 아이디: 입력하는 동안 쓸 수 있는지 바로 알려 준다
-const HANDLE_HINT = '친구가 이 아이디로 나를 찾아 친구 신청을 해. 게임 안에서는 보이지 않아.';
+const HANDLE_HINT = '나만의 아이디야. 게임 안에서는 보이지 않아.';
 function setHandleHint(text, state) {
   const el = $('#handle-hint');
   el.textContent = text || HANDLE_HINT;
@@ -1144,8 +1145,11 @@ function renderSocial() {
         `<span class="st">${dateLabel(c.at)} 함께함</span>`)).join('')
       : '<p class="empty">아직 함께한 사람이 없어. 게임을 한 판 하면 여기에 나와.</p>';
   } else if (soc.mode === 'matches') {
-    html = `<p class="hint">서로를 최종 선택한 상대야. 게임 밖 1:1 대화를 이어갈 수 있어. 나솔너솔은 연락처를 제공하거나 교환을 중개하지 않으니, 개인정보 공유는 신중하게 직접 판단해 줘.</p>` + (d.matches.length
-      ? d.matches.map((c) => personRow(c, `<button type="button" class="pill-btn pk" data-act="chat">대화하기</button>`, `<span class="tag pk">매칭 성공 💗</span> <span class="st">${dateLabel(c.at)} 게임</span>`)).join('')
+    const social = !!st.info?.social;
+    html = (social
+      ? `<p class="hint">서로를 최종 선택한 상대야. 게임 밖 1:1 대화를 이어갈 수 있어. 나솔너솔은 연락처를 제공하거나 교환을 중개하지 않으니, 개인정보 공유는 신중하게 직접 판단해 줘.</p>`
+      : `<p class="hint">서로를 최종 선택한 상대야. 게임 안 '연락처 교환 타임'에서 둘 다 동의했다면 그때 받은 연락 수단으로 이어가 줘. 게임 밖 메시지 기능은 없어.</p>`) + (d.matches.length
+      ? d.matches.map((c) => personRow(c, social ? `<button type="button" class="pill-btn pk" data-act="chat">대화하기</button>` : '<button type="button" class="ic sm" data-act="report" aria-label="신고" title="신고">🚨</button>', `<span class="tag pk">매칭 성공 💗</span> <span class="st">${dateLabel(c.at)} 게임</span>`)).join('')
       : '<p class="empty">아직 매칭된 인연이 없어. 최종 선택에서 서로를 고르면 여기에 나와.</p>');
   } else if (soc.mode === 'messages') {
     html = d.threads.length
@@ -1479,7 +1483,7 @@ function toastAny(t) {
 $('#btn-delete-account').addEventListener('click', async () => {
   const w = st.me?.wallet;
   const paid = w ? (w.tickets > 0 ? `\n· 남은 유료 입장권 ${w.tickets}장` : '') + (w.subActive ? '\n· 남은 월정액 기간' : '') + (w.premium ? '\n· 남은 프리미엄 이용권 기간' : '') : '';
-  const msg = `정말 탈퇴할까?\n\n지워지는 것: 프로필·사진, 친구, 1:1 대화, 함께한 기록, 계정 연결${paid ? `\n\n⚠️ 아래 남은 이용권도 사라져. 환불을 원하면 탈퇴 전에 고객센터로 먼저 요청해 줘.${paid}` : ''}\n\n결제 기록은 법에 따라 5년 동안 따로 보관돼.\n\n탈퇴하려면 "탈퇴"라고 입력해 줘.`;
+  const msg = `정말 탈퇴할까?\n\n지워지는 것: 프로필·사진, 함께한 기록, 계정 연결${paid ? `\n\n⚠️ 아래 남은 이용권도 사라져. 환불을 원하면 탈퇴 전에 고객센터로 먼저 요청해 줘.${paid}` : ''}\n\n결제 기록은 법에 따라 5년 동안 따로 보관돼.\n\n탈퇴하려면 "탈퇴"라고 입력해 줘.`;
   const v = prompt(msg);
   if (v === null) return;
   if (v.trim() !== '탈퇴') return toastLobby('입력이 달라서 취소했어');
@@ -2076,7 +2080,7 @@ function renderShop() {
         <span class="sb-art">${CROWN_ART}</span>
         <div class="sb-r">${w.premium
           ? `<span class="sb-on">이용 중</span><small>${mdDate(w.premiumUntil)}까지</small><button type="button" class="sb-btn" data-premium>30일 연장 ›</button>`
-          : `<span class="sb-price">월 ${won(prem.krw)}</span><small>30일 · 자동 결제 없음</small><button type="button" class="sb-btn" data-premium>구매하기 ›</button>`}</div>
+          : `<span class="sb-price">${won(prem.krw)}</span><small>30일 이용권 · 1회 결제 (자동 결제 없음)</small><button type="button" class="sb-btn" data-premium>구매하기 ›</button>`}</div>
       </div>` : ''}
       ${SHOP_SECTIONS.map((x) => {
         if (x.id === 'dance' || x.id === 'move') {
@@ -2513,6 +2517,7 @@ function phaseToast(v) {
   if (v.phase === 'minigame' && v.minigame?.type === 'treasure') {
     return `🔍 데이트권 보물찾기! 마을 어딘가 희미하게 반짝이는 곳 위에 서면 데이트권을 얻어. (${G[v.me.gender]} ${v.minigame.total}장 · 3차 데이트 상대를 지목할 수 있어)`;
   }
+  if (v.phase === 'contact') return v.result?.matchedWith ? `📱 연락처 교환 타임! ${name(v.result.matchedWith)}과(와) 둘만 따로 떨어진 곳에서 대화해 봐. 둘 다 동의하면 연락처가 보여.` : '📱 커플들의 연락처 교환 타임이야. 마당에서 잠깐 기다려 줘.';
   if (v.myDate) return `${PHASE_NAMES[v.phase]} 시작! 같은 그룹끼리만 음성이 연결돼${realVoice() ? '.' : ' (모의).'}`;
   if (v.phase === 'date3Pick') return '3차 데이트 상대 지목! 데이트권을 찾은 순서대로 이성 한 명을 1:1로 지목해.';
   if (/^date\d$/.test(v.phase)) return '이번 데이트에는 참여하지 않아. 숙소에서 텍스트로 대화하거나 밖으로 나가 돌아다녀도 돼.';
@@ -3060,7 +3065,7 @@ function renderContact() {
   if (c.status === 'notShared') return '<p class="muted">두 사람 모두 동의하지 않아 연락처는 공개되지 않았어.</p>';
   if (c.responded) return '<p class="muted">상대의 응답을 기다리는 중…</p>';
   if (v.phase !== 'contact') return '';
-  return `<p>연락처를 교환할까? 두 사람 모두 동의해야만 서로에게 보여.</p>
+  return `<p>📱 <b>연락처 교환 타임</b> · 둘만 따로 떨어진 곳에서 이야기해 봐. 연락처를 교환할까? 두 사람 모두 동의해야만 서로에게 보여.</p>
     <input id="contact-input" maxlength="60" placeholder="공유할 연락 수단 (예: 오픈채팅 링크)" style="width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);font-size:16px" />
     <div class="row"><button class="btn primary" id="btn-contact-yes">동의하고 공유</button><button class="btn" id="btn-contact-no">공유 안 함</button></div>`;
 }

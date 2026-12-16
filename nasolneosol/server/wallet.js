@@ -10,7 +10,7 @@ export const PRODUCTS = {
   t1: { id: 't1', name: '입장권 1회', krw: 1000, tickets: 1, onSale: false },
   t5: { id: 't5', name: '입장권 5회', krw: 4000, tickets: 5, onSale: false },
   sub30: { id: 'sub30', name: '월정액 30일 (하루 3회)', krw: 9000, subDays: 30, onSale: false },
-  // 판매 중: 프리미엄 이용권. 매달 자동 결제는 나이스페이 빌링 계약 후 (지금은 30일권을 다시 사면 기간이 이어진다)
+  // 판매 중: 프리미엄 이용권. 단건 결제 30일권 (정기결제·빌링 없음). 다시 사면 남은 기간 뒤로 30일이 이어진다
   premium30: { id: 'premium30', name: '프리미엄 이용권 30일', krw: 4900, premiumDays: 30, onSale: true },
 };
 export const FREE_PER_DAY = 3;

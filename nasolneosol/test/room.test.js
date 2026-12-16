@@ -218,16 +218,26 @@ test('전체 흐름 — 데이트 4회 (1차·2차 첫인상, 3차 보물찾기 
   assert.equal(room.viewFor(M[0]).result.matchedWith, F[0]);
   assert.equal(room.viewFor(M[1]).result.matchedWith, null);
   assert.deepEqual(room.viewFor(M[1]).result.couples, [[M[0], F[0]]]); // 기본값: 성사 커플은 모두에게 공개 (엔딩 스포트라이트)
-  // 매칭된 두 사람만 둘만의 대화방 + 게임 밖 메시지용 상대 계정 id
+  // 매칭된 두 사람만 둘만의 대화방 (게임 밖 메시지는 없다)
   const cc = `couple:${[M[0], F[0]].sort().join('-')}`;
   assert.ok(room.viewFor(M[0]).channels.includes(cc));
   assert.ok(room.viewFor(F[0]).channels.includes(cc));
   assert.ok(!room.viewFor(M[1]).channels.includes(cc));
-  assert.equal(room.viewFor(M[0]).result.partnerUserId, room.participants.get(F[0]).userId);
-  assert.equal(room.viewFor(M[1]).result.partnerUserId, null);
+  assert.equal(room.viewFor(M[0]).result.partnerUserId, undefined);
   assert.equal(room.handle(F[0], { type: 'chat', channel: cc, text: '반가워요' }).ok, true);
   assert.equal(room.handle(M[1], { type: 'chat', channel: cc, text: '끼어들기' }).ok, false);
+  // 연락처 교환 타임: 커플은 따로 떨어진 장소에서 둘이서만 (음성·채팅), 나머지는 마당
+  runUntil(room, clock, 'contact');
+  assert.equal(room.viewFor(M[0]).zones[M[0]], 'date:0');
+  assert.equal(room.viewFor(M[0]).zones[F[0]], 'date:0');
+  assert.equal(room.viewFor(M[1]).zones[M[1]], 'lounge');
+  assert.deepEqual(room.viewFor(M[0]).channels, [cc]);
+  const vp = room.voicePerms();
+  assert.deepEqual(vp[M[0]].subscribe, [F[0]]);
+  assert.deepEqual(vp[F[0]].subscribe, [M[0]]);
+  assert.equal(vp[M[1]].publish, false);
   runUntil(room, clock, 'ended');
+  assert.deepEqual(room.viewFor(M[0]).channels, []); // 게임이 끝나면 대화도 끝
 });
 
 test('비교안 — 4차 랜덤 데이트 없이 3회', () => {
@@ -277,7 +287,7 @@ test('연락처 교환(켰을 때) — 양쪽 모두 동의해야만 공개', ()
 });
 
 test('기본 설정 예상 시간 (데이트 4분 × 3 + 사다리 뒤 6분, 자기소개 1분+질문 1분)', () => {
-  assert.equal(Math.round(estimateMinutes(makeConfig())), 62);
+  assert.equal(Math.round(estimateMinutes(makeConfig())), 65); // + 연락처 교환 타임 3분
 });
 
 test('데이트 중 숙소에서 기다리는 사람은 돌아다닐 수 있고, 데이트 중인 사람은 못 움직인다', () => {

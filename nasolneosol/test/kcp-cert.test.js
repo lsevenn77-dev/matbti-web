@@ -32,7 +32,7 @@ const finished = tx => ({ param_opt_1: tx.state, res_cd: '0000', reg_cert_key: t
 
 test('DM policy preserves matches, blocks both parties until verified, and does not expose raw verification data', async t => {
   const provider = adapter();
-  const app = createServer({ dataDir: null, voice: 'mock', env, kcpProvider: provider });
+  const app = createServer({ dataDir: null, voice: 'mock', env: { ...env, SOCIAL_FEATURES: '1' }, kcpProvider: provider });
   t.after(() => app.close());
   const port = await app.listen(0);
   const host = 'http://127.0.0.1:' + port;

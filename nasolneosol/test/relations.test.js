@@ -77,7 +77,7 @@ test('차단하면 친구·신청·메시지가 모두 막힌다', () => {
 });
 
 test('HTTP: 친구 신청 → 수락 → 메시지', async () => {
-  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0' } });
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0', SOCIAL_FEATURES: '1' } });
   const port = await app.listen(0);
   const base = `http://127.0.0.1:${port}`;
   try {
@@ -126,5 +126,23 @@ test('HTTP: 친구 신청 → 수락 → 메시지', async () => {
     assert.equal((await fetch(base + '/api/social')).status, 401);
   } finally {
     app.close();
+  }
+});
+
+test('HTTP: 기본값은 친구·메시지 기능 종료 (결제 심사) — 410, 동반 입장 초대도 막힘', async () => {
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0' } });
+  const port = await app.listen(0);
+  try {
+    const a = app.store.createUser({ birthDate: '1995-06-15', gender: 'male', age: 30, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
+    const b = app.store.createUser({ birthDate: '1995-06-15', gender: 'male', age: 30, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
+    const call = async (path, body) => (await fetch(`http://127.0.0.1:${port}${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${a.token}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })).status;
+    assert.equal(await call('/api/friends/request', { userId: b.id }), 410);
+    assert.equal(await call('/api/messages', { to: b.id, text: '안녕' }), 410);
+    assert.equal(await call(`/api/messages?with=${b.id}`), 410);
+    assert.equal(await call('/api/social'), 200); // 나의 인연(매칭 기록)은 그대로
+    const info = await (await fetch(`http://127.0.0.1:${port}/api/info`)).json();
+    assert.equal(info.social, false);
+  } finally {
+    await app.close();
   }
 });

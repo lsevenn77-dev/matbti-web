@@ -1922,9 +1922,10 @@ export class GameScene {
       const f = myZone === 'stage' || view.phase === 'selfIntro' ? { x: 0, z: 1.2 } : ZONES[myZone] ?? ZONES.lounge;
       this.camTarget.set(f.x, 0, f.z);
     }
-    this.closeUp = /^date\d$/.test(view.phase) && !!view.myDate;
-    // 엔딩 (결과 발표 ~ 끝): 화살표 → 커플 스포트라이트 → 박수
-    if (['result', 'contact', 'ended'].includes(view.phase)) {
+    // 연락처 교환 타임: 커플은 따로 떨어진 데이트 장소에서 둘이서만 (데이트처럼 가까이서 본다)
+    this.closeUp = (/^date\d$/.test(view.phase) && !!view.myDate) || (view.phase === 'contact' && String(myZone).startsWith('date:'));
+    // 엔딩 (결과 발표 · 끝): 화살표 → 커플 스포트라이트 → 박수. 연락처 교환 타임에는 잠시 멈추고 각자 자리로
+    if (['result', 'ended'].includes(view.phase)) {
       const r = view.result ?? {};
       if (!this.ending) this.startEnding(view.phase === 'result' ? 0 : 30); // 중간에 들어왔으면 연출은 건너뛰고 결과 장면부터
       const E = this.ending;

@@ -7,7 +7,7 @@ import { Room } from '../server/room.js';
 import { makeConfig } from '../server/config.js';
 
 async function setup(env = {}) {
-  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0', ...env } });
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0', ...env, SOCIAL_FEATURES: '1' } });
   const port = await app.listen(0);
   const base = `http://127.0.0.1:${port}`;
   const mk = (gender, age) => app.store.createUser({ birthDate: '1995-06-15', gender, age, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
