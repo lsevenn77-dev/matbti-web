@@ -1682,7 +1682,7 @@ function loadScript(src) {
 function authHeaders() {
   return st.token ? { Authorization: `Bearer ${st.token}` } : {};
 }
-const PROVIDER = { google: '구글', kakao: '카카오', apple: 'Apple' };
+const PROVIDER = { google: '구글', kakao: '카카오', apple: 'Apple', review: '심사용 아이디' };
 /** 서버 응답 처리. 화면을 바꿨으면 true */
 async function handleAuth(ok, j) {
   if (!ok) {
