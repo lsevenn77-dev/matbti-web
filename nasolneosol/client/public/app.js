@@ -820,6 +820,7 @@ $('#park-form').addEventListener('submit', (e) => {
 
 function showLobby(status) {
   show('screen-lobby');
+  renderAdultGate();
   if (st.pendingDm) {
     const id = st.pendingDm;
     st.pendingDm = null;
@@ -1268,6 +1269,80 @@ function bindPeople(root, rowOpensChat = false) {
   }
 }
 
+// ── 성인 인증 관문: 로그인 뒤 휴대폰 본인확인을 마쳐야 게임·결제를 쓸 수 있다 ──
+const ADULT_GATE_MSG = {
+  ok: '✅ 성인 인증이 끝났어. 이제 이용할 수 있어!',
+  age: '만 19세 이상만 이용할 수 있어.',
+  linked: '이미 다른 계정에 연결된 인증이야. 고객센터로 문의해 줘.',
+  mismatch: '인증 정보를 확인하지 못했어. 다시 시도해 줘.',
+  retry: '인증이 완료되지 않았어. 다시 시도할 수 있어.',
+};
+function renderAdultGate() {
+  const need = !!(st.me?.adult?.required && !st.me.adult.verified);
+  $('#adult-gate').hidden = !need;
+  if (st.pendingGateResult) {
+    const r = st.pendingGateResult;
+    st.pendingGateResult = null;
+    if (need) $('#adult-gate-msg').textContent = ADULT_GATE_MSG[r] ?? ADULT_GATE_MSG.retry;
+    else if (r === 'ok') toastLobby(ADULT_GATE_MSG.ok);
+  }
+}
+async function refreshAdult() {
+  const r = await fetch('/api/me', { headers: authHeaders() }).catch(() => null);
+  if (!r?.ok) return;
+  const was = st.me?.adult?.verified;
+  st.me = await r.json();
+  renderAdultGate();
+  if (!was && st.me.adult?.verified) { toastLobby(ADULT_GATE_MSG.ok); renderWallet?.(); }
+}
+$('#adult-gate-agree').addEventListener('change', (e) => { $('#adult-gate-start').disabled = !e.target.checked; });
+$('#adult-gate-logout').addEventListener('click', () => {
+  safeSet('nsns_token', null);
+  location.href = '/';
+});
+$('#adult-gate-start').addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  $('#adult-gate-msg').textContent = '';
+  const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|KAKAOTALK/i.test(navigator.userAgent);
+  const popup = mobile ? null : window.open('about:blank', '_blank', 'popup,width=460,height=670');
+  if (popup) {
+    popup.document.title = '휴대폰 본인확인';
+    popup.document.body.textContent = '휴대폰 본인확인 화면을 준비하고 있어요.';
+  }
+  try {
+    const j = await api('/api/kcp/adult/start', { mobile: !popup, notice: 'adult-gate-v1' });
+    if (j.verified) { popup?.close(); return refreshAdult(); }
+    const doc = popup ? popup.document : document;
+    const form = doc.createElement('form');
+    form.method = 'POST';
+    form.action = j.action;
+    for (const [name, value] of Object.entries({ reg_cert_key: j.regKey, kcp_page_submit_yn: j.page })) {
+      const input = doc.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+    if (popup) {
+      popup.opener = null;
+      const deadline = Date.now() + 10 * 60_000;
+      const timer = setInterval(() => {
+        if (!popup.closed && Date.now() < deadline) return;
+        clearInterval(timer);
+        button.disabled = !$('#adult-gate-agree').checked;
+        refreshAdult();
+      }, 500);
+    }
+    doc.body.appendChild(form);
+    try { form.submit(); } finally { form.remove(); }
+  } catch (err) {
+    popup?.close();
+    $('#adult-gate-msg').textContent = err.message;
+    button.disabled = !$('#adult-gate-agree').checked;
+  }
+});
+
 const adultNotice = 'adult-chat-v1';
 const adultResumeKey = 'nsns_adult_chat';
 function restoreAdultChat(outcome) {
@@ -1276,7 +1351,7 @@ function restoreAdultChat(outcome) {
     id = sessionStorage.getItem(adultResumeKey);
     sessionStorage.removeItem(adultResumeKey);
   } catch {}
-  if (!id) return;
+  if (!id) { st.pendingGateResult = outcome; return; }
   st.pendingDm = id;
   st.pendingAdultResult = outcome;
 }
@@ -2160,7 +2235,12 @@ function renderShopAction() {
   else if (sel.kind === 'move') html += `<span class="tiny muted">보유 중 · 대기 공원에서 바로 쓸 수 있어</span>`;
   else if (on) html += `<button type="button" class="pill-btn" disabled>장착 중</button>`;
   else html += `<button type="button" class="pill-btn pk" data-act="equip">장착하기</button>`;
-  box.innerHTML = html + '</div>';
+  html += '</div>';
+  if (s.krw) {
+    const until = st.me?.shop?.until?.[`${sel.kind}:${sel.id}`];
+    html += `<p class="tiny sa-period">이용기간: ${owned && until ? `${new Date(until).toLocaleDateString('ko-KR')}까지` : '결제일로부터 12개월'} · 1회 결제</p>`;
+  }
+  box.innerHTML = html;
   box.querySelector('[data-act="replay"]')?.addEventListener('click', () => shop.preview?.dance(sel.id));
   box.querySelector('[data-act="equip"]')?.addEventListener('click', () => equipStyle(sel.kind, sel.id));
   box.querySelector('[data-act="buy"]')?.addEventListener('click', () => buyItem(sel.kind, sel.id));
@@ -2314,6 +2394,7 @@ function onMessage(m) {
     st.clockOffset = m.s + rtt / 2 - Date.now();
   } else if (m.t === 'welcome') {
     st.me = m.me;
+    renderAdultGate();
   } else if (m.t === 'roomUnavailable') {
     showLobby();
     toastLobby(m.error);
@@ -2321,6 +2402,10 @@ function onMessage(m) {
     $('#queue-msg').textContent = m.error;
     toastLobby(m.error);
     if (m.noEntry && m.adLeft) $('#btn-ad')?.classList.add('pulse');
+    if (m.needAdult && st.me) {
+      st.me.adult = { ...(st.me.adult ?? {}), required: true, verified: false };
+      renderAdultGate();
+    }
     if (m.needBirthDate && st.me) {
       st.me.needBirthDate = true;
       showSignup(true);

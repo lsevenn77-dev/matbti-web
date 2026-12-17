@@ -1,6 +1,6 @@
 // 꾸미기: 명찰(이름표) 색, 채팅 글씨 색, 머리색, 옷 색, 춤. 게임 결과에는 영향이 없다.
 // free: 누구나 바로 쓸 수 있음 / krw: 상점에서 파는 값 (산 것만 쓸 수 있다)
-// 산 것은 user.shop.owned['종류:아이디'] = { at, orderId, usedAt } 로 계정에 남는다.
+// 산 것은 user.shop.owned['종류:아이디'] = { at, until, orderId, usedAt } 로 계정에 남는다. 이용기간은 결제일로부터 12개월(until).
 export const SHOP_PRICE = 1000;
 
 export const NAME_STYLES = {
@@ -100,20 +100,30 @@ export function shopOf(user) {
   return user.shop;
 }
 
-export function owns(user, kind, id) {
+/** 유료 꾸미기 이용기간: 결제일로부터 12개월 (같은 날짜의 다음 해 전날까지). 기간이 지나면 다시 살 수 있다 */
+export const ITEM_MONTHS = 12;
+export function itemUntil(at) {
+  const d = new Date(at);
+  d.setMonth(d.getMonth() + ITEM_MONTHS);
+  return d.getTime();
+}
+/** 산 상품 기록이 아직 유효한지 (예전 기록은 산 때부터 12개월) */
+const live = (o, now = Date.now()) => !!o && (o.until ?? itemUntil(o.at ?? 0)) > now;
+
+export function owns(user, kind, id, now = Date.now()) {
   const t = TABLES[kind];
   if (!t || !Object.hasOwn(t, String(id))) return false;
   if (t[id].free) return true;
   if (user?.isBot) return true;
-  return !!user?.shop?.owned?.[`${kind}:${id}`];
+  return live(user?.shop?.owned?.[`${kind}:${id}`], now);
 }
 
-/** 결제 완료 → 상품 지급 */
+/** 결제 완료 → 상품 지급 (이용기간: 결제일로부터 12개월) */
 export function grantItem(user, itemId, orderId = null, now = Date.now()) {
   const it = shopItem(itemId);
   if (!it) throw new Error('알 수 없는 상품');
   const s = shopOf(user);
-  s.owned[it.id] ??= { at: now, orderId, usedAt: null };
+  if (!live(s.owned[it.id], now)) s.owned[it.id] = { at: now, until: itemUntil(now), orderId, usedAt: null };
   return s;
 }
 
@@ -129,8 +139,9 @@ export function danceList(user) {
 }
 
 /** 내 상점 상태: 산 상품 목록 */
-export function shopStatus(user) {
-  return { owned: Object.keys(user?.shop?.owned ?? {}) };
+export function shopStatus(user, now = Date.now()) {
+  const entries = Object.entries(user?.shop?.owned ?? {}).filter(([, o]) => live(o, now));
+  return { owned: entries.map(([k]) => k), until: Object.fromEntries(entries.map(([k, o]) => [k, o.until ?? itemUntil(o.at ?? 0)])) };
 }
 
 /** 고른 꾸미기 검사. 사지 않은 유료 상품이면 locked */

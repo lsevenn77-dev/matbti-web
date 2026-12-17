@@ -87,6 +87,10 @@ export function createServer(opts = {}) {
   const kcpEnv = { ...env, KCP_SIGNUP_FIXTURE: opts.dataDir === null && opts.kcpProvider ? '1' : '0' };
   const kcpAdult = createKcpAdultVerification({ env: kcpEnv, store, minAge: config.minAge,
     provider: (opts.dataDir === null ? opts.kcpProvider : null) ?? loadKcpProvider(env) });
+  // 성인 인증 관문: 휴대폰 본인확인(KCP)을 끝낸 회원만 게임 입장·결제를 할 수 있다 (가입 때 인증한 회원은 이미 통과)
+  const adultGate = kcpAdult.signupReady;
+  const adultOk = (u) => !adultGate || !!u?.isBot || kcpAdult.verified(u);
+  const ADULT_MSG = '성인 인증(휴대폰 본인확인)을 마친 회원만 이용할 수 있어.';
   const signupTickets = new Map(); // ticket → { identity, until }  (간편 로그인 후 아직 프로필이 없는 사람)
   const kakaoStates = new Map(); // state → { linkUserId, until }
   const findHits = new Map(); // userId → [시각] 아이디 찾기 횟수 제한
@@ -247,6 +251,7 @@ export function createServer(opts = {}) {
     if (userRoom.has(user.id) || queue.some((q) => q.userId === user.id)) return;
     const party = partyOf(user.id);
     if (needsBirthDate(user)) return send(user.id, { t: 'queueError', error: BIRTH_MSG, needBirthDate: true });
+    if (!adultOk(user)) return send(user.id, { t: 'queueError', error: ADULT_MSG, needAdult: true });
     refreshAge(user);
     if (party) return joinQueueParty(user, party, serverId, mode);
     const blocked = leaveBlockMsg(user);
@@ -913,6 +918,7 @@ export function createServer(opts = {}) {
       wallet: entryStatus(u),
       shop: shopStatus(u),
       linked: (u.identities ?? []).map((k) => k.split(':')[0]),
+      adult: { required: adultGate, verified: adultOk(u) },
     };
   }
 
@@ -1262,6 +1268,16 @@ export function createServer(opts = {}) {
           return json(res, err.status ?? 400, { error: err.status ? err.message : '만 19세 이상인지 생년월일을 확인해 줘.' });
         }
       }
+      // 로그인 뒤 성인 인증 (서비스 이용 조건)
+      if (p === '/api/kcp/adult/start' && req.method === 'POST') {
+        const u = authUser(req);
+        if (!u) return json(res, 401, { error: '로그인이 필요해.' });
+        const body = await readBody(req, 2048);
+        if (body.notice !== 'adult-gate-v1') return json(res, 400, { error: '성인 인증 안내를 읽고 동의해 줘.' });
+        if (adultOk(u)) return json(res, 200, { verified: true });
+        try { return json(res, 200, await kcpAdult.start(u, body.mobile, false, true)); }
+        catch (err) { return json(res, err.status ?? 503, { error: err.status ? err.message : '본인확인을 시작할 수 없어.' }); }
+      }
       if (p === '/api/kcp/start' && req.method === 'POST') {
         const u = authUser(req);
         if (!u) return json(res, 401, { error: '로그인이 필요해.' });
@@ -1410,6 +1426,7 @@ export function createServer(opts = {}) {
         const item = shopItem(body.product);
         const prod = item ?? PRODUCTS[body.product];
         if (!prod) return json(res, 400, { error: '알 수 없는 상품' });
+        if (!adultOk(u)) return json(res, 403, { error: ADULT_MSG, needAdult: true });
         if (!item && !prod.onSale) return json(res, 410, { error: '입장권 판매는 끝났어. 하루 무료 입장을 이용해 줘' });
         if (item && owns(u, item.kind, item.key)) return json(res, 409, { error: '이미 갖고 있어' });
         const realPay = !!(pay.clientKey && pay.secretKey);

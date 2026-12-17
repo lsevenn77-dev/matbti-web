@@ -182,3 +182,30 @@ test('required signup remains blocked when the live provider is unavailable', as
   const info=await fetch(host+'/api/info').then(r=>r.json());
   assert.deepEqual(info.signupKcp,{required:true,available:false});
 });
+test('adult gate: unverified members cannot pay until phone verification; verified birth date replaces the profile one', async t => {
+  const provider = adapter();
+  const app = createServer({ dataDir: null, voice: 'mock', env: { ...env, KCP_CHAT_REQUIRED: '0', KCP_SIGNUP_REQUIRED: '1' }, kcpProvider: provider });
+  t.after(() => app.close());
+  const host = 'http://127.0.0.1:' + await app.listen(0);
+  const u = app.store.createUser({ ...profile, gender: 'male', birthDate: '1990-01-01', age: 36 });
+  const api = async (path, body) => {
+    const r = await fetch(host + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + u.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, data: await r.json() };
+  };
+  assert.deepEqual((await api('/api/me')).data.adult, { required: true, verified: false });
+  const order = await api('/api/pay/order', { product: 'premium30' });
+  assert.equal(order.status, 403);
+  assert.equal(order.data.needAdult, true);
+  assert.equal((await api('/api/kcp/adult/start', { mobile: true })).status, 400);
+  const s = await api('/api/kcp/adult/start', { mobile: true, notice: 'adult-gate-v1' });
+  assert.equal(s.status, 200);
+  assert.equal(s.data.page, 'Y');
+  provider.answer = successful(7); // 1998-07-18: 프로필(1990-01-01)과 다르다
+  const r = await fetch(host + '/api/kcp/callback', { method: 'POST', redirect: 'manual', body: new URLSearchParams(finished(provider.tx.at(-1))) });
+  assert.equal(r.headers.get('location'), '/?adult_check=ok');
+  const me = (await api('/api/me')).data;
+  assert.deepEqual(me.adult, { required: true, verified: true });
+  assert.equal(me.profile.birthDate, birth);
+  assert.equal((await api('/api/kcp/adult/start', { notice: 'adult-gate-v1' })).data.verified, true);
+  assert.notEqual((await api('/api/pay/order', { product: 'premium30' })).status, 403);
+});

@@ -153,3 +153,22 @@ test('애드센스: /ads.txt 는 글자 파일로, 첫 화면에는 소유권 �
     app.close();
   }
 });
+
+test('꾸미기 이용기간: 결제일로부터 12개월, 지나면 다시 살 수 있다', async () => {
+  const { grantItem, owns, shopStatus, itemUntil } = await import('../server/cosmetics.js');
+  const u = { shop: { owned: {} } };
+  const t0 = new Date('2026-12-17T10:00:00+09:00').getTime();
+  grantItem(u, 'hair:pink', 'o1', t0);
+  const until = u.shop.owned['hair:pink'].until;
+  assert.equal(until, itemUntil(t0));
+  assert.equal(new Date(until).getMonth(), new Date(t0).getMonth());
+  assert.equal(new Date(until).getFullYear(), 2027);
+  assert.equal(owns(u, 'hair', 'pink', until - 1), true);
+  assert.equal(owns(u, 'hair', 'pink', until), false);
+  assert.deepEqual(shopStatus(u, until).owned, []);
+  grantItem(u, 'hair:pink', 'o2', until + 1000); // 기간이 끝난 뒤 다시 사면 새로 12개월
+  assert.equal(u.shop.owned['hair:pink'].orderId, 'o2');
+  // 예전 기록(until 없음)은 산 때부터 12개월
+  const old = { shop: { owned: { 'hair:pink': { at: t0, orderId: 'x', usedAt: null } } } };
+  assert.equal(owns(old, 'hair', 'pink', itemUntil(t0) + 1), false);
+});

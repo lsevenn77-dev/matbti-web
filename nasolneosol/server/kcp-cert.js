@@ -119,8 +119,9 @@ export function createKcpAdultVerification({ env, store, minAge, provider, now =
     if (state) attempts.delete(state);
     active.delete(userId);
   }
-  async function start(u, mobile, signup = false) {
-    if (!ready || (signup ? !signupReady : !enforce || !allowed(u)) || !u.profile?.birthDate) throw displayError(cannot, 503);
+  // gate: 로그인 뒤 성인 인증(서비스 이용 조건). 인증된 생년월일이 프로필과 다르면 인증된 값으로 고친다
+  async function start(u, mobile, signup = false, gate = false) {
+    if (!ready || (signup ? !signupReady : !(enforce || (gate && signupRequired)) || !allowed(u)) || !u.profile?.birthDate) throw displayError(cannot, 503);
     const t = now();
     purge(t);
     const rateKey = u.rateKey ?? u.id;
@@ -134,7 +135,7 @@ export function createKcpAdultVerification({ env, store, minAge, provider, now =
     invalidate(u.id);
     const state = id();
     const a = { signup, userId: u.id, session: digest(u.token), birth: digest(u.profile.birthDate),
-      order: 'NS' + id(), expires: t + ttl, mobile: mobile === true, phase: 'registering' };
+      order: 'NS' + id(), expires: t + ttl, mobile: mobile === true, gate: gate === true, phase: 'registering' };
     // 50 character provider maximum (NS + 48 hex characters).
     attempts.set(state, a);
     active.set(u.id, state);
@@ -163,7 +164,7 @@ export function createKcpAdultVerification({ env, store, minAge, provider, now =
     const a = attempts.get(state);
     if (!a || a.phase !== 'ready' || a.expires <= now() || !same(a.regKey, form.reg_cert_key) ||
         (form.ordr_idxx != null && form.ordr_idxx !== a.order)) return { outcome: 'retry' };
-    const response = outcome => ({ outcome, mobile: a.mobile, ...(a.signup ? { signup: true } : {}) });
+    const response = outcome => ({ outcome, mobile: a.mobile, ...(a.signup ? { signup: true } : {}), ...(a.gate ? { gate: true } : {}) });
     if (form.res_cd !== '0000') { invalidate(a.userId); return response('retry'); }
     a.phase = 'checking'; // Reserve before any await, so a transaction is consumed at most once.
     try {
@@ -177,7 +178,8 @@ export function createKcpAdultVerification({ env, store, minAge, provider, now =
       const day = r.birth_day.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
       try { validateBirthDate(day, { minAge: Math.max(19, minAge), now: now() }); }
       catch { return response('age'); }
-      if (!same(digest(day), a.birth)) return response('mismatch');
+      const fixBirth = !same(digest(day), a.birth);
+      if (fixBirth && !a.gate) return response('mismatch');
       const keyed = value => createHmac('sha256', hmacKey).update(value).digest('hex');
       const diHash = keyed('di:' + r.DI);
       const receipt = keyed('transaction:' + r.per_cert_no);
@@ -191,10 +193,13 @@ export function createKcpAdultVerification({ env, store, minAge, provider, now =
         return response('ok');
       }
       const old = u.kcpAdult;
+      const oldBirth = u.profile.birthDate;
       u.kcpAdult = { verifiedAt: now(), mode, policy: policyVersion, diHash, receipt };
+      if (fixBirth) u.profile.birthDate = day;
       try { store.persist(); } catch (err) {
         if (old) u.kcpAdult = old;
         else delete u.kcpAdult;
+        u.profile.birthDate = oldBirth;
         throw err;
       }
       return response('ok');

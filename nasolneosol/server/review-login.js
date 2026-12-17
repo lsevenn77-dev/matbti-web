@@ -48,7 +48,7 @@ export function reviewLogin(store, loginId, password, ip = '') {
   const f = fails.get(ip);
   if (f && f.until > t && f.n >= 10) return { error: '로그인 시도가 너무 많아. 10분 뒤에 다시 해 줘', status: 429 };
   const id = String(loginId ?? '').trim().toLowerCase();
-  const pw = String(password ?? '');
+  const pw = String(password ?? '').trim();
   const a = REVIEW_ACCOUNTS.find((x) => x.loginId === id);
   let ok = false;
   if (a && pw.length > 0 && pw.length <= 200) {
