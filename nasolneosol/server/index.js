@@ -38,7 +38,7 @@ import { payConfig, newOrderId, tossConfirm } from './payments.js';
 import { Relations, RelationError } from './relations.js';
 import { Reports, ReportError, REPORT_REASONS } from './reports.js';
 import { createKcpAdultVerification, loadKcpProvider } from './kcp-cert.js';
-import { Metrics } from './metrics.js';
+import { Metrics, clientIp } from './metrics.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -550,6 +550,24 @@ export function createServer(opts = {}) {
     }
     return { ok: true };
   }
+  const metricsToken = String(env.WORKBOARD_METRICS_TOKEN ?? '').trim();
+  const metricsFails = new Map();
+  function metricsOk(req) {
+    if (metricsToken.length < 32) return { ok: false, code: 503, error: '지표 토큰이 설정돼 있지 않아' };
+    const ip = clientIp(req) || 'unknown';
+    const now = Date.now();
+    const fails = (metricsFails.get(ip) ?? []).filter((t) => now - t < 10 * 60 * 1000);
+    if (fails.length >= 10) return { ok: false, code: 429, error: '잘못된 시도가 많아. 10분 뒤 다시 해 줘' };
+    const given = Buffer.from(String(req.headers.authorization ?? ''));
+    const want = Buffer.from(`Bearer ${metricsToken}`);
+    if (given.length !== want.length || !timingSafeEqual(given, want)) {
+      fails.push(now);
+      if (metricsFails.size > 2000 && !metricsFails.has(ip)) metricsFails.clear();
+      metricsFails.set(ip, fails);
+      return { ok: false, code: 401, error: '인증이 맞지 않아' };
+    }
+    return { ok: true };
+  }
   /** 관리자가 보는 회원 정보 */
   function adminCard(id) {
     const u = store.get(id);
@@ -1030,6 +1048,7 @@ export function createServer(opts = {}) {
             const u = store.createUser(profile, { preverified: { identity, handle: checkedHandle, proof } });
             signupTickets.delete(ticket);
             kcpAdult.discardSignup(ticket);
+            metrics.recordMember(u.id, req.headers['user-agent']);
             return json(res, 200, { token: u.token, me: meResponse(u) });
           } finally {
             registration.completing = false;
@@ -1051,15 +1070,34 @@ export function createServer(opts = {}) {
           try { store.setHandle(u.id, handle); } catch {} // 그 사이 누가 먼저 가져간 경우: 나중에 다시 정한다
         }
         if (ident) store.linkIdentity(u.id, ident.provider, ident.sub);
+        metrics.recordMember(u.id, req.headers['user-agent']);
         return json(res, 200, { token: u.token, me: meResponse(u) });
       }
       if (p === '/api/me' && req.method === 'GET') {
         const u = authUser(req, { allowBanned: true });
         if (u && banOf(u)) return json(res, 403, banBody(u.ban));
+        if (u && !u.isBot) metrics.recordMember(u.id, req.headers['user-agent']);
         return u ? json(res, 200, meResponse(u)) : json(res, 401, { error: '로그인이 필요하다' });
       }
       // ── 관리자 ──
       if (p.startsWith('/api/admin/')) return handleAdmin(req, res, p, url);
+      if (p === '/api/workboard-metrics/v1') {
+        if (req.method !== 'GET') return json(res, 405, { error: 'method' });
+        const auth = metricsOk(req);
+        if (!auth.ok) return json(res, auth.code, { error: auth.error });
+        const humans = [...store.users.values()].filter((u) => !u.isBot);
+        const body = metrics.workboardSnapshot({
+          users: humans,
+          onlineMembers: humans.filter((u) => isOnline(u.id)).length,
+          connections: wss.clients.size,
+          queue: queue.length,
+          rooms: [...rooms.values()].filter(({ room }) => room.phase !== 'ended').length,
+          reportsOpen: reports.list.filter((r) => r.status === 'open').length,
+          serverStatus: capacity().status,
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(JSON.stringify(body));
+      }
       if (p === '/api/me' && req.method === 'PUT') {
         const u = authUser(req);
         if (!u) return json(res, 401, { error: '로그인이 필요하다' });
@@ -1371,6 +1409,7 @@ export function createServer(opts = {}) {
         const r = reviewLogin(store, body.id, body.password, ip);
         if (!r.user) return json(res, r.status, { error: r.error });
         if (banOf(r.user)) return json(res, 403, banBody(r.user.ban));
+        if (!r.user.isBot) metrics.recordMember(r.user.id, req.headers['user-agent']);
         return json(res, 200, { token: r.user.token, me: meResponse(r.user) });
       }
       // ── 간편 로그인 ──
@@ -1379,6 +1418,7 @@ export function createServer(opts = {}) {
         try {
           const ident = p.endsWith('google') ? await verifyGoogle(social, body.credential) : await verifyApple(social, body.credential);
           const r = resolveIdentity(ident, authUser(req));
+          if (r.status === 200 && r.body?.me?.id) metrics.recordMember(r.body.me.id, req.headers['user-agent']);
           return json(res, r.status, r.body);
         } catch (e) {
           return json(res, 401, { error: e instanceof SocialAuthError ? e.message : '로그인 확인에 실패했어' });
@@ -1414,6 +1454,7 @@ export function createServer(opts = {}) {
         const r = authResults.get(String(body.id ?? ''));
         authResults.delete(String(body.id ?? ''));
         if (!r) return json(res, 404, { error: '로그인 결과가 만료됐어. 다시 시도해 줘' });
+        if (r.status === 200 && r.body?.me?.id) metrics.recordMember(r.body.me.id, req.headers['user-agent']);
         return json(res, r.status, r.body);
       }
 
@@ -1506,6 +1547,7 @@ export function createServer(opts = {}) {
       }
 
       if (p === '/api/info') {
+        if (req.method === 'GET') metrics.recordVisit(req, { countView: true });
         return json(res, 200, {
           devTools,
           timeScale,
@@ -1595,7 +1637,8 @@ export function createServer(opts = {}) {
 
   // ── WebSocket ───────────────────────────────────────
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    const wsUa = String(req?.headers?.['user-agent'] ?? '');
     let user = null;
     const hello = setTimeout(() => ws.close(4001, 'no hello'), 5000);
 
@@ -1620,6 +1663,7 @@ export function createServer(opts = {}) {
         }
         if (!sockets.has(user.id)) sockets.set(user.id, new Set());
         sockets.get(user.id).add(ws);
+        if (!user.isBot) metrics.recordMember(user.id, wsUa);
         ws.send(JSON.stringify({ t: 'welcome', me: meResponse(user) }));
         clearTimeout(partyGrace.get(user.id));
         partyGrace.delete(user.id);
