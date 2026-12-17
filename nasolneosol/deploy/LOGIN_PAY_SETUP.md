@@ -35,13 +35,14 @@ systemctl restart nasolneosol
 - 약관 `/terms.html`, 개인정보처리방침 `/privacy.html`, 환불정책 `/refund.html`
 - 상호·대표·사업자번호·통신판매업 번호·주소·연락처는 `client/public/legal/business.js` 한 곳만 채우면 모든 페이지와 사이트 하단에 반영된다.
 
-## 나이스페이 (NICEPAY Start API)
-1. 나이스페이 가입·심사 후 개발자 페이지에서 **클라이언트 키 / 시크릿 키** 확인 (심사 전에는 샌드박스 키)
-2. `NICEPAY_CLIENT_KEY`, `NICEPAY_SECRET_KEY`, 시험 중에는 `NICEPAY_MODE=sandbox`, 실결제는 `live`
-3. 결제 결과 주소: `https://nasol.dasi-on.co.kr/pay/nice/return` (서버가 자동으로 넘김)
+## 토스페이먼츠 (결제위젯 v2)
+1. 키가 없으면 토스 개발 문서에 공개된 **결제위젯 테스트 키**로 동작한다 (테스트 결제, 실제 돈 안 나감).
+2. 전자결제 심사가 끝나면 토스 상점관리자 → 개발 정보 → **결제위젯 연동 키**(클라이언트 키 `..._gck_...`, 시크릿 키 `..._gsk_...`)를 `/etc/nasolneosol.env`에 넣는다:
+   `TOSS_CLIENT_KEY=...`, `TOSS_SECRET_KEY=...` → `systemctl restart nasolneosol`
+3. 결제 흐름: 상점 [구매하기] → 결제위젯 창 → 토스 결제창 → `/pay/toss/success`(서버가 승인 API 호출 후 상품 지급) 또는 `/pay/toss/fail`
 - 결제 승인은 서버가 주문 금액으로 다시 확인한 뒤 한다. 브라우저가 보낸 금액은 믿지 않는다.
-- 월정액은 지금 **30일권(자동 갱신 없음)**. 매달 자동결제는 나이스페이 **빌링(정기결제)** 계약 후 추가.
-- 실결제 전에 샌드박스에서 결제 → 승인 → 취소를 한 번씩 확인할 것. (이 코드는 실제 나이스페이와 아직 맞춰 보지 못했다)
+- 모든 상품은 단건 결제 (정기결제·빌링 없음).
+- 운영에서는 `DEV_TOOLS=0`도 같은 파일에 넣는다 (봇 채우기·모의 결제 끔).
 
 ## 상품 (server/wallet.js)
 | 상품 | 가격 | 내용 |

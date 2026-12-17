@@ -1098,3 +1098,14 @@ body.no-social #party-invite, body.no-social #modal-party, body.no-social #btn-s
 .id-login[hidden] { display: none; }
 .id-login input { height: 42px; border: 1px solid #ddd; border-radius: 10px; padding: 0 12px; font-size: 15px; background: #fff; color: #222; }
 .id-login-btn { background: #ff6f91; color: #fff; justify-content: center; }
+
+/* 토스페이먼츠 결제위젯 창 */
+.pay-modal { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 22px 18px 18px; background: #fff; }
+.pay-title { margin: 0 0 8px; font-size: 20px; }
+.pay-sum { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin: 0; font-size: 15px; }
+.pay-sum b { font-size: 20px; color: #e8457a; white-space: nowrap; }
+.pay-kind { margin: 2px 0 0; color: #777; }
+.pay-test { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: #fff4d6; color: #7a5600; }
+.pay-msg { min-height: 1em; color: #c0392b; }
+.pay-btn { width: 100%; height: 50px; border: 0; border-radius: 12px; background: #3182f6; color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; }
+.pay-btn:disabled { opacity: .5; cursor: default; }

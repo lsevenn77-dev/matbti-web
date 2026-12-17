@@ -34,7 +34,7 @@ import { Park } from './park.js';
 import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct, earnAdEntry, AD_PER_DAY } from './wallet.js';
 import { NAME_STYLES, CHAT_STYLES, HAIR_COLORS, OUTFIT_COLORS, PANTS_COLORS, DEFAULT_STYLE, STYLE_KINDS, checkStyle, shopItem, owns, grantItem, markUsed, danceList, shopStatus, styleForRoom, catalog } from './cosmetics.js';
 import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthorizeUrl, SocialAuthError } from './social.js';
-import { payConfig, newOrderId, niceApprove } from './payments.js';
+import { payConfig, newOrderId, tossConfirm } from './payments.js';
 import { Relations, RelationError } from './relations.js';
 import { Reports, ReportError, REPORT_REASONS } from './reports.js';
 import { createKcpAdultVerification, loadKcpProvider } from './kcp-cert.js';
@@ -83,7 +83,7 @@ export function createServer(opts = {}) {
   const metrics = new Metrics(store.dir); // 수익구조 판단용 지표 (하루 판수·입장권 벽·방 채우는 시간)
 
   const social = socialConfig(env);
-  const pay = payConfig(env);
+  const pay = payConfig(env, { docsDefault: opts.dataDir !== null }); // 테스트에서는 키 없음(모의 결제)
   const kcpEnv = { ...env, KCP_SIGNUP_FIXTURE: opts.dataDir === null && opts.kcpProvider ? '1' : '0' };
   const kcpAdult = createKcpAdultVerification({ env: kcpEnv, store, minAge: config.minAge,
     provider: (opts.dataDir === null ? opts.kcpProvider : null) ?? loadKcpProvider(env) });
@@ -1416,12 +1416,13 @@ export function createServer(opts = {}) {
         if (!realPay && !devTools) return json(res, 503, { error: '결제 준비 중이야' });
         // 결제한 입장권이 사라지지 않도록, 실제 결제는 간편 로그인 계정이 연결된 사람만
         if (realPay && !(u.identities ?? []).length) return json(res, 403, { error: '결제 전에 카카오·구글·애플 계정을 연결해 줘', needLink: true });
-        const order = store.saveOrder({ orderId: newOrderId(), userId: u.id, product: prod.id, amount: prod.krw, goodsName: `나솔너솔 ${prod.name}`, status: 'ready', createdAt: Date.now(), mode: realPay ? 'nice' : 'mock' });
+        const order = store.saveOrder({ orderId: newOrderId(), userId: u.id, product: prod.id, amount: prod.krw, goodsName: `나솔너솔 ${prod.name}`, status: 'ready', createdAt: Date.now(), mode: realPay ? 'toss' : 'mock' });
         return json(res, 200, {
           orderId: order.orderId,
           amount: order.amount,
           goodsName: order.goodsName,
-          nice: realPay ? { clientId: pay.clientKey, jsUrl: pay.jsUrl, returnUrl: `${publicUrl(req)}/pay/nice/return` } : null,
+          toss: realPay ? { clientKey: pay.clientKey, jsUrl: pay.jsUrl, test: pay.test,
+            successUrl: `${publicUrl(req)}/pay/toss/success`, failUrl: `${publicUrl(req)}/pay/toss/fail` } : null,
           mock: !realPay,
         });
       }
@@ -1441,38 +1442,49 @@ export function createServer(opts = {}) {
         }
         return json(res, 200, { ok: true, me: meResponse(u) });
       }
-      if (p === '/pay/nice/return' && req.method === 'POST') {
-        const f = await readForm(req);
-        const o = store.orders.get(String(f.orderId ?? ''));
+      // 토스 결제위젯: 결제 인증이 끝나면 브라우저가 여기로 돌아온다 (GET ?paymentKey&orderId&amount)
+      if (p === '/pay/toss/success' && req.method === 'GET') {
+        const q = url.searchParams;
+        const o = store.orders.get(String(q.get('orderId') ?? ''));
         let to = '/?pay=fail';
         try {
-          if (!o || o.mode !== 'nice') throw new Error('주문 없음');
+          if (!o || o.mode !== 'toss') throw new Error('주문 없음');
           if (o.status === 'paid') to = `/?pay=ok&order=${o.orderId}`;
-          else if (f.authResultCode !== '0000') {
-            o.status = 'failed';
-            o.failMsg = String(f.authResultMsg ?? '').slice(0, 80);
-            store.saveOrder(o);
-            to = `/?pay=cancel`;
-          } else {
-            if (Number(f.amount) !== o.amount) throw new Error('금액 불일치');
-            const r = await niceApprove(pay, String(f.tid), o.amount);
+          else {
+            if (o.status === 'confirming') throw new Error('승인 처리 중');
+            if (Number(q.get('amount')) !== o.amount) throw new Error('금액 불일치');
+            o.status = 'confirming';
+            const paymentKey = String(q.get('paymentKey') ?? '').slice(0, 200);
+            const r = await tossConfirm(pay, { paymentKey, orderId: o.orderId, amount: o.amount });
             const u = store.get(o.userId);
             grantOrder(u, o);
             metrics.paid(u.id, o.product);
-            Object.assign(o, { status: 'paid', paidAt: Date.now(), tid: String(f.tid), receiptUrl: r.receiptUrl ?? null });
+            Object.assign(o, { status: 'paid', paidAt: Date.now(), paymentKey, method: r.method ?? null, receiptUrl: r.receipt?.url ?? null });
             store.saveOrder(o);
             store.persist();
             to = `/?pay=ok&order=${o.orderId}`;
           }
         } catch (e) {
-          if (o) {
+          if (o && o.status !== 'paid') {
             o.status = 'error';
             o.failMsg = String(e.message).slice(0, 120);
             store.saveOrder(o);
           }
-          console.error('[pay] 승인 실패', f.orderId, e.message);
+          console.error('[pay] 승인 실패', q.get('orderId'), e.message);
         }
         res.writeHead(303, { Location: to, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      if (p === '/pay/toss/fail' && req.method === 'GET') {
+        const q = url.searchParams;
+        const o = store.orders.get(String(q.get('orderId') ?? ''));
+        const code = String(q.get('code') ?? '');
+        if (o && o.mode === 'toss' && o.status === 'ready') {
+          o.status = 'failed';
+          o.failMsg = `${code} ${String(q.get('message') ?? '')}`.slice(0, 120);
+          store.saveOrder(o);
+        }
+        res.writeHead(303, { Location: code === 'PAY_PROCESS_CANCELED' ? '/?pay=cancel' : '/?pay=fail', 'Cache-Control': 'no-store' });
         return res.end();
       }
 
@@ -1494,7 +1506,7 @@ export function createServer(opts = {}) {
             apple: social.appleAudiences[0] ?? null,
           },
           social: socialOn,
-          pay: { nice: !!(pay.clientKey && pay.secretKey), mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
+          pay: { toss: !!(pay.clientKey && pay.secretKey), test: pay.test, mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
           styles: { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS },
           shop: catalog(),
           // 자동 업데이트가 게임 중에는 재시작하지 않도록: 사람이 들어 있는 진행 중인 방 수

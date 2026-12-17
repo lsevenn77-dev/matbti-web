@@ -902,6 +902,8 @@ function showLobby(status) {
     const r = st.payResult;
     st.payResult = null;
     $('#shop-note').textContent = r === 'ok' ? '✅ 결제 완료! 산 상품이 들어왔어.' : r === 'cancel' ? '결제를 취소했어.' : '결제에 실패했어. 잠시 뒤 다시 시도해 줘.';
+    toastLobby(r === 'ok' ? '✅ 결제 완료! 산 상품이 들어왔어.' : r === 'cancel' ? '결제를 취소했어.' : '결제에 실패했어. 잠시 뒤 다시 시도해 줘.');
+    history.replaceState(null, '', location.pathname);
   }
   $('#btn-bots').hidden = !st.info?.devTools;
   if (st.info) {
@@ -1803,7 +1805,7 @@ function renderWallet() {
   renderAdButton();
   renderStylePicker();
   const prods = (st.info?.pay?.products ?? []).filter((p) => p.id !== 'premium30'); // 프리미엄은 상점 창 배너에서 판다
-  const canPay = st.info?.pay?.nice || st.info?.pay?.mock;
+  const canPay = st.info?.pay?.toss || st.info?.pay?.mock;
   $('#shop').innerHTML = canPay
     ? prods.map((p) => `<button type="button" data-prod="${p.id}"><b>${p.krw.toLocaleString()}원</b>${esc(p.name.replace('입장권 ', ''))}${p.id === 't5' ? '<br><span class="best">20% 할인</span>' : p.id === 'sub30' ? '<br><span class="best">추천</span>' : ''}</button>`).join('')
     : '';
@@ -2199,19 +2201,41 @@ async function buyItem(kind, id) {
     }
     return;
   }
+  openTossPay(o, msg);
+}
+/** 토스페이먼츠 결제위젯 창: 결제수단·약관을 그리고 [결제하기]로 결제창을 연다. 승인은 서버(/pay/toss/success)가 한다 */
+async function openTossPay(o, msgEl) {
+  openModal('#modal-pay');
+  $('#pay-goods').textContent = o.goodsName;
+  $('#pay-amount').textContent = won(o.amount);
+  $('#pay-test').hidden = !o.toss.test;
+  $('#pay-msg').textContent = '결제 수단을 불러오는 중…';
+  $('#toss-methods').innerHTML = '';
+  $('#toss-agreement').innerHTML = '';
+  const btn = $('#toss-pay-btn');
+  btn.disabled = true;
   try {
-    await loadScript(o.nice.jsUrl);
-    window.AUTHNICE.requestPay({
-      clientId: o.nice.clientId,
-      method: 'card',
-      orderId: o.orderId,
-      amount: o.amount,
-      goodsName: o.goodsName,
-      returnUrl: o.nice.returnUrl,
-      fnError: (e) => (msg.textContent = `결제창 오류: ${e?.errorMsg ?? ''}`),
-    });
-  } catch {
-    msg.textContent = '결제창을 열지 못했어. 잠시 뒤 다시 시도해 줘.';
+    await loadScript(o.toss.jsUrl);
+    const widgets = window.TossPayments(o.toss.clientKey).widgets({ customerKey: window.TossPayments.ANONYMOUS });
+    await widgets.setAmount({ currency: 'KRW', value: o.amount });
+    await Promise.all([
+      widgets.renderPaymentMethods({ selector: '#toss-methods', variantKey: 'DEFAULT' }),
+      widgets.renderAgreement({ selector: '#toss-agreement', variantKey: 'AGREEMENT' }),
+    ]);
+    $('#pay-msg').textContent = '';
+    btn.disabled = false;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        await widgets.requestPayment({ orderId: o.orderId, orderName: o.goodsName, successUrl: o.toss.successUrl, failUrl: o.toss.failUrl });
+      } catch (e) {
+        $('#pay-msg').textContent = e?.code === 'USER_CANCEL' ? '결제를 취소했어.' : `결제창 오류: ${e?.message ?? ''}`;
+        btn.disabled = false;
+      }
+    };
+  } catch (e) {
+    $('#pay-msg').textContent = '결제창을 열지 못했어. 잠시 뒤 다시 시도해 줘.';
+    if (msgEl) msgEl.textContent = $('#pay-msg').textContent;
   }
 }
 async function buy(productId) {
@@ -2234,20 +2258,7 @@ async function buy(productId) {
     } else $('#shop-note').textContent = j.error;
     return;
   }
-  try {
-    await loadScript(o.nice.jsUrl);
-    window.AUTHNICE.requestPay({
-      clientId: o.nice.clientId,
-      method: 'card',
-      orderId: o.orderId,
-      amount: o.amount,
-      goodsName: o.goodsName,
-      returnUrl: o.nice.returnUrl,
-      fnError: (e) => ($('#shop-note').textContent = `결제창 오류: ${e?.errorMsg ?? ''}`),
-    });
-  } catch {
-    $('#shop-note').textContent = '결제창을 열지 못했어. 잠시 뒤 다시 시도해 줘.';
-  }
+  openTossPay(o, $('#shop-note'));
 }
 
 // ───────────── 통신 ─────────────
