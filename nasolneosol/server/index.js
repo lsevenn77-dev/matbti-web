@@ -24,6 +24,7 @@ import { Room } from './room.js';
 import { MockVoiceAdapter } from './voice.js';
 import { RealtimeVoice, loadSfuConfig } from './realtime-voice.js';
 import os from 'node:os';
+import { ensureReviewAccounts, reviewLogin } from './review-login.js';
 import { FileStore, decodeDataUrl, validateProfile, validateBirthDate, refreshAge, ADULT_CONSENT_TEXT } from './store.js';
 import { BotDriver, botProfile, botPhotoSvg } from './bots.js';
 import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
@@ -56,6 +57,8 @@ export function createServer(opts = {}) {
   const socialOn = env.SOCIAL_FEATURES === '1';
   const config = makeConfig(PRESETS[env.PRESET] ?? {}, env.VOTER ? { firstVote: { voterGender: env.VOTER } } : {}, opts.config ?? {});
   const store = new FileStore(opts.dataDir === null ? null : path.resolve(env.DATA_DIR || path.join(ROOT, 'data')));
+  // 결제 심사용 아이디·비밀번호 계정 (review-login.js)
+  if (store.dir || opts.reviewAccounts) ensureReviewAccounts(store, { root: ROOT, refreshAge });
   const voice = new MockVoiceAdapter({ log: env.VOICE_LOG === '1' });
   // 실제 음성 (키가 있을 때만). 권한 계산은 그대로 room.voicePerms(), 실제 송수신은 Cloudflare Realtime SFU
   const sfu = loadSfuConfig({ ...env, REALTIME_SFU_KEY_FILE: env.REALTIME_SFU_KEY_FILE ?? (devTools ? path.join(os.homedir(), '.nasol', 'realtime_sfu.txt') : undefined) });
@@ -1344,6 +1347,15 @@ export function createServer(opts = {}) {
           if (e instanceof RelationError) return json(res, 400, { error: e.message });
           throw e;
         }
+      }
+      // ── 아이디·비밀번호 로그인 (결제 심사용 계정만) ──
+      if (p === '/api/login' && req.method === 'POST') {
+        const body = await readBody(req, 2048);
+        const ip = String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
+        const r = reviewLogin(store, body.id, body.password, ip);
+        if (!r.user) return json(res, r.status, { error: r.error });
+        if (banOf(r.user)) return json(res, 403, banBody(r.user.ban));
+        return json(res, 200, { token: r.user.token, me: meResponse(r.user) });
       }
       // ── 간편 로그인 ──
       if ((p === '/api/auth/google' || p === '/api/auth/apple') && req.method === 'POST') {

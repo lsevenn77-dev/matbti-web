@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=63-nosocial" />
+  <link rel="stylesheet" href="/style.css?v=64-idlogin" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body class="no-social">
@@ -57,6 +57,12 @@
         <button type="button" class="sbtn apple" id="btn-apple" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1-3.2-1 .1-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>Apple로 시작하기</button>
       </div>
       <p class="tiny start-msg" id="social-msg"></p>
+      <button type="button" class="link id-login-toggle" id="btn-id-login">아이디로 로그인</button>
+      <form id="id-login" class="id-login" hidden autocomplete="on">
+        <input id="id-login-id" name="username" type="text" placeholder="아이디" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required />
+        <input id="id-login-pw" name="password" type="password" placeholder="비밀번호" autocomplete="current-password" maxlength="200" required />
+        <button type="submit" class="sbtn id-login-btn">로그인</button>
+      </form>
       <button type="button" class="link" id="btn-guest" hidden>로그인 없이 시작하기</button>
       <p class="tiny muted start-age">만 19세 이상 · 시작하면 이용약관과 개인정보처리방침에 동의한 것으로 봐요</p>
       <nav class="start-links"><a href="/terms.html">📄 이용약관</a><span>|</span><a href="/privacy.html">🛡 개인정보처리방침</a></nav>
@@ -427,7 +433,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=96-nosocial"></script>
+  <script type="module" src="/app.js?v=97-idlogin"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
   <!-- 폰은 가로로만: 게임·대기 공원에서 세로면 가로로 돌리라고 덮는다 -->
   <div id="rotate-hint" class="rotate-hint">

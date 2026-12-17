@@ -1717,6 +1717,18 @@ async function handleAuth(ok, j) {
   }
   return false;
 }
+// 아이디·비밀번호 로그인 (결제 심사용 계정)
+$('#btn-id-login')?.addEventListener('click', () => {
+  const f = $('#id-login');
+  f.hidden = !f.hidden;
+  if (!f.hidden) $('#id-login-id').focus();
+});
+$('#id-login')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: $('#id-login-id').value, password: $('#id-login-pw').value }) }).catch(() => null);
+  handleAuth(r?.ok, r ? await r.json().catch(() => ({})) : {});
+});
 async function postAuth(provider, credential) {
   const r = await fetch(`/api/auth/${provider}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ credential }) }).catch(() => null);
   return handleAuth(r?.ok, r ? await r.json().catch(() => ({})) : {});

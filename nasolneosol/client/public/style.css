@@ -1091,3 +1091,10 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 body.no-social .tb-nav [data-tab="friends"], body.no-social .tb-nav [data-tab="messages"],
 body.no-social #friends-card, body.no-social .party-note, body.no-social #party-bar,
 body.no-social #party-invite, body.no-social #modal-party, body.no-social #btn-set-handle { display: none !important; }
+
+/* 아이디·비밀번호 로그인 (심사용) */
+.id-login-toggle { margin-top: 4px; font-size: 13px; }
+.id-login { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 320px; margin: 6px auto 0; }
+.id-login[hidden] { display: none; }
+.id-login input { height: 42px; border: 1px solid #ddd; border-radius: 10px; padding: 0 12px; font-size: 15px; background: #fff; color: #222; }
+.id-login-btn { background: #ff6f91; color: #fff; justify-content: center; }
