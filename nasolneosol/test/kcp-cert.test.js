@@ -209,3 +209,14 @@ test('adult gate: unverified members cannot pay until phone verification; verifi
   assert.equal((await api('/api/kcp/adult/start', { notice: 'adult-gate-v1' })).data.verified, true);
   assert.notEqual((await api('/api/pay/order', { product: 'premium30' })).status, 403);
 });
+test('adult gate: the payment review account counts as verified', async t => {
+  const app = createServer({ dataDir: null, voice: 'mock', env: { ...env, KCP_CHAT_REQUIRED: '0', KCP_SIGNUP_REQUIRED: '1' }, kcpProvider: adapter(), reviewAccounts: true });
+  t.after(() => app.close());
+  const host = 'http://127.0.0.1:' + await app.listen(0);
+  const u = [...app.store.users.values()].find(x => x.reviewAccount);
+  const me = await fetch(host + '/api/me', { headers: { Authorization: 'Bearer ' + u.token } }).then(r => r.json());
+  assert.deepEqual(me.adult, { required: true, verified: true });
+  const other = app.store.createUser({ ...profile });
+  const me2 = await fetch(host + '/api/me', { headers: { Authorization: 'Bearer ' + other.token } }).then(r => r.json());
+  assert.equal(me2.adult.verified, false);
+});

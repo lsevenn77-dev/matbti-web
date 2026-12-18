@@ -89,7 +89,8 @@ export function createServer(opts = {}) {
     provider: (opts.dataDir === null ? opts.kcpProvider : null) ?? loadKcpProvider(env) });
   // 성인 인증 관문: 휴대폰 본인확인(KCP)을 끝낸 회원만 게임 입장·결제를 할 수 있다 (가입 때 인증한 회원은 이미 통과)
   const adultGate = kcpAdult.signupReady;
-  const adultOk = (u) => !adultGate || !!u?.isBot || kcpAdult.verified(u);
+  // 결제 심사용 계정(review-login.js)은 카드사 심사원이 바로 쓸 수 있게 성인 인증을 마친 것으로 본다 (토스 요청)
+  const adultOk = (u) => !adultGate || !!u?.isBot || !!u?.reviewAccount || kcpAdult.verified(u);
   const ADULT_MSG = '성인 인증(휴대폰 본인확인)을 마친 회원만 이용할 수 있어.';
   const signupTickets = new Map(); // ticket → { identity, until }  (간편 로그인 후 아직 프로필이 없는 사람)
   const kakaoStates = new Map(); // state → { linkUserId, until }
