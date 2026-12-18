@@ -360,12 +360,13 @@
 
   <!-- 성인 인증 관문: 휴대폰 본인확인을 마친 회원만 이용 -->
   <div class="adult-gate" id="adult-gate" hidden>
-    <div class="adult-gate-card" role="dialog" aria-modal="true" aria-labelledby="adult-gate-title">
+    <div class="adult-gate-card" style="position:relative" role="dialog" aria-modal="true" aria-labelledby="adult-gate-title">
       <div class="adult-gate-badge">19</div>
+      <button type="button" class="modal-x" id="adult-gate-close" aria-label="닫기">✕</button>
       <h2 id="adult-gate-title">성인 인증이 필요해요</h2>
       <p>나솔너솔은 <b>만 19세 이상</b>만 이용할 수 있어요.<br />휴대폰 본인확인(PASS·통신사 인증)으로 성인 인증을 한 번만 해 주세요.</p>
       <ul class="tiny adult-gate-list">
-        <li>인증을 마쳐야 게임 입장과 상점 결제를 할 수 있어요.</li>
+        <li>게임 입장과 상점 결제는 인증을 마친 뒤에 할 수 있어요. 인증은 한 번만 하면 돼요.</li>
         <li>본인확인은 NHN KCP 휴대폰 본인확인 서비스로 진행돼요.</li>
         <li>나솔너솔은 성인 여부와 생년월일만 확인하고, 이름·휴대폰 번호는 저장하지 않아요.</li>
         <li>인증된 생년월일이 프로필과 다르면 인증된 생년월일로 바뀌어요.</li>
@@ -467,7 +468,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=101-adultgate"></script>
+  <script type="module" src="/app.js?v=102-gatelater"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
   <!-- 폰은 가로로만: 게임·대기 공원에서 세로면 가로로 돌리라고 덮는다 -->
   <div id="rotate-hint" class="rotate-hint">

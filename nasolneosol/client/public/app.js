@@ -1277,9 +1277,13 @@ const ADULT_GATE_MSG = {
   mismatch: '인증 정보를 확인하지 못했어. 다시 시도해 줘.',
   retry: '인증이 완료되지 않았어. 다시 시도할 수 있어.',
 };
-function renderAdultGate() {
-  const need = !!(st.me?.adult?.required && !st.me.adult.verified);
-  $('#adult-gate').hidden = !need;
+// 성인 인증 창은 게임 입장·결제를 하려 할 때만 연다 (사이트에 들어오자마자 막지 않는다)
+const needAdult = () => !!(st.me?.adult?.required && !st.me.adult.verified);
+function renderAdultGate(open = false) {
+  const need = needAdult();
+  if (!need) st.adultGateOpen = false;
+  else if (open || st.pendingGateResult) st.adultGateOpen = true;
+  $('#adult-gate').hidden = !st.adultGateOpen;
   if (st.pendingGateResult) {
     const r = st.pendingGateResult;
     st.pendingGateResult = null;
@@ -1295,6 +1299,10 @@ async function refreshAdult() {
   renderAdultGate();
   if (!was && st.me.adult?.verified) { toastLobby(ADULT_GATE_MSG.ok); renderWallet?.(); }
 }
+$('#adult-gate-close').addEventListener('click', () => {
+  st.adultGateOpen = false;
+  $('#adult-gate').hidden = true;
+});
 $('#adult-gate-agree').addEventListener('change', (e) => { $('#adult-gate-start').disabled = !e.target.checked; });
 $('#adult-gate-logout').addEventListener('click', () => {
   safeSet('nsns_token', null);
@@ -1730,6 +1738,7 @@ for (const b of document.querySelectorAll('#mode-pick [data-mode]')) {
 }
 $('#btn-queue').addEventListener('click', () => {
   const joining = !$('#btn-queue').dataset.in;
+  if (joining && needAdult()) return renderAdultGate(true);
   sendWs(joining ? { t: 'queue.join', mode: gameMode() } : { t: 'queue.leave' });
   // 입장할 때 마이크를 아직 허용하지 않았으면 대기실에서 미리 묻는다 (허용만 받고 바로 끈다)
   if (joining && realVoice()) {
@@ -2261,6 +2270,7 @@ async function equipStyle(kind, id) {
 async function buyItem(kind, id) {
   const msg = $('#shop-msg');
   msg.textContent = '';
+  if (needAdult()) return renderAdultGate(true);
   let o;
   try {
     o = await api('/api/pay/order', { product: kind === 'premium' ? id : `${kind}:${id}` });
@@ -2404,7 +2414,7 @@ function onMessage(m) {
     if (m.noEntry && m.adLeft) $('#btn-ad')?.classList.add('pulse');
     if (m.needAdult && st.me) {
       st.me.adult = { ...(st.me.adult ?? {}), required: true, verified: false };
-      renderAdultGate();
+      renderAdultGate(true);
     }
     if (m.needBirthDate && st.me) {
       st.me.needBirthDate = true;
