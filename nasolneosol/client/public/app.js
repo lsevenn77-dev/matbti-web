@@ -129,7 +129,7 @@ async function boot() {
     else if ($('#signup-form').birthDate.value) await updateSignupKcp();
     return;
   }
-  showStart();
+  showGuestLobby(); // 로그인 없이 둘러보기. 게임 입장할 때만 로그인
 }
 
 /** 이용 정지 안내 (시작 화면 위) */
@@ -154,6 +154,35 @@ function showStart() {
   $('#btn-guest').hidden = anyLogin && !st.info?.devTools;
 }
 $('#btn-guest').addEventListener('click', () => showSignup());
+
+// ───────────── 둘러보기 (로그인 전) ─────────────
+// 로비·게임 안내·상점은 로그인 없이 볼 수 있다. 게임 입장·구매·나의 인연은 로그인(회원가입 → 성인 인증) 뒤에
+function showGuestLobby() {
+  st.guest = true;
+  document.body.classList.add('guest');
+  show('screen-lobby');
+  $('#lobby-photo').src = '/icons/icon-192.png';
+  $('#lobby-name').textContent = '둘러보는 중';
+  $('#lobby-me').textContent = '게임에 들어가려면 로그인이 필요해요';
+  $('#btn-edit').textContent = '로그인 / 회원가입 ›';
+  $('#btn-edit-2').hidden = true;
+  $('#btn-delete-account').hidden = true;
+  $('#btn-queue').innerHTML = '<span aria-hidden="true">🎮</span> 게임 입장';
+  $('#btn-queue').disabled = false;
+  $('#btn-queue').dataset.in = '';
+  $('#q-male').textContent = '-';
+  $('#q-female').textContent = '-';
+  $('#queue-msg').textContent = '게임 입장을 누르면 로그인 후 바로 들어갈 수 있어요.';
+  $('#btn-bots').hidden = true;
+  if (st.info) $('#lobby-info').textContent = `이번 설정: 데이트 ${st.info.dateRounds}회 · 예상 약 ${Math.round(st.info.estimateMinutes)}분`;
+  audio.update(null);
+}
+/** 둘러보다가 로그인이 필요한 걸 누르면 시작(로그인) 화면으로 */
+function goLogin(why) {
+  showStart();
+  $('#social-msg').textContent = why ?? '게임에 들어가려면 로그인해 줘. 처음이면 회원가입(성인 인증 포함)부터 진행돼요.';
+}
+$('#btn-browse')?.addEventListener('click', () => showGuestLobby());
 
 // ───────────── 가입 ─────────────
 let photoData = null;
@@ -819,6 +848,9 @@ $('#park-form').addEventListener('submit', (e) => {
 }
 
 function showLobby(status) {
+  st.guest = false;
+  document.body.classList.remove('guest');
+  $('#btn-edit').textContent = '프로필 수정 ›';
   show('screen-lobby');
   renderAdultGate();
   if (st.pendingDm) {
@@ -984,7 +1016,7 @@ function renderLeaveNote() {
   }
   el.textContent = text;
 }
-$('#btn-edit').addEventListener('click', () => showSignup(true));
+$('#btn-edit').addEventListener('click', () => (st.guest ? goLogin('') : showSignup(true)));
 $('#btn-edit-2').addEventListener('click', () => showSignup(true));
 
 // 상단 바: 게임 안내·설정 창
@@ -1011,6 +1043,7 @@ for (const b of document.querySelectorAll('#tb-nav button')) {
     if (tab === 'lobby') return closeModals();
     if (tab === 'guide') openModal('#modal-guide');
     else if (tab === 'shop') return openShop();
+    else if (st.guest) return goLogin('나의 인연은 로그인한 뒤에 볼 수 있어요.');
     else openSocial(tab);
     for (const x of document.querySelectorAll('#tb-nav button')) x.classList.toggle('on', x === b);
   });
@@ -1737,6 +1770,7 @@ for (const b of document.querySelectorAll('#mode-pick [data-mode]')) {
   });
 }
 $('#btn-queue').addEventListener('click', () => {
+  if (st.guest) return goLogin();
   const joining = !$('#btn-queue').dataset.in;
   if (joining && needAdult()) return renderAdultGate(true);
   sendWs(joining ? { t: 'queue.join', mode: gameMode() } : { t: 'queue.leave' });
@@ -2081,7 +2115,7 @@ const priceRange = (kind) => {
 };
 
 function openShop(kind) {
-  if (!st.info?.shop || !st.me) return toastLobby('로그인한 뒤 열 수 있어');
+  if (!st.info?.shop || (!st.me && !st.guest)) return toastLobby('로그인한 뒤 열 수 있어');
   openModal('#modal-shop');
   for (const b of document.querySelectorAll('#tb-nav button')) b.classList.toggle('on', b.dataset.tab === 'shop');
   if (kind) {
@@ -2170,7 +2204,7 @@ function renderShop() {
   const main = $('#shop-main');
   if (shop.view === 'all') {
     const prem = (st.info.pay?.products ?? []).find((p) => p.id === 'premium30');
-    const w = st.me.wallet ?? {};
+    const w = st.me?.wallet ?? {};
     const head = (x, extra = '') => `<div class="ss-head"><span class="ss-ico">${SHOP_ICONS[x.icon]}</span><b>${x.title}</b><span class="ss-desc">${x.desc}</span>${extra}<button type="button" class="ss-more" data-v="${x.id}">전체 보기 ›</button></div>`;
     main.innerHTML = `
       ${prem ? `<div class="shop-banner">
@@ -2270,6 +2304,7 @@ async function equipStyle(kind, id) {
 async function buyItem(kind, id) {
   const msg = $('#shop-msg');
   msg.textContent = '';
+  if (st.guest) return goLogin('구매하려면 로그인해 줘.');
   if (needAdult()) return renderAdultGate(true);
   let o;
   try {
