@@ -934,13 +934,13 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .sb-checks span::before { content: '✓'; margin-right: 5px; color: #ffd36b; font-weight: 900; }
 .sb-r { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 16px; border-radius: 16px; background: #fff; color: var(--plum); flex: none; min-width: 150px; }
 .sb-r small { font-size: 11px; color: var(--plum-2); font-weight: 700; }
-.sb-price { font-size: 22px; font-weight: 900; color: #ec3f7b; }
+.sb-price { font-size: 22px; font-weight: 900; color: #ec3f7b; white-space: nowrap; flex: none; }
 .sb-on { font-size: 20px; font-weight: 900; color: #6d3fd6; }
 .sb-r .sb-btn { margin-top: 4px; }
 .ad-btn[hidden] { display: none; }
 .wallet.premium { border-color: #ffc23d; box-shadow: 0 0 0 3px rgba(255, 194, 61, .25), var(--pk-shadow); }
 .wallet.premium #wallet-sum { color: #c97c0a; }
-.sb-btn { border: 0; border-radius: 999px; padding: 7px 16px; font: inherit; font-size: 14px; font-weight: 900; color: #fff; cursor: pointer; background: linear-gradient(180deg, #ff7aa6, #ec3f7b); }
+.sb-btn { border: 0; border-radius: 999px; padding: 7px 16px; font: inherit; font-size: 14px; font-weight: 900; color: #fff; cursor: pointer; white-space: nowrap; flex: none; background: linear-gradient(180deg, #ff7aa6, #ec3f7b); }
 .shop-sec { background: rgba(255, 255, 255, .75); border: 1px solid #f6e0ea; border-radius: 18px; padding: 12px 14px; }
 .ss-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
 .ss-ico svg { display: block; width: 24px; height: 24px; }
@@ -1130,3 +1130,19 @@ body.no-social #party-invite, body.no-social #modal-party, body.no-social #btn-s
 /* 둘러보기(로그인 전): 회원 전용 칸 숨김 */
 body.guest #wallet-box, body.guest #account-box, body.guest #mic-check, body.guest #party-bar, body.guest #server-label { display: none !important; }
 .start-browse { display: block; margin: 6px auto 0; font-size: 13px; }
+
+/* 계좌이체 신청 창 */
+.bank-modal { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.bank-modal h2 { margin: 0 0 4px; font-size: 20px; }
+.bank-what { margin: 0 0 12px; }
+.bank-sorry { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #fff0f4; color: #b83265; font-size: 14px; line-height: 1.5; text-align: center; }
+.bank-info { display: grid; grid-template-columns: 72px 1fr; gap: 10px 8px; margin: 0 0 12px; font-size: 15px; }
+.bank-info dt { color: #8a5a72; font-size: 13px; padding-top: 2px; }
+.bank-info dd { margin: 0; line-height: 1.5; }
+.bank-code { font-size: 20px; color: #e8457a; letter-spacing: 1px; }
+.bank-warn { color: #c0392b; }
+.bank-copy { margin-left: 6px; padding: 2px 10px; border: 1px solid #f2b8cb; border-radius: 999px; background: #fff; color: #b83265; font-size: 12px; cursor: pointer; }
+.bank-time { margin: 0 0 6px; padding: 10px; border-radius: 12px; background: #eef6ff; color: #1f4f86; text-align: center; font-size: 15px; }
+.bank-btns { display: flex; justify-content: center; margin-top: 10px; }
+.bank-done { padding: 18px 10px; text-align: center; font-size: 16px; line-height: 1.7; }
+.bank-err { color: #c0392b; }

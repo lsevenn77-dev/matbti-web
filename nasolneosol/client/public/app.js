@@ -1,8 +1,8 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=55';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=56';
 import { AudioDirector } from './audio.js?v=30';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=18';
+import { ParkScene } from './park.js?v=19';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -2184,7 +2184,7 @@ function shopItemCard(kind, id) {
   const cur = myStyle();
   const owned = ownsItem(kind, id);
   const on = !noEquip(kind) && cur[kind] === id;
-  const tag = on ? '<em class="eq">장착 중</em>' : s.free ? '<em class="free">무료</em>' : owned ? '<em class="own">보유</em>' : `<em class="price">${won(s.krw)}</em>`;
+  const tag = on ? '<em class="eq">장착 중</em>' : s.free ? '<em class="free">무료</em>' : owned ? '<em class="own">사용 가능</em>' : '<em class="price">자유이용팩</em>';
   const sel = shop.sel?.kind === kind && shop.sel.id === id;
   return `<button type="button" class="si-card ${sel ? 'sel' : ''}" data-kind="${kind}" data-id="${id}">${s.best ? '<i class="best">추천</i>' : ''}<span class="si-art">${itemArt(kind, id)}</span><span class="si-txt"><b>${esc(s.label)}</b>${tag}</span></button>`;
 }
@@ -2208,11 +2208,11 @@ function renderShop() {
     const head = (x, extra = '') => `<div class="ss-head"><span class="ss-ico">${SHOP_ICONS[x.icon]}</span><b>${x.title}</b><span class="ss-desc">${x.desc}</span>${extra}<button type="button" class="ss-more" data-v="${x.id}">전체 보기 ›</button></div>`;
     main.innerHTML = `
       ${prem ? `<div class="shop-banner">
-        <div class="sb-l"><span class="sb-tag">프리미엄 이용권</span><b>더 특별한 경험을 즐기세요!</b><span class="sb-checks"><span>무제한 입장</span></span></div>
+        <div class="sb-l"><span class="sb-tag">한달 자유이용팩</span><b>30일 동안 모두 자유롭게!</b><span class="sb-checks"><span>자유 입장</span><span>자유 복장</span><span>자유 댄스</span></span></div>
         <span class="sb-art">${CROWN_ART}</span>
         <div class="sb-r">${w.premium
-          ? `<span class="sb-on">이용 중</span><small>${mdDate(w.premiumUntil)}까지</small><button type="button" class="sb-btn" data-premium>30일 연장 ›</button>`
-          : `<span class="sb-price">${won(prem.krw)}</span><small>30일 이용권 · 1회 결제 (자동 결제 없음)</small><button type="button" class="sb-btn" data-premium>구매하기 ›</button>`}</div>
+          ? `<span class="sb-on">이용 중</span><small>${mdDate(w.premiumUntil)}까지</small><button type="button" class="sb-btn" data-premium>30일 연장 신청 ›</button>`
+          : `<span class="sb-price">${won(prem.krw)}</span><small>30일 · 계좌이체 1회 (자동 결제 없음)</small><button type="button" class="sb-btn" data-premium>신청하기 ›</button>`}</div>
       </div>` : ''}
       ${SHOP_SECTIONS.map((x) => {
         if (x.id === 'dance' || x.id === 'move') {
@@ -2256,7 +2256,7 @@ function renderShop() {
     };
   }
   for (const b of main.querySelectorAll('.si-card[data-id]')) b.onclick = () => pickItem(b.dataset.kind, b.dataset.id);
-  main.querySelector('[data-premium]')?.addEventListener('click', () => buyItem('premium', 'premium30'));
+  main.querySelector('[data-premium]')?.addEventListener('click', () => openBank());
   renderShopAction();
   updateShopPreview();
 }
@@ -2273,7 +2273,7 @@ function renderShopAction() {
   const on = !noEquip(sel.kind) && myStyle()[sel.kind] === sel.id;
   let html = `<div class="sa-name"><span class="sa-art">${itemArt(sel.kind, sel.id)}</span><b>${esc(s.label)}</b>${s.krw && !owned ? `<span class="sa-price">${won(s.krw)}</span>` : ''}</div><div class="sa-btns">`;
   if (sel.kind === 'dance') html += `<button type="button" class="pill-btn" data-act="replay">▶ 다시 보기</button>`;
-  if (!owned) html += `<button type="button" class="pill-btn pk" data-act="buy">${won(s.krw)} 구매하기</button>`;
+  if (!owned) html += `<button type="button" class="pill-btn pk" data-act="pack">자유이용팩으로 쓰기</button>`;
   else if (sel.kind === 'dance') html += `<span class="tiny muted">보유 중 · 게임에서 "춤" 버튼으로 출 수 있어</span>`;
   else if (sel.kind === 'move') html += `<span class="tiny muted">보유 중 · 대기 공원에서 바로 쓸 수 있어</span>`;
   else if (on) html += `<button type="button" class="pill-btn" disabled>장착 중</button>`;
@@ -2281,12 +2281,13 @@ function renderShopAction() {
   html += '</div>';
   if (s.krw) {
     const until = st.me?.shop?.until?.[`${sel.kind}:${sel.id}`];
-    html += `<p class="tiny sa-period">이용기간: ${owned && until ? `${new Date(until).toLocaleDateString('ko-KR')}까지` : '결제일로부터 12개월'} · 1회 결제</p>`;
+    const packUntil = st.me?.shop?.pack ? st.me.shop.packUntil : 0;
+    html += `<p class="tiny sa-period">${packUntil ? `자유이용팩 이용 중 · ${new Date(packUntil).toLocaleDateString('ko-KR')}까지` : owned && until ? `이용기간: ${new Date(until).toLocaleDateString('ko-KR')}까지` : '한달 자유이용팩(5,000원·30일)을 신청하면 모든 꾸미기·춤·이동 능력을 쓸 수 있어요'}</p>`;
   }
   box.innerHTML = html;
   box.querySelector('[data-act="replay"]')?.addEventListener('click', () => shop.preview?.dance(sel.id));
   box.querySelector('[data-act="equip"]')?.addEventListener('click', () => equipStyle(sel.kind, sel.id));
-  box.querySelector('[data-act="buy"]')?.addEventListener('click', () => buyItem(sel.kind, sel.id));
+  box.querySelector('[data-act="pack"]')?.addEventListener('click', () => openBank());
 }
 
 async function equipStyle(kind, id) {
@@ -2363,6 +2364,59 @@ async function openTossPay(o, msgEl) {
     if (msgEl) msgEl.textContent = $('#pay-msg').textContent;
   }
 }
+// ── 계좌이체 신청 (카드 결제 심사가 안 되어 계좌이체만) ──
+let bankTimer = 0;
+async function openBank() {
+  if (st.guest || !st.me) return goLogin('신청하려면 로그인해 줘.');
+  if (needAdult()) return renderAdultGate(true);
+  openModal('#modal-bank');
+  $('#bank-body').innerHTML = '<p class="tiny muted">불러오는 중…</p>';
+  try {
+    const j = await api('/api/bank/order', { product: 'premium30' });
+    renderBank(j.order);
+  } catch (err) {
+    $('#bank-body').innerHTML = `<p class="bank-err">${esc(err.message)}</p>`;
+  }
+}
+function renderBank(o) {
+  clearTimeout(bankTimer);
+  if (!o) { $('#bank-body').innerHTML = '<p class="tiny muted">신청 내역이 없어.</p>'; return; }
+  const copy = (v, label) => `<button type="button" class="bank-copy" data-copy="${esc(v)}">${label ?? '복사'}</button>`;
+  if (o.status === 'paid') {
+    $('#bank-body').innerHTML = `<div class="bank-done">✅ 입금 확인 완료!<br><b>${esc(o.goodsName.replace('나솔너솔 ', ''))}</b>이 시작됐어.<br><span class="tiny muted">${mdDate(st.me?.wallet?.premiumUntil ?? Date.now())}까지 자유 입장·자유 복장·자유 댄스</span></div>`;
+    return;
+  }
+  $('#bank-body').innerHTML = `
+    <p class="bank-sorry">카드 심사가 안 된대요 ㅜㅜ<br>지금은 <b>계좌이체</b>로만 신청할 수 있어요.</p>
+    <dl class="bank-info">
+      <dt>입금 계좌</dt><dd><b>${esc(o.bank.bank)} ${esc(o.bank.number)}</b> ${copy(o.bank.number.replace(/-/g, ''), '계좌 복사')}<br><span class="tiny muted">예금주 ${esc(o.bank.holder)}</span></dd>
+      <dt>입금액</dt><dd><b>${won(o.amount)}</b></dd>
+      <dt>입금자명</dt><dd><b class="bank-code">${esc(o.depositor)}</b> ${copy(o.depositor)}<br><span class="tiny bank-warn">입금자명을 꼭 위 코드로 바꿔서 보내 주세요. 이 코드로 누가 보낸 돈인지 확인해요.</span></dd>
+    </dl>
+    <p class="bank-time">⏱ 입금 후 <b>10분 안에</b> 지급됩니다.</p>
+    <p class="tiny muted">입금이 확인되면 자동으로 한달 자유이용팩(30일)이 시작돼요. 이 창을 닫아도 괜찮아요. 신청은 24시간 동안 유효해요. 문의: 사이트 아래 고객센터</p>
+    <div class="bank-btns"><button type="button" class="pill-btn" id="bank-cancel">신청 취소</button></div>`;
+  for (const b of $('#bank-body').querySelectorAll('[data-copy]')) b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '복사됨 ✓'; } catch { b.textContent = '길게 눌러 복사'; }
+  };
+  $('#bank-cancel').onclick = async () => {
+    if (!confirm('신청을 취소할까? 이미 입금했다면 취소하지 말고 기다려 줘.')) return;
+    await api('/api/bank/cancel', {}).catch(() => {});
+    closeModals();
+  };
+  // 창이 열려 있는 동안 30초마다 지급 여부 확인 (지급되면 서버가 바로 알려 주기도 한다)
+  bankTimer = setTimeout(async () => {
+    if ($('#modal-bank').hidden) return;
+    const j = await api('/api/bank/order').catch(() => null);
+    if (j && !j.order) {
+      const r = await fetch('/api/me', { headers: authHeaders() }).catch(() => null);
+      if (r?.ok) { st.me = await r.json(); renderWallet(); if (st.me.wallet?.premium) return renderBank({ ...o, status: 'paid' }); }
+      return closeModals();
+    }
+    if (j?.order) renderBank(j.order);
+  }, 30_000);
+}
+
 async function buy(productId) {
   $('#shop-note').textContent = '';
   const r = await fetch('/api/pay/order', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ product: productId }) }).catch(() => null);
@@ -2437,6 +2491,13 @@ function onMessage(m) {
   if (m.t === 'pong') {
     const rtt = Date.now() - m.c;
     st.clockOffset = m.s + rtt / 2 - Date.now();
+  } else if (m.t === 'paid') {
+    // 계좌이체 입금이 확인되어 혜택이 지급됨
+    st.me = m.me;
+    renderWallet();
+    if (!$('#modal-shop').hidden) renderShop();
+    if (!$('#modal-bank').hidden) renderBank(m.order);
+    toastLobby('✅ 입금이 확인됐어! 한달 자유이용팩이 시작됐어.');
   } else if (m.t === 'welcome') {
     st.me = m.me;
     renderAdultGate();

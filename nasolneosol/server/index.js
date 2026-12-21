@@ -35,6 +35,8 @@ import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduc
 import { NAME_STYLES, CHAT_STYLES, HAIR_COLORS, OUTFIT_COLORS, PANTS_COLORS, DEFAULT_STYLE, STYLE_KINDS, checkStyle, shopItem, owns, grantItem, markUsed, danceList, shopStatus, styleForRoom, catalog } from './cosmetics.js';
 import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthorizeUrl, SocialAuthError } from './social.js';
 import { payConfig, newOrderId, tossConfirm } from './payments.js';
+import { BANK_ACCOUNT, PENDING_MS, newDepositor, pendingOf, matchDeposit } from './bank.js';
+import { bankMailConfig, startBankMail } from './bank-mail.js';
 import { Relations, RelationError } from './relations.js';
 import { Reports, ReportError, REPORT_REASONS } from './reports.js';
 import { createKcpAdultVerification, loadKcpProvider } from './kcp-cert.js';
@@ -83,8 +85,12 @@ export function createServer(opts = {}) {
   const metrics = new Metrics(store.dir); // 수익구조 판단용 지표 (하루 판수·입장권 벽·방 채우는 시간)
 
   const social = socialConfig(env);
-  const pay = payConfig(env, { docsDefault: opts.dataDir !== null }); // 테스트에서는 키 없음(모의 결제)
-  const kcpEnv = { ...env, KCP_SIGNUP_FIXTURE: opts.dataDir === null && opts.kcpProvider ? '1' : '0' };
+  const pay = payConfig(env, { docsDefault: false }); // 카드 결제 심사 거절: 토스 카드 결제는 TOSS_CLIENT_KEY 가 있을 때만
+  // 휴대폰 본인확인(KCP)은 카드 결제 심사가 거절되어 꺼 둔다. KCP_ENABLE=1 이면 서버 설정(KCP_SIGNUP_REQUIRED 등)대로 다시 켜진다
+  const kcpOn = env.KCP_ENABLE === '1';
+  // 모의 결제(돈 없이 지급): 테스트 또는 PAY_MOCK=1 일 때만. 운영 서버는 DEV_TOOLS=1 이어도 막는다
+  const payMock = devTools && (opts.dataDir === null || env.PAY_MOCK === '1');
+  const kcpEnv = { ...env, ...(kcpOn ? {} : { KCP_SIGNUP_REQUIRED: '0', KCP_CHAT_REQUIRED: '0' }), KCP_SIGNUP_FIXTURE: opts.dataDir === null && opts.kcpProvider ? '1' : '0' };
   const kcpAdult = createKcpAdultVerification({ env: kcpEnv, store, minAge: config.minAge,
     provider: (opts.dataDir === null ? opts.kcpProvider : null) ?? loadKcpProvider(env) });
   // 성인 인증 관문: 휴대폰 본인확인(KCP)을 끝낸 회원만 게임 입장·결제를 할 수 있다 (가입 때 인증한 회원은 이미 통과)
@@ -628,6 +634,21 @@ export function createServer(opts = {}) {
       if (p.endsWith('capacity')) broadcastQueue();
       return json(res,200,capacity(serverId));
     }
+    // 계좌이체 신청 목록·지급 (메일로 자동 확인이 안 된 것)
+    if (p === '/api/admin/bank-orders' && req.method === 'GET') {
+      const list = [...store.orders.values()].filter((o) => o.mode === 'bank').sort((a, b) => b.createdAt - a.createdAt).slice(0, 200)
+        .map((o) => { const u = store.get(o.userId); return { ...bankView(o), paidBy: o.paidBy ?? null, user: u ? { id: u.id, handle: u.handle ?? null, gender: u.profile?.gender, age: u.profile?.age } : null }; });
+      return json(res, 200, { orders: list, mail: !!bankMailConfig(env) });
+    }
+    if ((p === '/api/admin/bank-grant' || p === '/api/admin/bank-cancel') && req.method === 'POST') {
+      const body = await readBody(req, 1024);
+      const o = store.orders.get(String(body.orderId ?? ''));
+      if (!o || o.mode !== 'bank') return json(res, 404, { error: '신청을 찾을 수 없어' });
+      if (p.endsWith('grant')) {
+        if (!grantBank(o, 'admin')) return json(res, 409, { error: o.status === 'paid' ? '이미 지급했어' : '지급할 수 없는 신청이야' });
+      } else if (o.status !== 'paid') { o.status = 'canceled'; store.saveOrder(o); store.persist(); }
+      return json(res, 200, { order: bankView(o) });
+    }
     if (p === '/api/admin/summary' && req.method === 'GET') {
       const users = [...store.users.values()].filter((u) => !u.isBot);
       return json(res, 200, {
@@ -946,6 +967,30 @@ export function createServer(opts = {}) {
     if (shopItem(o.product)) grantItem(u, o.product, o.orderId);
     else grantProduct(u, o.product);
   }
+
+  // ── 계좌이체 ──
+  const bankView = (o) => o && ({ orderId: o.orderId, status: o.status, product: o.product, goodsName: o.goodsName, amount: o.amount,
+    depositor: o.depositor, createdAt: o.createdAt, expiresAt: o.expiresAt, paidAt: o.paidAt ?? null, bank: BANK_ACCOUNT });
+  /** 입금 확인된 신청에 혜택 지급 (메일 자동 확인 또는 관리자 버튼) */
+  function grantBank(o, by) {
+    if (!o || o.mode !== 'bank' || o.status === 'paid' || o.status === 'canceled') return false;
+    const u = store.get(o.userId);
+    if (!u) { o.status = 'orphan'; store.saveOrder(o); store.persist(); return false; }
+    grantOrder(u, o);
+    metrics.paid(u.id, o.product);
+    Object.assign(o, { status: 'paid', paidAt: Date.now(), paidBy: by });
+    store.saveOrder(o);
+    store.persist();
+    send(u.id, { t: 'paid', order: bankView(o), me: meResponse(u) });
+    console.log('[bank] 지급', o.orderId, o.depositor, by);
+    return true;
+  }
+  const stopBankMail = startBankMail(opts.dataDir === null ? null : bankMailConfig(env), async (text, id) => {
+    for (const o of matchDeposit(text, store.orders)) {
+      o.mailId = id;
+      grantBank(o, 'mail');
+    }
+  });
 
   function readForm(req) {
     return new Promise((resolve, reject) => {
@@ -1460,6 +1505,33 @@ export function createServer(opts = {}) {
       }
 
       // ── 결제 ──
+      // 계좌이체 신청: 입금자명 코드를 받아 그 이름으로 입금하면 메일 확인 후 지급
+      if (p.startsWith('/api/bank/')) {
+        const u = authUser(req);
+        if (!u) return json(res, 401, { error: '로그인이 필요해' });
+        if (p === '/api/bank/order' && req.method === 'GET') return json(res, 200, { order: bankView(pendingOf(store.orders, u.id)), bank: BANK_ACCOUNT });
+        if (p === '/api/bank/order' && req.method === 'POST') {
+          const body = await readBody(req, 2048);
+          const prod = PRODUCTS[body.product];
+          if (!prod?.onSale) return json(res, 400, { error: '신청할 수 없는 상품이야' });
+          if (!adultOk(u)) return json(res, 403, { error: ADULT_MSG, needAdult: true });
+          if (!BANK_ACCOUNT.number) return json(res, 503, { error: '계좌 준비 중이야' });
+          let o = pendingOf(store.orders, u.id);
+          if (!o || o.product !== prod.id) {
+            if (o) { o.status = 'canceled'; store.saveOrder(o); }
+            o = store.saveOrder({ orderId: newOrderId(), userId: u.id, product: prod.id, amount: prod.krw, goodsName: `나솔너솔 ${prod.name}`,
+              mode: 'bank', depositor: newDepositor(store.orders), status: 'pending', createdAt: Date.now(), expiresAt: Date.now() + PENDING_MS });
+            store.persist();
+          }
+          return json(res, 200, { order: bankView(o) });
+        }
+        if (p === '/api/bank/cancel' && req.method === 'POST') {
+          const o = pendingOf(store.orders, u.id);
+          if (o) { o.status = 'canceled'; store.saveOrder(o); store.persist(); }
+          return json(res, 200, { ok: true });
+        }
+        return json(res, 404, { error: 'not found' });
+      }
       if (p === '/api/pay/order' && req.method === 'POST') {
         const u = authUser(req);
         if (!u) return json(res, 401, { error: '로그인이 필요하다' });
@@ -1472,7 +1544,7 @@ export function createServer(opts = {}) {
         if (!item && !prod.onSale) return json(res, 410, { error: '입장권 판매는 끝났어. 하루 무료 입장을 이용해 줘' });
         if (item && owns(u, item.kind, item.key)) return json(res, 409, { error: '이미 갖고 있어' });
         const realPay = !!(pay.clientKey && pay.secretKey);
-        if (!realPay && !devTools) return json(res, 503, { error: '결제 준비 중이야' });
+        if (!realPay && !payMock) return json(res, 503, { error: '계좌이체로 신청해 줘' });
         // 결제한 입장권이 사라지지 않도록, 실제 결제는 간편 로그인 계정이 연결된 사람만
         if (realPay && !(u.identities ?? []).length) return json(res, 403, { error: '결제 전에 카카오·구글·애플 계정을 연결해 줘', needLink: true });
         const order = store.saveOrder({ orderId: newOrderId(), userId: u.id, product: prod.id, amount: prod.krw, goodsName: `나솔너솔 ${prod.name}`, status: 'ready', createdAt: Date.now(), mode: realPay ? 'toss' : 'mock' });
@@ -1486,7 +1558,7 @@ export function createServer(opts = {}) {
         });
       }
       if (p === '/api/pay/mock' && req.method === 'POST') {
-        if (!devTools) return json(res, 403, { error: 'DEV_TOOLS 꺼짐' });
+        if (!payMock) return json(res, 403, { error: '모의 결제 꺼짐' });
         const u = authUser(req);
         const body = await readBody(req, 4096);
         const o = store.orders.get(String(body.orderId ?? ''));
@@ -1566,7 +1638,7 @@ export function createServer(opts = {}) {
             apple: social.appleAudiences[0] ?? null,
           },
           social: socialOn,
-          pay: { toss: !!(pay.clientKey && pay.secretKey), test: pay.test, mock: devTools && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
+          pay: { bank: BANK_ACCOUNT.number ? BANK_ACCOUNT : null, toss: !!(pay.clientKey && pay.secretKey), test: pay.test, mock: payMock && !(pay.clientKey && pay.secretKey), products: Object.values(PRODUCTS).filter((x) => x.onSale) },
           styles: { name: NAME_STYLES, chat: CHAT_STYLES, hair: HAIR_COLORS, outfit: OUTFIT_COLORS, pants: PANTS_COLORS },
           shop: catalog(),
           // 자동 업데이트가 게임 중에는 재시작하지 않도록: 사람이 들어 있는 진행 중인 방 수
@@ -1789,6 +1861,7 @@ export function createServer(opts = {}) {
     },
     close() {
       shuttingDown=true;
+      stopBankMail();
       for(const timer of restartTimers.values()) clearTimeout(timer);
       clearInterval(loop);
       clearTimeout(queueUpdate);

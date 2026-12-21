@@ -160,6 +160,7 @@ async function load() {
     $('#stats').innerHTML = [
       ['서버 상태', esc(s.serverStatus)], ['연결 수', s.connections], ['회원', s.users], ['접속 중', s.online], ['대기 중', s.queue], ['진행 중인 방', s.rooms], ['처리할 신고', s.reportsOpen, s.reportsOpen ? 'hot' : ''], ['정지 중', s.banned],
     ].map(([l, v, c]) => `<div class="stat ${c ?? ''}"><b>${v}</b><span>${l}</span></div>`).join('');
+    if (tab === 'bank') return renderBank(await api('/api/admin/bank-orders'));
     if (tab === 'banned') return renderBanned(await api('/api/admin/banned'));
     if (tab === 'metrics') return renderMetrics(await api('/api/admin/metrics?days=30'));
     renderReports(await api(`/api/admin/reports?status=${tab}`));
@@ -302,6 +303,35 @@ function renderBanned(list) {
       try {
         await api('/api/admin/unban', { userId: b.closest('.card').dataset.id });
         toast('정지를 풀었어');
+        load();
+      } catch (err) {
+        toast(err.message);
+        b.disabled = false;
+      }
+    };
+  }
+}
+
+/** 계좌이체 신청: 입금 알림 메일로 자동 지급이 안 된 건을 직접 지급 */
+const BANK_STATUS = { pending: '입금 대기', expired: '기한 지남', paid: '지급 완료', canceled: '취소', orphan: '탈퇴 회원' };
+function renderBank({ orders, mail }) {
+  const head = `<p class="small">${mail ? '입금 알림 메일 자동 확인: 켜짐 (1분마다)' : '입금 알림 메일 자동 확인: 꺼짐 (서버 BANK_MAIL_USER/BANK_MAIL_PASS 설정 필요)'} · 입금자명과 금액을 은행 앱에서 확인한 뒤 [지급]을 눌러.</p>`;
+  if (!orders.length) return ($('#list').innerHTML = head + '<p class="empty">신청이 없어.</p>');
+  $('#list').innerHTML = head + orders.map((o) => `
+    <article class="card" data-id="${esc(o.orderId)}">
+      <p><b style="font-size:18px">${esc(o.depositor)}</b> · ${Number(o.amount).toLocaleString()}원 · <b>${BANK_STATUS[o.status] ?? esc(o.status)}</b>${o.paidBy ? ` (${o.paidBy === 'mail' ? '메일 자동' : '관리자'})` : ''}</p>
+      <p class="small">${esc(o.goodsName)} · 신청 ${when(o.createdAt)}${o.paidAt ? ` · 지급 ${when(o.paidAt)}` : ''} · 회원 ${esc(o.user?.handle ? '@' + o.user.handle : o.user?.id?.slice(0, 8) ?? '-')} ${o.user ? `(${o.user.gender === 'male' ? '남' : '여'} ${o.user.age}세)` : ''}</p>
+      ${['pending', 'expired'].includes(o.status) ? '<div class="acts"><button type="button" data-act="grant">입금 확인 · 지급</button><button type="button" class="ghost" data-act="bank-cancel">취소</button></div>' : ''}
+    </article>`).join('');
+  for (const b of document.querySelectorAll('[data-act="grant"], [data-act="bank-cancel"]')) {
+    b.onclick = async () => {
+      const id = b.closest('.card').dataset.id;
+      const grant = b.dataset.act === 'grant';
+      if (!confirm(grant ? '입금을 확인했어? 지급할게.' : '이 신청을 취소할까?')) return;
+      b.disabled = true;
+      try {
+        await api(grant ? '/api/admin/bank-grant' : '/api/admin/bank-cancel', { orderId: id });
+        toast(grant ? '지급했어' : '취소했어');
         load();
       } catch (err) {
         toast(err.message);

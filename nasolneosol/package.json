@@ -15,6 +15,8 @@
     "node": ">=20"
   },
   "dependencies": {
+    "imapflow": "2.12.2",
+    "mailparser": "3.15.2",
     "sharp": "0.34.4",
     "three": "0.180.0",
     "ws": "8.18.3"

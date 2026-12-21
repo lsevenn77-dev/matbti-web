@@ -10,8 +10,9 @@ export const PRODUCTS = {
   t1: { id: 't1', name: '입장권 1회', krw: 1000, tickets: 1, onSale: false },
   t5: { id: 't5', name: '입장권 5회', krw: 4000, tickets: 5, onSale: false },
   sub30: { id: 'sub30', name: '월정액 30일 (하루 3회)', krw: 9000, subDays: 30, onSale: false },
-  // 판매 중: 프리미엄 이용권. 단건 결제 30일권 (정기결제·빌링 없음). 다시 사면 남은 기간 뒤로 30일이 이어진다
-  premium30: { id: 'premium30', name: '프리미엄 이용권 30일', krw: 4900, premiumDays: 30, onSale: true },
+  // 판매 중: 한달 자유이용팩 (계좌이체 1회, 자동 결제 없음). 30일 동안 입장 무제한 + 모든 꾸미기·춤·이동 능력 사용.
+  // 다시 사면 남은 기간 뒤로 30일이 이어진다. (id 는 예전 주문과 맞추려고 premium30 그대로)
+  premium30: { id: 'premium30', name: '한달 자유이용팩', krw: 5000, premiumDays: 30, onSale: true },
 };
 export const FREE_PER_DAY = 3;
 export const AD_PER_DAY = 0; // 광고 입장 꺼 둠 (광고 승인 전)

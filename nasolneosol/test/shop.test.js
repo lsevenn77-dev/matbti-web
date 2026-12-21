@@ -130,7 +130,7 @@ test('HTTP: 프리미엄 이용권 모의 구매 → 지갑에 무제한 표시'
   try {
     const o = await call('/api/pay/order', { product: 'premium30' });
     assert.equal(o.status, 200);
-    assert.equal(o.body.amount, 4900);
+    assert.equal(o.body.amount, 5000);
     const paid = await call('/api/pay/mock', { orderId: o.body.orderId });
     assert.equal(paid.body.me.wallet.premium, true);
     assert.equal(paid.body.me.wallet.unlimited, true);

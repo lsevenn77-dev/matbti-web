@@ -4,7 +4,7 @@ import { createServer } from '../server/index.js';
 import { createKcpAdultVerification, loadKcpProvider } from '../server/kcp-cert.js';
 
 const env = {
-  DEV_TOOLS: '0', KCP_CHAT_REQUIRED: '1', KCP_CERT_MODE: 'live',
+  DEV_TOOLS: '0', KCP_ENABLE: '1', KCP_CHAT_REQUIRED: '1', KCP_CERT_MODE: 'live',
   KCP_CERT_PUBLIC_ORIGIN: 'https://nasol.example', KCP_CERT_DI_HMAC_KEY: '12'.repeat(32),
 };
 const birth = '1998-07-18';

@@ -115,8 +115,11 @@ export function owns(user, kind, id, now = Date.now()) {
   if (!t || !Object.hasOwn(t, String(id))) return false;
   if (t[id].free) return true;
   if (user?.isBot) return true;
+  if (packOn(user, now)) return true; // 한달 자유이용팩: 기간 중에는 모든 꾸미기·춤·이동 능력
   return live(user?.shop?.owned?.[`${kind}:${id}`], now);
 }
+/** 한달 자유이용팩(프리미엄) 이용 중인지 */
+export const packOn = (user, now = Date.now()) => (user?.wallet?.premiumUntil ?? 0) > now;
 
 /** 결제 완료 → 상품 지급 (이용기간: 결제일로부터 12개월) */
 export function grantItem(user, itemId, orderId = null, now = Date.now()) {
@@ -141,7 +144,10 @@ export function danceList(user) {
 /** 내 상점 상태: 산 상품 목록 */
 export function shopStatus(user, now = Date.now()) {
   const entries = Object.entries(user?.shop?.owned ?? {}).filter(([, o]) => live(o, now));
-  return { owned: entries.map(([k]) => k), until: Object.fromEntries(entries.map(([k, o]) => [k, o.until ?? itemUntil(o.at ?? 0)])) };
+  const owned = entries.map(([k]) => k);
+  const pack = packOn(user, now);
+  if (pack) for (const [kind, t] of Object.entries(TABLES)) for (const [id, it] of Object.entries(t)) if (!it.free && !owned.includes(`${kind}:${id}`)) owned.push(`${kind}:${id}`);
+  return { owned, pack, packUntil: pack ? user.wallet.premiumUntil : 0, until: Object.fromEntries(entries.map(([k, o]) => [k, o.until ?? itemUntil(o.at ?? 0)])) };
 }
 
 /** 고른 꾸미기 검사. 사지 않은 유료 상품이면 locked */

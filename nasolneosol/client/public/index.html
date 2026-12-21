@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=69-browse" />
+  <link rel="stylesheet" href="/style.css?v=71-bank" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body class="no-social">
@@ -355,7 +355,7 @@
         </aside>
         <div class="shop-main" id="shop-main"></div>
       </div>
-      <p class="tiny muted shop-foot">유료 꾸미기의 이용기간은 <b>결제일로부터 12개월</b>이에요(1회 결제, 자동 연장 없음). 꾸미기는 게임 결과에 영향이 없어요. 캐릭터는 게임마다 정해지고, 고른 머리색·옷 색이 그 캐릭터에 입혀져요. 장착한 꾸미기는 다음 게임부터 다른 사람에게도 보여요. 산 뒤 장착하지 않았다면 7일 안에 환불돼요. 장착했거나 게임에서 쓴 꾸미기는 환불이 제한돼요. <a href="/refund.html">환불정책</a></p>
+      <p class="tiny muted shop-foot"><b>한달 자유이용팩</b>(5,000원·계좌이체)을 신청하면 30일 동안 모든 꾸미기·춤·이동 능력을 쓸 수 있어요(자동 연장 없음). 꾸미기는 게임 결과에 영향이 없어요. 캐릭터는 게임마다 정해지고, 고른 머리색·옷 색이 그 캐릭터에 입혀져요. 장착한 꾸미기는 다음 게임부터 다른 사람에게도 보여요. 산 뒤 장착하지 않았다면 7일 안에 환불돼요. 장착했거나 게임에서 쓴 꾸미기는 환불이 제한돼요. <a href="/refund.html">환불정책</a></p>
     </div>
   </div>
 
@@ -376,6 +376,16 @@
       <button type="button" class="adult-gate-btn" id="adult-gate-start" disabled>휴대폰 본인확인 하기</button>
       <p class="tiny adult-gate-msg" id="adult-gate-msg"></p>
       <button type="button" class="link" id="adult-gate-logout">다른 계정으로 로그인</button>
+    </div>
+  </div>
+
+  <!-- 계좌이체 신청 (한달 자유이용팩) -->
+  <div class="modal top-modal" id="modal-bank" hidden>
+    <div class="modal-card bank-modal">
+      <button type="button" class="modal-x" data-close aria-label="닫기">✕</button>
+      <h2>👑 한달 자유이용팩 신청</h2>
+      <p class="tiny muted bank-what">5,000원 · 30일 동안 자유 입장 · 모든 복장·꾸미기 · 모든 댄스·이동 능력 · 자동 결제 없음</p>
+      <div id="bank-body"></div>
     </div>
   </div>
 
@@ -469,7 +479,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=103-browse"></script>
+  <script type="module" src="/app.js?v=104-bank"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
   <!-- 폰은 가로로만: 게임·대기 공원에서 세로면 가로로 돌리라고 덮는다 -->
   <div id="rotate-hint" class="rotate-hint">
