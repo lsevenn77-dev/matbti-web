@@ -1,8 +1,8 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=56';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=57';
 import { AudioDirector } from './audio.js?v=30';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=19';
+import { ParkScene } from './park.js?v=20';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {

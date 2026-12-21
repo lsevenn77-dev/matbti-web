@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Winter, isWinter } from './winter.js?v=3';
-import { makeAdBoard } from './adboard.js?v=1';
+import { makeAdBoard } from './adboard.js?v=2';
 
 const MALE_IDS = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06'];
 const FEMALE_IDS = ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'];
@@ -188,10 +188,10 @@ export class ParkScene {
       for (const k of [-1, 1]) this.obstacles.push({ x: a.x + (side ? k * 1.6 : 0), z: a.z + (side ? 0 : k * 1.6), r: 0.3 });
     }
     for (const t of this.ferrisSpots) this.obstacles.push({ x: t.x, z: t.z, r: 4.2 });
-    // 광고 배너 간판: 처음 서는 자리(0, 10)에서 분수 너머 왼쪽에 보이게
-    {
-      const ad = makeAdBoard();
-      const ax = -9, az = -11, ar = Math.atan2(0 - ax, 10 - az);
+    // 광고 배너 간판 2개: 처음 서는 자리(0, 10)에서 분수 너머 길 양쪽에 보이게
+    for (const [slot, ax] of [[1, -9], [2, 9]]) {
+      const ad = makeAdBoard({ slot });
+      const az = -11, ar = Math.atan2(0 - ax, 10 - az);
       ad.position.set(ax, 0, az);
       ad.rotation.y = ar;
       s.add(ad);

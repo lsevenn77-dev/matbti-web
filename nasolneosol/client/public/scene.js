@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Winter, isWinter } from './winter.js?v=3';
-import { makeAdBoard } from './adboard.js?v=1';
+import { makeAdBoard } from './adboard.js?v=2';
 
 // ───────── 캐릭터 3D 모델 미리 받기 · 기기에 보관 ─────────
 // 모델(GLB, 개당 약 3.5MB)을 게임 화면이 열린 뒤에 받기 시작하면 몇 초 동안 캐릭터가 늦게 나온다.

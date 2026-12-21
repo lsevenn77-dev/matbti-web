@@ -1,5 +1,6 @@
 // 광고 배너 간판 (게임 마을·대기 공원 공용)
 // 광고를 넣으려면 /ads/ads.json 의 image 에 그림 주소(가로:세로 = 16:9 권장, 예: /ads/banner.webp)를 넣는다.
+// 대기 공원 오른쪽 간판은 image2 를 쓴다 (없으면 image 와 같은 그림).
 // image 가 없으면 "광고 자리" 기본 그림을 보여 준다.
 import * as THREE from 'three';
 
@@ -46,9 +47,10 @@ function placeholderTexture() {
 
 /**
  * 간판 하나 만들기. 앞면이 +z 방향. 바닥에서 그림 아래까지 1.1m.
+ * @param {{ slot?: number }} o  slot 2 = 두 번째 간판 (ads.json 의 image2)
  * @returns {THREE.Group}
  */
-export function makeAdBoard({ wood = '#8a5530', frame = '#ffffff' } = {}) {
+export function makeAdBoard({ wood = '#8a5530', frame = '#ffffff', slot = 1 } = {}) {
   const g = new THREE.Group();
   g.name = 'adboard';
   const woodM = new THREE.MeshLambertMaterial({ color: wood });
@@ -72,8 +74,9 @@ export function makeAdBoard({ wood = '#8a5530', frame = '#ffffff' } = {}) {
   roof.position.set(0, 1.1 + H + 0.16, -0.04);
   g.add(roof);
   loadConfig().then((cfg) => {
-    if (!cfg?.image) return;
-    new THREE.TextureLoader().load(cfg.image, (tex) => {
+    const image = (slot === 2 && cfg?.image2) || cfg?.image;
+    if (!image) return;
+    new THREE.TextureLoader().load(image, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
       faceM.map?.dispose();
