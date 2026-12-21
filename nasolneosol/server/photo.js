@@ -16,6 +16,21 @@ function loadSharp() {
 }
 
 /**
+ * 폰이 보낸 원본 사진을 프로필용 작은 정사각형(360px WebP)으로. 저장하지 않고 돌려주기만 한다.
+ * JPEG 은 sharp 가 줄이면서 읽으므로 큰 사진도 메모리를 적게 쓴다
+ * @param {Buffer} buf
+ * @returns {Promise<string>} data URL
+ */
+export async function shrinkPhoto(buf) {
+  const sharp = await loadSharp();
+  if (!sharp) throw new Error('sharp 없음');
+  const { format } = await sharp(buf).metadata();
+  if (!['jpeg', 'png', 'webp'].includes(format)) throw new Error('지원하지 않는 형식');
+  const out = await sharp(buf, { limitInputPixels: 210e6, sequentialRead: true }).rotate().resize(360, 360, { fit: 'cover', position: 'centre' }).webp({ quality: QUALITY }).toBuffer();
+  return `data:image/webp;base64,${out.toString('base64')}`;
+}
+
+/**
  * @param {{ buf: Buffer, mime: string }} photo  decodeDataUrl 결과
  * @returns {Promise<{ buf: Buffer, mime: string }>}
  */

@@ -70,6 +70,7 @@ function updatePresence() {
 document.addEventListener('visibilitychange',updatePresence);
 function show(id) {
   const previousScreen=document.body.dataset.screen;
+  if (id !== 'screen-signup' && camera) stopCamera();
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== id;
   document.body.dataset.screen = id; // 상단 바·배경 표시 여부를 CSS 가 정한다
   // 3D 장면은 게임 화면에서만 그린다 (대기 화면 뒤에서 계속 그리면 매우 느려짐)
@@ -129,6 +130,8 @@ async function boot() {
     else if ($('#signup-form').birthDate.value) await updateSignupKcp();
     return;
   }
+  // 로그인 없이 가입하던 중에 폰이 탭을 닫았다가 다시 열었으면(사진 고르는 동안 흔함) 하던 가입 화면으로
+  if (guestSignupAllowed() && Date.now() - Number(safeGet(SIGNUP_OPEN_KEY) || 0) < 30 * 60_000) return showSignup();
   showGuestLobby(); // 로그인 없이 둘러보기. 게임 입장할 때만 로그인
 }
 
@@ -146,14 +149,21 @@ function showBanned(b) {
 }
 
 // ───────────── 시작 (로그인 전) ─────────────
+const SIGNUP_OPEN_KEY = 'nsns_signup_open';
+/** 간편 로그인이 없거나 개발 모드면 로그인 없이 바로 프로필을 만들 수 있다 (서버도 같은 기준으로 막는다) */
+function guestSignupAllowed() {
+  const a = st.info?.auth;
+  return !(a && (a.google || a.kakao || a.apple)) || !!st.info?.devTools;
+}
 function showStart() {
   show('screen-start');
-  const a = st.info?.auth;
-  const anyLogin = !!(a && (a.google || a.kakao || a.apple));
-  // 간편 로그인이 없거나 개발 모드면 로그인 없이 바로 프로필을 만들 수 있다
-  $('#btn-guest').hidden = anyLogin && !st.info?.devTools;
+  safeSet(SIGNUP_OPEN_KEY, null);
+  $('#btn-guest').hidden = !guestSignupAllowed();
 }
-$('#btn-guest').addEventListener('click', () => showSignup());
+$('#btn-guest').addEventListener('click', () => {
+  safeSet(SIGNUP_OPEN_KEY, String(Date.now()));
+  showSignup();
+});
 
 // ───────────── 둘러보기 (로그인 전) ─────────────
 // 로비·게임 안내·상점은 로그인 없이 볼 수 있다. 게임 입장·구매·나의 인연은 로그인(회원가입 → 성인 인증) 뒤에
@@ -206,7 +216,12 @@ function showSignup(editing = false) {
     $('#photo-preview').hidden = false;
     $('#photo-hint').hidden = true;
   }
-  if (!editing) restoreDraft();
+  stopCamera();
+  setPhotoNote('');
+  if (!editing) {
+    restoreDraft();
+    recoverPhoto();
+  }
   signupVerifiedBirth = '';
   const showGate = !editing && !!st.info?.signupKcp?.required;
   $('#signup-kcp').hidden = !showGate;
@@ -414,15 +429,142 @@ $('#signup-form').handle.addEventListener('input', (e) => {
 });
 $('#signup-form').addEventListener('change', saveDraft);
 
+// ── 프로필 사진 고르기 ──
+// 안드로이드는 사진 앱을 여는 동안(또는 큰 사진을 펼치다가) 브라우저 탭을 닫았다가 다시 여는 일이 있다.
+// 그래서 고르기 전에 표시(PHOTO_TRY_KEY)를 남기고, 고른 파일을 먼저 보관(IndexedDB)해 두었다가 다시 열리면 이어서 처리한다
+const PHOTO_TRY_KEY = 'nsns_photo_try';
+const PHOTO_SEND_MAX = 9.5 * 1024 * 1024; // 서버가 받는 크기 (nginx 10MB)
+let photoTriedHere = false; // 이번에 열린 페이지에서 고르기를 눌렀는지 (다시 열린 게 아님)
+let photoSeq = 0;
+function setPhotoNote(text) {
+  $('#photo-note').textContent = text;
+  $('#photo-note').hidden = !text;
+}
+function setPhoto(data) {
+  photoData = data;
+  $('#photo-preview').src = data;
+  $('#photo-preview').hidden = false;
+  $('#photo-hint').hidden = true;
+  setPhotoNote('');
+  saveDraft();
+}
+/** 고른 사진 파일 보관함. file: 넣기 / undefined: 꺼내기 / null: 비우기. 안 되는 브라우저면 null */
+function photoStash(file) {
+  const work = new Promise((ok) => {
+    try {
+      const open = indexedDB.open('nsns-signup', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('photo');
+      open.onerror = () => ok(null);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('photo', file === undefined ? 'readonly' : 'readwrite');
+        const box = tx.objectStore('photo');
+        const req = file === undefined ? box.get('file') : file ? box.put(file, 'file') : box.delete('file');
+        tx.oncomplete = () => { ok(file === undefined ? req.result ?? null : null); open.result.close(); };
+        tx.onabort = tx.onerror = () => { ok(null); open.result.close(); };
+      };
+    } catch { ok(null); }
+  });
+  return Promise.race([work, new Promise((ok) => setTimeout(() => ok(null), 3000))]);
+}
+async function shrinkOnServer(file) {
+  const r = await fetch('/api/photo/shrink', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file, signal: AbortSignal.timeout?.(25000) });
+  if (!r.ok) throw new Error('shrink');
+  return (await r.json()).photo;
+}
+/** 고른 사진을 360px 로. 폰에서 큰 사진은 서버가 줄인다 (폰에서 원본 크기로 펼치면 메모리가 부족해 탭이 죽을 수 있다) */
+async function preparePhoto(file, afterCrash = false) {
+  const phone = matchMedia('(pointer: coarse)').matches;
+  if ((afterCrash || (phone && file.size > 1.5 * 1024 * 1024)) && file.size <= PHOTO_SEND_MAX) {
+    try { return await shrinkOnServer(file); } catch { /* 아래에서 폰이 직접 줄인다 */ }
+  }
+  if (afterCrash && file.size > 1.5 * 1024 * 1024) throw new Error('too-heavy'); // 이 사진을 펼치다 죽었을 수 있으니 다시 펼치지 않는다
+  return resizePhoto(file, 360);
+}
+/** 사진을 고르다 페이지가 다시 열린 경우: 보관해 둔 파일이 있으면 이어서 쓰고, 없으면 다시 고르게 안내한다 */
+async function recoverPhoto() {
+  if (photoTriedHere) return;
+  const at = Number(safeGet(PHOTO_TRY_KEY) || 0);
+  if (!at) return;
+  safeSet(PHOTO_TRY_KEY, null);
+  const seq = ++photoSeq;
+  const file = await photoStash();
+  photoStash(null);
+  if (Date.now() - at > 30 * 60_000 || seq !== photoSeq || photoData) return;
+  if (file) {
+    setPhotoNote('고른 사진을 불러오는 중…');
+    try {
+      const data = await preparePhoto(file, true);
+      if (seq === photoSeq) setPhoto(data);
+      return;
+    } catch { /* 아래 안내 */ }
+  }
+  if (seq === photoSeq) setPhotoNote("사진을 고르는 동안 폰이 화면을 닫았다가 다시 열었어. 입력한 내용은 그대로 있어. 사진을 다시 고르거나 '여기서 바로 찍기'를 눌러 줘.");
+}
+$('#photo-input').addEventListener('click', () => {
+  photoTriedHere = true;
+  stopCamera();
+  if ($('#signup-form').dataset.editing !== '1') {
+    saveDraft();
+    safeSet(PHOTO_TRY_KEY, String(Date.now()));
+  }
+});
+$('#photo-input').addEventListener('cancel', () => safeSet(PHOTO_TRY_KEY, null));
 $('#photo-input').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  photoData = await resizePhoto(file, 360);
-  $('#photo-preview').src = photoData;
-  $('#photo-preview').hidden = false;
-  $('#photo-hint').hidden = true;
-  saveDraft();
+  const seq = ++photoSeq;
+  const editing = $('#signup-form').dataset.editing === '1';
+  setPhotoNote('사진을 불러오는 중…');
+  if (!editing) await photoStash(file); // 처리하다 탭이 죽어도 다시 열렸을 때 이어서 할 수 있게
+  try {
+    const data = await preparePhoto(file);
+    if (seq === photoSeq) setPhoto(data);
+  } catch {
+    if (seq === photoSeq) setPhotoNote('이 사진은 열 수 없어. 다른 사진(JPG·PNG)을 골라 줘.');
+  }
+  e.target.value = ''; // 같은 사진을 다시 골라도 반응하게
+  if (!editing) {
+    safeSet(PHOTO_TRY_KEY, null);
+    photoStash(null);
+  }
 });
+
+// 여기서 바로 찍기: 사진 앱으로 나가지 않아서 탭이 닫힐 일이 없다
+let camera = null;
+let cameraSeq = 0;
+function stopCamera() {
+  cameraSeq++;
+  for (const t of camera?.getTracks() ?? []) t.stop();
+  camera = null;
+  $('#cam-video').srcObject = null;
+  $('#cam-box').hidden = true;
+  $('#btn-photo-cam').hidden = !navigator.mediaDevices?.getUserMedia;
+}
+$('#btn-photo-cam').addEventListener('click', async () => {
+  stopCamera();
+  const seq = cameraSeq;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 720 } } });
+    if (seq !== cameraSeq || $('#screen-signup').hidden) return s.getTracks().forEach((t) => t.stop()); // 기다리는 동안 화면을 떠남
+    camera = s;
+  } catch (err) {
+    return setPhotoNote(err?.name === 'NotFoundError' ? '카메라를 찾을 수 없어. 사진을 골라 줘.' : '카메라가 막혀 있어. 주소창 왼쪽 아이콘에서 카메라를 허용하거나 사진을 골라 줘.');
+  }
+  setPhotoNote('');
+  $('#cam-video').srcObject = camera;
+  $('#cam-box').hidden = false;
+  $('#btn-photo-cam').hidden = true;
+  $('#cam-video').play().catch(() => {});
+});
+$('#btn-cam-shot').addEventListener('click', () => {
+  const v = $('#cam-video');
+  if (!v.videoWidth) return;
+  photoSeq++;
+  setPhoto(squarePhoto(v, v.videoWidth, v.videoHeight, 360));
+  stopCamera();
+});
+$('#btn-cam-cancel').addEventListener('click', stopCamera);
+document.addEventListener('visibilitychange', () => document.hidden && camera && stopCamera());
 
 async function resizePhoto(file, max) {
   // 큰 폰 사진을 원본 크기로 펼치면 메모리가 부족해 페이지가 죽을 수 있어, 가능하면 줄이면서 읽는다
@@ -438,11 +580,14 @@ async function resizePhoto(file, max) {
       im.src = URL.createObjectURL(file);
     });
   }
+  return squarePhoto(img, img.width, img.height, max);
+}
+function squarePhoto(img, w, h, max) {
   // 정사각형으로 가운데를 잘라 max px 이하로 줄인다 (용량 절약)
-  const side = Math.min(img.width, img.height);
+  const side = Math.min(w, h);
   const c = document.createElement('canvas');
   c.width = c.height = Math.min(max, side);
-  c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height);
+  c.getContext('2d').drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, c.width, c.height);
   // WebP 로 만들 수 있으면 WebP (용량이 더 작다). iPhone Safari 등 못 만드는 브라우저는 PNG 를 돌려주므로 JPEG 로 보낸다
   // (서버가 받은 뒤 WebP 로 바꿔 저장한다)
   const webp = c.toDataURL('image/webp', 0.82);
@@ -512,6 +657,7 @@ $('#signup-form').addEventListener('submit', async (e) => {
   if (!editing) {
     st.signupTicket = null;
     try { sessionStorage.removeItem('nsns_signup_resume'); localStorage.removeItem(DRAFT_KEY); } catch {}
+    safeSet(SIGNUP_OPEN_KEY, null);
     st.token = j.token;
     safeSet('nsns_token', j.token);
     st.me = j.me;

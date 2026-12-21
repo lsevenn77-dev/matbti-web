@@ -29,7 +29,7 @@ import { ensureReviewAccounts, reviewLogin } from './review-login.js';
 import { FileStore, decodeDataUrl, validateProfile, validateBirthDate, refreshAge, ADULT_CONSENT_TEXT } from './store.js';
 import { BotDriver, botProfile, botPhotoSvg } from './bots.js';
 import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
-import { toWebp } from './photo.js';
+import { toWebp, shrinkPhoto } from './photo.js';
 import { formGroup, needFor } from './matcher.js';
 import { Park } from './park.js';
 import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct, earnAdEntry, AD_PER_DAY } from './wallet.js';
@@ -848,6 +848,36 @@ export function createServer(opts = {}) {
     res.end(JSON.stringify(body));
   }
 
+  // 사진 줄이기: 한 번에 3장까지, 같은 IP 는 10분에 20장까지
+  let shrinking = 0;
+  const shrinkHits = new Map(); // ip → [시각]
+  function shrinkAllowed(req) {
+    const ip = clientIp(req) || 'unknown';
+    const now = Date.now();
+    if (shrinkHits.size > 5000) for (const [k, v] of shrinkHits) if (now - v.at(-1) > 600_000) shrinkHits.delete(k);
+    const hits = (shrinkHits.get(ip) ?? []).filter((t) => now - t < 600_000);
+    if (hits.length >= 20 || shrinking >= 3) return false;
+    shrinkHits.set(ip, [...hits, now]);
+    return true;
+  }
+  /** 사진 원본(JSON 아님) 받기 */
+  function readRaw(req, limit) {
+    return new Promise((resolve, reject) => {
+      if (Number(req.headers['content-length']) > limit) return reject(new Error('사진이 너무 크다'));
+      let size = 0;
+      const chunks = [];
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > limit) {
+          reject(new Error('사진이 너무 크다'));
+          req.destroy();
+        } else chunks.push(c);
+      });
+      req.on('end', () => resolve(Buffer.concat(chunks)));
+      req.on('error', reject);
+      req.on('aborted', () => reject(new Error('전송이 끊겼다')));
+    });
+  }
   function readBody(req, limit = 700 * 1024) {
     return new Promise((resolve, reject) => {
       let size = 0;
@@ -1094,6 +1124,18 @@ export function createServer(opts = {}) {
         }
         return res.end(publicSnapshot);
       }
+      // 큰 폰 사진을 프로필용으로 줄여 돌려준다 (가입 전에도 쓰므로 로그인 불필요, 저장하지 않음)
+      if (p === '/api/photo/shrink' && req.method === 'POST') {
+        if (!shrinkAllowed(req)) return json(res, 429, { error: '잠깐 뒤에 다시 해 줘' });
+        shrinking++;
+        try {
+          return json(res, 200, { photo: await shrinkPhoto(await readRaw(req, 10 * 1024 * 1024)) });
+        } catch {
+          return json(res, 415, { error: '이 사진은 열 수 없어' });
+        } finally {
+          shrinking--;
+        }
+      }
       if (p === '/api/signup' && req.method === 'POST') {
         const body = await readBody(req);
         const profile = validateProfile(body, { minAge: config.minAge });
@@ -1101,6 +1143,10 @@ export function createServer(opts = {}) {
         // 아이디: 가입 화면에서 받는다 (안 보내면 나중에 친구 화면에서 정한다)
         const handle = body.handle != null && body.handle !== '' ? body.handle : null;
         if (handle !== null && !kcpAdult.signupRequired) store.checkHandle(handle);
+        // 간편 로그인을 쓰는 서버에서는 로그인한 사람만 가입할 수 있다 (화면의 '로그인 없이' 버튼과 같은 기준).
+        // 안 그러면 계정을 새로 만들 때마다 무료 입장이 다시 생긴다
+        const anyLogin = !!(social.googleClientIds[0] || (social.kakaoRestKey && social.kakaoAppId) || social.appleAudiences[0]);
+        if (anyLogin && !devTools && !body.signupTicket) return json(res, 401, { error: '먼저 로그인해 줘' });
         // 간편 로그인으로 시작한 경우 그 계정에 연결
         let ident = null;
         if (kcpAdult.signupRequired) {

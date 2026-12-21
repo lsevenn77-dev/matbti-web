@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="나솔너솔" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <link rel="stylesheet" href="/style.css?v=74-mic" />
+  <link rel="stylesheet" href="/style.css?v=75-photo" />
   <script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 </head>
 <body class="no-social">
@@ -86,6 +86,14 @@
           <img id="photo-preview" alt="" hidden />
           <span id="photo-hint">프로필 사진 선택</span>
         </label>
+        <div class="photo-tools">
+          <button type="button" class="cam-open" id="btn-photo-cam" hidden>📷 여기서 바로 찍기</button>
+          <div id="cam-box" hidden>
+            <video id="cam-video" playsinline muted></video>
+            <div class="cam-btns"><button type="button" class="cam-shot" id="btn-cam-shot">찰칵!</button><button type="button" class="cam-open" id="btn-cam-cancel">취소</button></div>
+          </div>
+          <p class="tiny" id="photo-note" role="status" aria-live="polite" hidden></p>
+        </div>
         <div class="seg" role="radiogroup" aria-label="성별">
           <label><input type="radio" name="gender" value="male" /> 남자</label>
           <label><input type="radio" name="gender" value="female" /> 여자</label>
@@ -487,7 +495,7 @@
 
   <div id="update-bar" class="update-bar" hidden>새 버전이 있어. 게임이 끝난 뒤 새로고침하면 적용돼.</div>
 
-  <script type="module" src="/app.js?v=109-time"></script>
+  <script type="module" src="/app.js?v=110-photo"></script>
   <script type="module" src="/legal/business.js?v=2"></script>
   <!-- 폰은 가로로만: 게임·대기 공원에서 세로면 가로로 돌리라고 덮는다 -->
   <div id="rotate-hint" class="rotate-hint">
