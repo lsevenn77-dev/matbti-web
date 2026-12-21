@@ -67,7 +67,7 @@ export function createServer(opts = {}) {
   const voice = new MockVoiceAdapter({ log: env.VOICE_LOG === '1' });
   // 실제 음성 (키가 있을 때만). 권한 계산은 그대로 room.voicePerms(), 실제 송수신은 Cloudflare Realtime SFU
   const sfu = loadSfuConfig({ ...env, REALTIME_SFU_KEY_FILE: env.REALTIME_SFU_KEY_FILE ?? (devTools ? path.join(os.homedir(), '.nasol', 'realtime_sfu.txt') : undefined) });
-  const rtVoice = sfu && opts.voice !== 'mock' ? new RealtimeVoice({ ...sfu, send: (uid, msg) => send(uid, msg), fetcher: opts.sfuFetch ?? fetch }) : null;
+  const rtVoice = sfu && opts.voice !== 'mock' ? new RealtimeVoice({ ...sfu, send: (uid, msg, vid) => send(uid, msg, vid), current: (uid) => [...(sockets.get(uid) ?? [])].at(-1)?.vid, fetcher: opts.sfuFetch ?? fetch }) : null;
   /** 지금 이 사용자의 음성 권한 { roomId, pid, publish, subscribe } */
   function voicePermFor(userId) {
     const rid = userRoom.get(userId);
@@ -515,11 +515,12 @@ export function createServer(opts = {}) {
   }
 
   // ── 송신 ────────────────────────────────────────────
-  function send(userId, msg) {
+  /** vid 를 주면 그 화면(페이지)에만 보낸다 */
+  function send(userId, msg, vid) {
     const set = sockets.get(userId);
     if (!set) return;
     const s = JSON.stringify(msg);
-    for (const ws of set) if (ws.readyState === 1) ws.send(s);
+    for (const ws of set) if (ws.readyState === 1 && (vid === undefined || ws.vid === vid)) ws.send(s);
   }
 
   // 공원 대기실: 대기열에 있는 사람(봇 제외)이 곧 공원에 있는 사람
@@ -1832,6 +1833,7 @@ export function createServer(opts = {}) {
           user = null;
           return ws.close(4005, `banned ${u0.id.slice(0, 4)}`);
         }
+        ws.vid = typeof msg.vid === 'string' && msg.vid ? msg.vid.slice(0, 64) : crypto.randomUUID(); // 어느 화면인지 (음성은 한 화면만 쓴다)
         if (!sockets.has(user.id)) sockets.set(user.id, new Set());
         sockets.get(user.id).add(ws);
         if (!user.isBot) metrics.recordMember(user.id, wsUa);
@@ -1887,7 +1889,7 @@ export function createServer(opts = {}) {
       }
       if (msg.t === 'voice') {
         // 실제 음성 SDP 교환. 권한은 서버가 지금 단계 기준으로 다시 확인한다
-        if (rtVoice) rtVoice.handle(user.id, msg, voicePermFor(user.id));
+        if (rtVoice) rtVoice.handle(user.id, msg, voicePermFor(user.id), ws.vid);
         return;
       }
       if (msg.t === 'dev') {
@@ -1915,6 +1917,8 @@ export function createServer(opts = {}) {
       if (!user) return;
       const set = sockets.get(user.id);
       set?.delete(ws);
+      // 음성을 쓰던 화면이 닫혔으면 남은 화면으로 넘긴다 (같은 화면이 다시 연결한 것이면 그대로)
+      if (![...(set ?? [])].some((x) => x.vid === ws.vid)) rtVoice?.leave(user.id, ws.vid);
       if (set && set.size === 0) {
         sockets.delete(user.id);
         // 실제 음성: 브라우저 연결이 사라졌으니 SFU 트랙을 닫는다 (다시 들어오면 새로 연결)

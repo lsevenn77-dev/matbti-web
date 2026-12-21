@@ -140,18 +140,108 @@ test('다시 연결(reset): 예전 세션을 버리고 새 세션으로 지금 �
   rv.handle('u1', { op: 'publish', sdp: 'X', mid: '0' }, perm('p1', true, ['p2']));
   rv.handle('u2', { op: 'publish', sdp: 'Y', mid: '0' }, perm('p2', true, ['p1']));
   await idle();
-  const old = rv.users.get('u1').session;
+  const old = rv.users.get('u1').pub.session;
   rv.handle('u1', { op: 'reset' }, perm('p1', true, ['p2']));
   await idle();
   const now = rv.users.get('u1');
-  assert.ok(now.session && now.session !== old);
+  assert.equal(now.pub, null); // 다시 송출은 브라우저가 보낸다
+  assert.ok(now.rxSession);
   assert.ok(calls.some((c) => c.path === `/sessions/${old}/tracks/close`)); // 예전 트랙은 닫음
   assert.deepEqual([...now.subs.keys()], ['p2']); // 듣기 복구
   rv.handle('u1', { op: 'publish', sdp: 'Z', mid: '0' }, perm('p1', true, ['p2']));
   await idle();
   assert.equal(out.filter((o) => o.uid === 'u1' && o.op === 'answer').length, 2); // 송출도 다시 됨
-  assert.equal([...rv.users.get('u2').subs.values()][0].session, now.session); // 상대도 새 세션을 듣는다
+  assert.equal([...rv.users.get('u2').subs.values()][0].session, now.pub.session); // 상대도 새 세션을 듣는다
   rv.handle('u1', { op: 'reset' }, perm('p1', true, ['p2'])); // 연타는 무시
   await idle();
-  assert.equal(rv.users.get('u1').session, now.session);
+  assert.equal(rv.users.get('u1'), now);
+});
+
+/** 한 계정에 여러 화면: 화면마다 자기에게 온 offer 에만 답한다 */
+function multi() {
+  const sfu = fakeSfu();
+  const out = [];
+  const open = { u1: ['pc', 'phone'], u2: ['x'] };
+  let rv;
+  const send = (uid, msg, sock) => {
+    for (const s of open[uid]) if (sock === undefined || s === sock) {
+      out.push({ uid, sock: s, ...msg });
+      if (msg.op === 'offer') queueMicrotask(() => rv.handle(uid, { op: 'answer', sdp: `ANS-${s}` }, null, s));
+    }
+  };
+  rv = new RealtimeVoice({ appId: 'app', secret: 'sec', send, current: (uid) => open[uid].at(-1), fetcher: sfu.fetcher, log: { warn() {} } });
+  const idle = async () => {
+    for (let i = 0; i < 20; i++) {
+      await Promise.all([...rv.users.values()].map((u) => u.queue));
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+  return { rv, out, open, calls: sfu.calls, idle };
+}
+const answers = (calls) => calls.filter((c) => c.path.endsWith('/renegotiate')).map((c) => c.body.sessionDescription.sdp);
+
+test('같은 계정이 PC 와 폰에 열려 있어도 음성 offer 는 한 화면에만 가고, 다른 화면의 답은 무시한다', async () => {
+  const { rv, out, calls, idle } = multi();
+  rv.handle('u2', { op: 'publish', sdp: 'Y', mid: '0' }, perm('p2', true, ['p1']), 'x');
+  rv.sync('u1', perm('p1', true, ['p2']));
+  rv.handle('u1', { op: 'answer', sdp: 'ANS-pc' }, null, 'pc');
+  rv.handle('u1', { op: 'publish', sdp: 'X', mid: '0' }, perm('p1', true, ['p2']), 'phone');
+  await idle();
+  assert.ok(!out.some((m) => m.sock === 'pc'));
+  assert.ok(!answers(calls).includes('ANS-pc'));
+  assert.deepEqual([...rv.users.get('u1').subs.keys()], ['p2']);
+  assert.deepEqual([...rv.users.get('u2').subs.keys()], ['p1']);
+});
+
+test('다른 화면에서 말하기 시작하면 그 화면이 음성을 가져가고, 닫으면 남은 화면이 이어받는다', async () => {
+  const { rv, out, open, idle } = multi();
+  rv.handle('u2', { op: 'publish', sdp: 'Y', mid: '0' }, perm('p2', true, ['p1']), 'x');
+  rv.handle('u1', { op: 'publish', sdp: 'X', mid: '0' }, perm('p1', true, ['p2']), 'phone');
+  await idle();
+  const first = rv.users.get('u1').pub.session;
+  rv.handle('u1', { op: 'publish', sdp: 'X2', mid: '0' }, perm('p1', true, ['p2']), 'pc');
+  await idle();
+  assert.ok(out.some((m) => m.sock === 'phone' && m.op === 'elsewhere'));
+  const u = rv.users.get('u1');
+  assert.equal(u.sock, 'pc');
+  assert.notEqual(u.pub.session, first);
+  assert.equal([...rv.users.get('u2').subs.values()][0].session, u.pub.session);
+  open.u1 = ['phone'];
+  rv.leave('u1', 'pc');
+  await idle();
+  assert.equal(rv.users.get('u1').sock, 'phone');
+  assert.ok(out.some((m) => m.sock === 'phone' && m.op === 'resume'));
+  assert.deepEqual([...rv.users.get('u1').subs.keys()], ['p2']);
+});
+
+test('세션이 끊기면(410) 새로 연결하라고 알린다', async () => {
+  const { rv, out, idle } = setup();
+  rv.fetcher = async () => ({ ok: false, status: 410, json: async () => ({ errorCode: 'session_error' }) });
+  rv.handle('u1', { op: 'publish', sdp: 'X', mid: '0' }, perm('p1', true, []));
+  await idle();
+  assert.equal(out.at(-1).reason, 'lost');
+});
+
+test('말하기와 듣기는 다른 세션을 쓰고, 다음 데이트에서는 둘 다 새 세션으로 시작한다', async () => {
+  const { rv, out, idle } = setup();
+  const date = async (n) => {
+    rv.sync('u1', perm('p1', true, ['p2']));
+    rv.sync('u2', perm('p2', true, ['p1']));
+    rv.handle('u1', { op: 'publish', sdp: 'X', mid: '0', n }, perm('p1', true, ['p2']));
+    rv.handle('u2', { op: 'publish', sdp: 'Y', mid: '0', n }, perm('p2', true, ['p1']));
+    await idle();
+    return ['u1', 'u2'].flatMap((id) => [rv.users.get(id).pub.session, rv.users.get(id).rxSession]);
+  };
+  const a = await date(1);
+  assert.equal(new Set(a).size, 4);
+  rv.sync('u1', perm('p1', false, []));
+  rv.sync('u2', perm('p2', false, []));
+  await idle();
+  assert.deepEqual(out.filter((m) => m.op === 'map').at(-1).tracks, {});
+  assert.equal(rv.users.get('u1').rxSession, null);
+  const b = await date(2);
+  assert.equal(new Set([...a, ...b]).size, 8);
+  assert.deepEqual([...rv.users.get('u1').subs.keys()], ['p2']);
+  const rx = out.filter((m) => m.uid === 'u1' && m.op === 'offer').map((m) => m.rx);
+  assert.equal(new Set(rx).size, 2);
 });

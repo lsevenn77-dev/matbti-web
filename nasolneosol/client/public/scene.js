@@ -1847,8 +1847,34 @@ export class GameScene {
     tintModel(c, gltf, this.renderer, LOOKS[c.characterId] ?? LOOKS.c01, hair, top, bot);
   }
 
+  /** 새 게임: 지난 게임의 캐릭터를 모두 치운다 (참가자 번호 p1·p2… 는 게임마다 다시 쓰이므로 남기면 다른 사람 모습으로 보인다) */
+  clearRoom(roomId) {
+    for (const c of this.chars.values()) {
+      this.scene.remove(c.group);
+      c.mixer?.stopAllAction();
+      c.group.traverse((o) => {
+        if (o.isSkinnedMesh) o.skeleton.dispose();
+        if (o.isSprite) {
+          o.material.map?.dispose();
+          o.material.dispose();
+        }
+      });
+      c.body.traverse((o) => o.isMesh && o.geometry.dispose());
+      const badge = c.mBadges?.nb.front.material; // 이름표 그림
+      badge?.map?.dispose();
+      badge?.dispose();
+    }
+    this.chars.clear();
+    this.breathAt?.clear();
+    if (this.fpState) this.fpState = {};
+    this.localPos = null;
+    this.phase = null;
+    this.roomId = roomId;
+  }
+
   // ───────── 서버 상태 반영 ─────────
   update(view) {
+    if (this.roomId !== view.roomId) this.clearRoom(view.roomId);
     this.meId = view.me.id;
     this.todTarget = timeOfPhase(view.phase);
     const phaseChanged = this.phase !== view.phase;

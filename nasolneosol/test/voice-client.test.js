@@ -23,6 +23,7 @@ function fakeBrowser() {
     signalingState = 'stable';
     addTransceiver() { return { mid: '0', sender: { replaceTrack: async () => {} } }; }
     async createOffer() { return { sdp: 'o' }; }
+    async createAnswer() { return { sdp: 'n' }; }
     async setLocalDescription(d) { this.localDescription = d; }
     async setRemoteDescription() {}
     close() { this.connectionState = 'closed'; }
@@ -34,7 +35,8 @@ function client() {
   const sent = [];
   const v = new VoiceClient({ send: (m) => {
     sent.push(m.op);
-    if (m.op === 'publish') queueMicrotask(() => v.onMessage({ op: 'answer', sdp: 'a' }));
+    if (m.op === 'publish' && !v.hold) queueMicrotask(() => v.onMessage({ op: 'answer', sdp: 'a', n: m.n }));
+    if (m.op === 'reset') queueMicrotask(() => v.onMessage({ op: 'ready' }));
   } });
   v.enabled = true;
   return { v, sent };
@@ -80,13 +82,99 @@ test('연결이 끊긴 경우: 다시 연결하면 서버에 reset 을 보낸 �
   const { v, sent } = client();
   v.update(PUB);
   await flush();
-  const old = v.pc;
+  const old = v.tx;
   old.connectionState = 'failed';
   v.error = '음성 연결이 끊겼어';
   await v.reconnect();
   await flush();
-  assert.notEqual(v.pc, old);
+  assert.notEqual(v.tx, old);
   assert.equal(v.error, null);
   assert.equal(v.publishing, true);
   assert.deepEqual(sent, ['publish', 'reset', 'publish']);
+});
+
+test('연결이 끊기면 버튼 없이 저절로 다시 만들고, 계속 실패하면 1분에 3번에서 멈춰 버튼을 보여 준다', async () => {
+  const b = fakeBrowser();
+  b.allow = true;
+  const { v, sent } = client();
+  v.update(PUB);
+  await flush();
+  for (let i = 0; i < 4; i++) {
+    v.tx.connectionState = 'failed';
+    v.tx.onconnectionstatechange();
+    await flush();
+  }
+  assert.equal(sent.filter((x) => x === 'reset').length, 3);
+  assert.equal(v.error, '음성 연결이 끊겼어');
+  await v.reconnect();
+  await flush();
+  assert.equal(v.error, null);
+  assert.equal(v.publishing, true);
+});
+
+test('같은 계정의 다른 화면이 음성을 가져가면 멈추고, 여기서 연결을 누르면 다시 가져온다', async () => {
+  const b = fakeBrowser();
+  b.allow = true;
+  const { v, sent } = client();
+  v.update(PUB);
+  await flush();
+  v.onMessage({ op: 'elsewhere' });
+  assert.equal(v.tx, null);
+  v.update(PUB);
+  v.onMessage({ op: 'offer', sdp: 'x' });
+  await flush();
+  assert.deepEqual(sent, ['publish']); // 뺏긴 뒤에는 저절로 보내지 않는다
+  b.allow = false;
+  await v.reconnect();
+  await flush();
+  assert.deepEqual(sent, ['publish']); // 마이크가 안 되는 화면은 가져오지 않는다
+  b.allow = true;
+  await v.reconnect();
+  await flush();
+  assert.deepEqual(sent, ['publish', 'reset', 'publish']);
+  assert.equal(v.elsewhere, false);
+  assert.equal(v.publishing, true);
+});
+
+test('말하기와 듣기는 연결이 따로라, 송출 응답을 기다리는 중에 듣기 offer 가 와도 서로 막지 않는다', async () => {
+  const b = fakeBrowser();
+  b.allow = true;
+  const { v, sent } = client();
+  v.hold = true;
+  v.update(PUB);
+  await flush();
+  v.onMessage({ op: 'offer', sdp: 'x', rx: 1 });
+  await flush();
+  assert.deepEqual(sent, ['publish', 'answer']);
+  v.onMessage({ op: 'answer', sdp: 'late', n: 99 }); // 다른 송출의 답은 거른다
+  await flush();
+  assert.equal(v.publishing, false);
+  v.onMessage({ op: 'answer', sdp: 'a', n: v.pubN });
+  await flush();
+  assert.equal(v.publishing, true);
+  assert.notEqual(v.tx, v.rx);
+});
+
+test('송출을 끝냈다 다시 하면 새 연결을 쓰고, 들을 사람이 없어지면 듣기 연결도 닫는다', async () => {
+  const b = fakeBrowser();
+  b.allow = true;
+  const { v } = client();
+  v.update(PUB);
+  v.onMessage({ op: 'offer', sdp: 'x', rx: 1 });
+  v.onMessage({ op: 'map', tracks: { r0: 'p2' } });
+  await flush();
+  const { tx, rx } = v;
+  v.update({ publish: false, subscribe: [] });
+  v.onMessage({ op: 'map', tracks: {} });
+  await flush();
+  assert.equal(tx.connectionState, 'closed');
+  assert.equal(rx.connectionState, 'closed');
+  v.update(PUB);
+  v.onMessage({ op: 'offer', sdp: 'y', rx: 2 });
+  await flush();
+  v.onMessage({ op: 'stop', n: 1 }); // 늦게 온 예전 stop 은 거른다
+  await flush();
+  assert.equal(v.publishing, true);
+  assert.notEqual(v.tx, tx);
+  assert.notEqual(v.rx, rx);
 });

@@ -1,7 +1,7 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=58';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=59';
 import { AudioDirector } from './audio.js?v=30';
-import { VoiceClient } from './voice.js?v=5';
+import { VoiceClient } from './voice.js?v=6';
 import { ParkScene } from './park.js?v=22';
 
 const $ = (s) => document.querySelector(s);
@@ -54,6 +54,7 @@ const serverNow = () => Date.now() + st.clockOffset;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const lobbyTabId = globalThis.crypto?.randomUUID?.();
+const pageId = lobbyTabId ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; // 이 화면(탭) 표시. 음성은 한 화면만 쓴다
 let presenceTimer;
 let presenceVisible=false;
 function updatePresence() {
@@ -2613,7 +2614,7 @@ function connect() {
   st.ws = ws;
   ws.onopen = () => {
     st.reconnectDelay = 500;
-    ws.send(JSON.stringify({ t: 'hello', token: st.token }));
+    ws.send(JSON.stringify({ t: 'hello', token: st.token, vid: pageId }));
     ping();
     $('#conn').hidden = true;
   };
@@ -2666,6 +2667,7 @@ function onMessage(m) {
     toastLobby('✅ 입금이 확인됐어! 한달 자유이용팩이 시작됐어.');
   } else if (m.t === 'welcome') {
     st.me = m.me;
+    if (st.view) voice.resync(); // 게임 중 연결이 끊겼다 돌아옴
     renderAdultGate();
   } else if (m.t === 'roomUnavailable') {
     showLobby();
@@ -2961,17 +2963,19 @@ function renderHud() {
   const micBad = real && voice.micDenied && !['result', 'ended'].includes(v.phase) && (v.phase !== 'contact' || !!v.voice?.publish);
   const linkBad = real && !!voice.error && !!(v.voice?.publish || v.voice?.subscribe.length);
   const rb = $('#btn-voice-retry');
-  rb.hidden = !(micBad || linkBad || voice.retrying);
+  const away = real && voice.elsewhere && !['result', 'ended'].includes(v.phase);
+  rb.hidden = !(micBad || linkBad || away || voice.retrying);
   rb.disabled = voice.retrying;
-  rb.textContent = voice.retrying ? '연결 중…' : '🔄 다시 연결';
-  if (micBad) vb.textContent = voice.micError === 'NotFoundError' ? '🎙 마이크를 찾을 수 없어' : voice.micError === 'NotReadableError' ? '🎙 다른 앱이 마이크를 쓰고 있어' : '🎙 마이크가 막혀 있어';
+  rb.textContent = voice.retrying ? '연결 중…' : away ? '🔄 여기서 연결' : '🔄 다시 연결';
+  if (away) vb.textContent = '📱 다른 화면에서 음성 연결 중';
+  else if (micBad) vb.textContent = voice.micError === 'NotFoundError' ? '🎙 마이크를 찾을 수 없어' : voice.micError === 'NotReadableError' ? '🎙 다른 앱이 마이크를 쓰고 있어' : '🎙 마이크가 막혀 있어';
   else if (linkBad) vb.textContent = `⚠️ ${voice.error}`;
   else if (muted) vb.textContent = '🔇 마이크 꺼짐 · 눌러서 켜기';
   else if (v.voice?.publish && v.phase === 'selfIntro') vb.textContent = `🎙 내 차례 · 송출 중${tag}${real ? ' · 눌러서 끄기' : ''}`;
   else if (v.voice?.publish) vb.textContent = `🎙 음성 연결${tag} · ${v.voice.subscribe.length}명${real ? ' · 눌러서 끄기' : ''}`;
   else if (v.voice?.subscribe.length) vb.textContent = `🔈 ${v.voice.subscribe.map(name).join(', ')} 듣는 중${tag}`;
   else vb.textContent = '';
-  vb.classList.toggle('on', !!v.voice?.publish && !muted);
+  vb.classList.toggle('on', !!v.voice?.publish && !muted && !away);
   vb.classList.toggle('tap', real && !!voice.mic);
 }
 
