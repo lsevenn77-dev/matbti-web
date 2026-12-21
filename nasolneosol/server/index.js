@@ -991,7 +991,7 @@ export function createServer(opts = {}) {
   const notifyMail = makeNotifier(opts.notifyMail ?? (opts.dataDir === null ? null : notifyMailConfig(env)), opts.notifyMailOptions);
   function mailBank(event, o) {
     const site = social.publicUrl || env.PUBLIC_URL || o.origin || '';
-    notifyMail(bankMail(event, o, { handle: store.get(o.userId)?.handle, adminUrl: `${site}/admin.html`, account: BANK_ACCOUNT })).catch(() => {});
+    notifyMail(bankMail(event, o, { handle: store.get(o.userId)?.handle, adminUrl: `${site}/admin.html`, approveUrl: `${site}/approve.html#o=${encodeURIComponent(o.orderId)}`, account: BANK_ACCOUNT })).catch(() => {});
   }
   const stopBankMail = startBankMail(opts.dataDir === null ? null : bankMailConfig(env), async (text, id) => {
     if (text.startsWith(NOTIFY_TAG)) return; // 우리가 보낸 알림 메일은 입금 메일이 아니다

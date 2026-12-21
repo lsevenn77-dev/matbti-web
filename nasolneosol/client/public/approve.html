@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ec3f7b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="나솔 지급">
+<link rel="manifest" href="/approve.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<title>나솔 입금 지급</title>
+<style>
+  :root { --pink: #ec3f7b; --ink: #2b1d22; --muted: #8a7a80; --bg: #fff5f8; --card: #fff; --line: #f3dbe4; --ok: #1f9d63; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f6eef1; --muted: #b9a7ae; --bg: #1b1417; --card: #271d21; --line: #3b2c32; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  header h1 { font-size: 20px; margin: 0; flex: 1; }
+  .badge { background: var(--pink); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 14px; font-weight: 800; }
+  button { font: inherit; border: 0; border-radius: 14px; cursor: pointer; }
+  .icon-btn { background: var(--card); color: var(--ink); border: 1px solid var(--line); padding: 8px 12px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 12px; }
+  .card.focus { border: 2px solid var(--pink); box-shadow: 0 6px 20px rgba(236,63,123,.18); }
+  .code { font-size: 30px; font-weight: 900; color: var(--pink); letter-spacing: 1px; }
+  .amt { font-size: 22px; font-weight: 800; }
+  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .acts { display: flex; gap: 8px; margin-top: 14px; }
+  .go { flex: 1; background: var(--pink); color: #fff; font-size: 18px; font-weight: 900; padding: 16px 10px; }
+  .go:disabled { opacity: .5; }
+  .no { background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 16px 14px; }
+  .copy { background: transparent; color: var(--pink); border: 1px solid var(--pink); padding: 4px 10px; font-size: 13px; border-radius: 999px; }
+  .done .code { color: var(--ok); font-size: 20px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 2px 8px; background: var(--line); color: var(--muted); }
+  .tag.paid { background: #dff5ea; color: var(--ok); }
+  h2 { font-size: 15px; color: var(--muted); margin: 22px 4px 8px; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 8px; }
+  .hint { background: var(--card); border: 1px dashed var(--line); border-radius: 14px; padding: 12px; font-size: 14px; color: var(--muted); }
+  #login input[type=password] { width: 100%; font: inherit; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); margin: 8px 0; }
+  #login .go { width: 100%; }
+  #login label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); margin: 6px 0 12px; }
+  .err { color: #d23; font-size: 14px; min-height: 20px; }
+  #toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%); background: #2b1d22; color: #fff; padding: 12px 18px; border-radius: 999px; font-weight: 700; max-width: 90vw; text-align: center; white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💰 입금 지급</h1>
+  <span class="badge" id="count" hidden>0</span>
+  <button type="button" class="icon-btn" id="btn-refresh" hidden>새로고침</button>
+</header>
+
+<section id="login" hidden>
+  <div class="card">
+    <p style="margin-top:0">관리자 키를 넣어 줘. <span class="meta">(서버 <code>/etc/nasolneosol.env</code>의 ADMIN_KEY)</span></p>
+    <input type="password" id="key" autocomplete="current-password" placeholder="관리자 키">
+    <label><input type="checkbox" id="remember" checked> 이 폰에서 기억하기 (내 폰에서만 켜 줘)</label>
+    <p class="err" id="login-err"></p>
+    <button type="button" class="go" id="btn-login">들어가기</button>
+  </div>
+  <p class="hint">홈 화면에 추가하면 앱처럼 쓸 수 있어. 아이폰: 사파리 공유 → 홈 화면에 추가 · 안드로이드: 크롬 ⋮ → 홈 화면에 추가</p>
+</section>
+
+<main id="panel" hidden>
+  <div id="pending"></div>
+  <h2>최근 지급·취소</h2>
+  <div id="done"></div>
+  <p class="hint" id="mail-state"></p>
+  <p style="text-align:center"><button type="button" class="icon-btn" id="btn-logout">이 폰에서 로그아웃</button></p>
+</main>
+<div id="toast" hidden></div>
+<script src="/approve.js?v=1"></script>
+</body>
+</html>

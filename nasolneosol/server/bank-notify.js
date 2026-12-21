@@ -64,7 +64,7 @@ const won = (n) => `${Number(n).toLocaleString('ko-KR')}원`;
 const kst = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
 
 /** 알림 메일 내용 */
-export function bankMail(event, o, { handle, adminUrl, account }) {
+export function bankMail(event, o, { handle, adminUrl, approveUrl, account }) {
   if (event === 'requested') {
     return {
       key: `req-${o.orderId}`,
@@ -75,7 +75,9 @@ export function bankMail(event, o, { handle, adminUrl, account }) {
         `신청자: @${handle ?? '-'}`, `신청 시각: ${kst(o.createdAt)} (24시간 유효)`,
         `받는 계좌: ${account.bank} ${account.number} (${account.holder})`, '',
         '입금 메일 자동 확인이 켜져 있으면 입금 후 자동 지급됩니다.',
-        `자동 지급이 안 되면 통장 내역을 확인하고 관리자 → 💰 입금 신청에서 '지급'을 눌러 주세요: ${adminUrl}`,
+        '자동 지급이 안 되면 통장에서 위 입금자명·금액을 확인하고 아래 링크에서 [입금 확인 · 지급]을 눌러 주세요.',
+        `📱 폰에서 바로 지급: ${approveUrl ?? adminUrl}`,
+        `관리자 화면: ${adminUrl}`,
       ].join('\n'),
     };
   }

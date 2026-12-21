@@ -80,6 +80,7 @@ test('운영자 알림 메일: 신청·지급 때 보내고, 우리 알림은 �
   assert.ok(sent[0].subject.startsWith(NOTIFY_TAG));
   assert.match(sent[0].subject, /입금 확인 요청/);
   assert.ok(sent[0].text.includes(o.depositor) && sent[0].text.includes('https://nasol.test/admin.html'));
+  assert.ok(sent[0].text.includes(`https://nasol.test/approve.html#o=${encodeURIComponent(o.orderId)}`));
   assert.match(sent[0].messageId, /@notify\.nasolneosol>$/);
   await call('/api/bank/order', { product: 'premium30' }); // 같은 신청이면 다시 안 보낸다
   await call('/api/admin/bank-grant', { orderId: o.orderId }, true);
