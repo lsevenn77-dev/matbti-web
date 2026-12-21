@@ -1081,7 +1081,8 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 @media (pointer: coarse) {
   .park-chat { left: 12px; right: 12px; width: auto; transform: none; bottom: calc(8px + var(--safe-b)); }
   .park-log { max-height: 54px; }
-  .park-joy { bottom: calc(62px + var(--safe-b)); }
+  .park-joy { left: 14px; bottom: calc(94px + var(--safe-b)); width: 128px; height: 128px; }
+  .park-joy .knob { width: 56px; height: 56px; margin: -28px 0 0 -28px; }
   .park-jump { bottom: calc(66px + var(--safe-b)); }
   .park-attack { bottom: calc(70px + var(--safe-b)); }
   .park-block { bottom: calc(70px + var(--safe-b)); }
@@ -1092,7 +1093,8 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
   .park-chat { bottom: calc(6px + var(--safe-b)); }
   .park-chat input { padding: 4px 10px; }
   .park-log { display: none; }
-  .park-joy { bottom: 58px; width: 80px; height: 80px; }
+  .park-joy { left: 18px; bottom: 76px; width: 104px; height: 104px; }
+  .park-joy .knob { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
   .park-jump { bottom: 56px; }
   .park-attack { bottom: 58px; }
   .park-block { bottom: 58px; }
