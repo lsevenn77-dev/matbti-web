@@ -29,13 +29,13 @@ export function raiseGfxLevel(now = Date.now()) {
   return lv;
 }
 
-/** 3D 화면 설정값 */
+/** 3D 화면 설정값. light: 폰용 모델(그림이 작고 파일도 작음, tools/phone-models)을 받는다 */
 export function gfxOptions(phone = PHONE, level = gfxLevel(), dpr = globalThis.devicePixelRatio || 1) {
-  if (!phone) return { level: 0, dpr: Math.min(dpr, 2), antialias: true, shadows: true, shadowMap: 1024, minFrameMs: 0, slim: false, parallel: Infinity };
+  if (!phone) return { level: 0, dpr: Math.min(dpr, 2), antialias: true, shadows: true, shadowMap: 1024, minFrameMs: 0, light: false, parallel: Infinity };
   return [
-    { level: 0, dpr: Math.min(dpr, 1.5), antialias: true, shadows: true, shadowMap: 1024, minFrameMs: 15, slim: true, parallel: 3 },
-    { level: 1, dpr: Math.min(dpr, 1.25), antialias: false, shadows: false, shadowMap: 512, minFrameMs: 30, slim: true, parallel: 2 },
-    { level: 2, dpr: 1, antialias: false, shadows: false, shadowMap: 512, minFrameMs: 30, slim: true, parallel: 1 },
+    { level: 0, dpr: Math.min(dpr, 2), antialias: true, shadows: true, shadowMap: 1024, minFrameMs: 15, light: true, parallel: 3 },
+    { level: 1, dpr: Math.min(dpr, 1.5), antialias: true, shadows: false, shadowMap: 512, minFrameMs: 30, light: true, parallel: 2 },
+    { level: 2, dpr: 1, antialias: false, shadows: false, shadowMap: 512, minFrameMs: 30, light: true, parallel: 1 },
   ][level];
 }
 
@@ -96,31 +96,25 @@ export async function eachLimit(list, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, list.length) }, work));
 }
 
-/** 모델의 그림을 폰 화면에 맞게 줄인다: 압축 그림은 가장 큰 단계를 버리고(1/4), 일반 그림은 max 이하로 다시 만든다 */
-export async function slimTextures(gltf, { compressedMax = 1024, max = 512 } = {}) {
-  const texs = new Set();
+/** 모델 목록에서 이 기기가 받을 주소: 폰은 폰용 파일(phoneUrl)이 있으면 그것 */
+export const modelUrl = (spec, light) => (light && spec.phoneUrl) || spec.url;
+
+/**
+ * 그래픽 메모리에 올린 압축 그림은 프로그램 메모리에서 지운다 (같은 그림을 두 벌 들고 있지 않게).
+ * 그래픽 연결이 끊기면 다시 올릴 원본이 없으므로 화면을 새로 연다 (app.js watchGraphics)
+ */
+export function dropAfterUpload(gltf) {
   gltf.scene.traverse((o) => {
-    for (const m of [].concat(o.material ?? [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v);
-  });
-  const done = new Map(); // 같은 그림을 여러 텍스처가 함께 쓰는 경우
-  for (const t of texs) {
-    if (t.isCompressedTexture) {
-      while (t.mipmaps.length > 1 && Math.max(t.mipmaps[0].width, t.mipmaps[0].height) > compressedMax) t.mipmaps.shift();
-      t.image = { ...t.image, width: t.mipmaps[0].width, height: t.mipmaps[0].height };
-      continue;
+    for (const m of [].concat(o.material ?? [])) {
+      for (const t of Object.values(m)) {
+        if (!t?.isCompressedTexture) continue;
+        t.onUpdate = () => {
+          t.mipmaps = t.mipmaps.map(({ width, height }) => ({ width, height, data: new Uint8Array(0) }));
+          t.onUpdate = null;
+        };
+      }
     }
-    if (done.has(t.source)) { await done.get(t.source); t.needsUpdate = true; continue; }
-    const img = t.image;
-    const big = Math.max(img?.width ?? 0, img?.height ?? 0);
-    if (big <= max || !globalThis.createImageBitmap) continue;
-    const k = max / big;
-    const job = createImageBitmap(img, { resizeWidth: Math.max(1, Math.round(img.width * k)), resizeHeight: Math.max(1, Math.round(img.height * k)), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-      .then((small) => { t.source.data = small; img.close?.(); })
-      .catch(() => {}); // 못 줄이면 원래 그림 그대로
-    done.set(t.source, job);
-    await job;
-    t.needsUpdate = true;
-  }
+  });
 }
 
 /** 3D 화면 하나를 통째로 정리하고 그래픽 메모리를 돌려준다 (이 캔버스는 다시 쓸 수 없다) */

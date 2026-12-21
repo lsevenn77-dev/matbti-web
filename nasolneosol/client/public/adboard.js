@@ -13,8 +13,24 @@ function loadConfig() {
   return config;
 }
 
+// 간판마다 다른 광고를 넣을 수 있다. 같은 그림이 걸린 간판끼리만 텍스처 하나를 함께 쓴다 (주소 → Promise<텍스처>)
+const adTextures = new Map();
+function adTexture(url) {
+  if (!adTextures.has(url)) {
+    adTextures.set(url, new THREE.TextureLoader().loadAsync(url).then((tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }));
+    adTextures.get(url).catch(() => adTextures.delete(url)); // 못 받으면 다음에 다시
+  }
+  return adTextures.get(url);
+}
+let placeholder = null;
+
 /** 기본 "광고 자리" 그림 */
 function placeholderTexture() {
+  if (placeholder) return placeholder;
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 576;
@@ -42,7 +58,7 @@ function placeholderTexture() {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
-  return t;
+  return (placeholder = t);
 }
 
 /**
@@ -76,13 +92,11 @@ export function makeAdBoard({ wood = '#8a5530', frame = '#ffffff', slot = 1 } = 
   loadConfig().then((cfg) => {
     const image = (slot === 2 && cfg?.image2) || cfg?.image;
     if (!image) return;
-    new THREE.TextureLoader().load(image, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
+    adTexture(image).then((tex) => {
       faceM.map?.dispose();
       faceM.map = tex;
       faceM.needsUpdate = true;
-    });
+    }).catch(() => {}); // 광고 그림을 못 받으면 기본 그림 그대로
   });
   return g;
 }

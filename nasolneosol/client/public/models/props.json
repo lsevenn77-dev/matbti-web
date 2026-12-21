@@ -1,86 +1,109 @@
 {
-  "_note": "건물·가구·데이트 소품. Higgsfield(GPT Image 2.6 → Meshy 7) 생성 → UV 섬 재배치 → 정리. rot: 모델 회전(도). 정식 서비스 전 R2 로 이전 예정 · 캐릭터·건물은 KTX2(UASTC) 압축 텍스처 + 캐릭터 삼각형 축소 (그래픽 메모리 약 1/4). prevUrl 은 압축 전 원본 · 트리·눈사람·벚꽃·모닥불·아치는 블렌더로 줄여(tools/bake/slim_glb.py) 이 서버 /models/props 에 둠 (origUrl 은 원본)",
+  "_note": "건물·가구·데이트 소품. Higgsfield(GPT Image 2.6 → Meshy 7) 생성 → UV 섬 재배치 → 정리. rot: 모델 회전(도). 정식 서비스 전 R2 로 이전 예정 · 캐릭터·건물은 KTX2(UASTC) 압축 텍스처 + 캐릭터 삼각형 축소 (그래픽 메모리 약 1/4). prevUrl 은 압축 전 원본 · 트리·눈사람·벚꽃·모닥불·아치는 블렌더로 줄여(tools/bake/slim_glb.py) 이 서버 /models/props 에 둠 (origUrl 은 원본) · phoneUrl 은 폰이 받는 파일 (tools/phone-models/convert.mjs 로 만듦). url 의 모델을 바꾸면 phoneUrl 파일도 다시 만들고 ?v= 를 올려야 한다",
   "house_m": {
     "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/f0bd2b9c-84db-4e73-9dfd-5bb53ddecb9a.glb",
+    "phoneUrl": "/models/phone/house_m.glb?v=1",
     "prevUrl": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/b67f2a3f-ad7f-4474-86d3-f47262c06f72.glb",
     "ktx2": true
   },
   "house_f": {
     "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/5de5123d-b988-4148-a7d8-b1e854376003.glb",
+    "phoneUrl": "/models/phone/house_f.glb?v=1",
     "prevUrl": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/c2ba4044-4331-4c44-bdb4-e6f9b1c5d876.glb",
     "ktx2": true
   },
   "lounge": {
     "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/a56c1af2-25f2-4056-af51-bd430d2d2822.glb",
+    "phoneUrl": "/models/phone/lounge.glb?v=1",
     "prevUrl": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/7fbf2a1d-f3f8-499c-9c1d-db33fef5dd0c.glb",
     "ktx2": true
   },
   "bed": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/e65c3dec-18ca-421e-a754-fd54cd296c2a.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/e65c3dec-18ca-421e-a754-fd54cd296c2a.glb",
+    "phoneUrl": "/models/phone/bed.glb?v=1"
   },
   "nightstand": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/3d282724-3968-4538-b962-e986cb0f71b3.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/3d282724-3968-4538-b962-e986cb0f71b3.glb",
+    "phoneUrl": "/models/phone/nightstand.glb?v=1"
   },
   "wardrobe": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/45e97714-a596-407d-858d-02e39acd5e6f.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/45e97714-a596-407d-858d-02e39acd5e6f.glb",
+    "phoneUrl": "/models/phone/wardrobe.glb?v=1"
   },
   "lowtable": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/527e290f-c91a-4f32-8c07-629d0e93835f.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/527e290f-c91a-4f32-8c07-629d0e93835f.glb",
+    "phoneUrl": "/models/phone/lowtable.glb?v=1"
   },
   "sofa": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/bd36314a-3b72-45b1-ac02-fe132c62f5de.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/bd36314a-3b72-45b1-ac02-fe132c62f5de.glb",
+    "phoneUrl": "/models/phone/sofa.glb?v=1"
   },
   "bench": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/1bc9ea7c-4d0e-4eb6-b90d-48db5550d8e9.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/1bc9ea7c-4d0e-4eb6-b90d-48db5550d8e9.glb",
+    "phoneUrl": "/models/phone/bench.glb?v=1"
   },
   "swing": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/097c3b3a-6b26-4564-bcc0-f33ad0ed8e8a.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/097c3b3a-6b26-4564-bcc0-f33ad0ed8e8a.glb",
+    "phoneUrl": "/models/phone/swing.glb?v=1"
   },
   "bridge": {
     "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/b724053c-a91d-4839-8361-9a738cde07d7.glb",
+    "phoneUrl": "/models/phone/bridge.glb?v=1",
     "rot": 90
   },
   "cafe": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/fa8229c0-12f2-423d-9666-e913ae44303e.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/fa8229c0-12f2-423d-9666-e913ae44303e.glb",
+    "phoneUrl": "/models/phone/cafe.glb?v=1"
   },
   "tree": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/25c2819e-101c-46e9-81a3-32709e1d330e.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/25c2819e-101c-46e9-81a3-32709e1d330e.glb",
+    "phoneUrl": "/models/phone/tree.glb?v=1"
   },
   "lamp": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/46be3a3c-f064-4ef4-86f7-4ae25a4d9fe2.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/46be3a3c-f064-4ef4-86f7-4ae25a4d9fe2.glb",
+    "phoneUrl": "/models/phone/lamp.glb?v=1"
   },
   "planter": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/1dcf2057-2877-4219-ab6b-299afaef7e90.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/1dcf2057-2877-4219-ab6b-299afaef7e90.glb",
+    "phoneUrl": "/models/phone/planter.glb?v=1"
   },
   "fence": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/95f19fb9-012a-4cd2-bc1e-b086393e19b3.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/95f19fb9-012a-4cd2-bc1e-b086393e19b3.glb",
+    "phoneUrl": "/models/phone/fence.glb?v=1"
   },
   "rocks": {
-    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/903214e2-0227-4b70-81eb-154641e75e8e.glb"
+    "url": "https://d2ol7oe51mr4n9.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/903214e2-0227-4b70-81eb-154641e75e8e.glb",
+    "phoneUrl": "/models/phone/rocks.glb?v=1"
   },
   "xmas_tree": {
     "url": "/models/props/xmas_tree.glb?v=1",
+    "phoneUrl": "/models/phone/xmas_tree.glb?v=1",
     "winterOnly": true,
     "origUrl": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_155034_cb3934dd-4525-46c3-a52c-992c788ad921.glb"
   },
   "snowman": {
     "url": "/models/props/snowman.glb?v=1",
+    "phoneUrl": "/models/phone/snowman.glb?v=1",
     "winterOnly": true,
     "origUrl": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_155035_b31ab023-6a12-4cdd-825c-38a298cb29a8.glb"
   },
   "campfire": {
     "url": "/models/props/campfire.glb?v=1",
+    "phoneUrl": "/models/phone/campfire.glb?v=1",
     "origUrl": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_161114_f9d275a5-e650-4973-89ce-2ea5a60ff882.glb"
   },
   "arch": {
     "url": "/models/props/arch.glb?v=1",
+    "phoneUrl": "/models/phone/arch.glb?v=1",
     "origUrl": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_161115_95ac3d8c-177a-4d65-9ab3-77c43728e2c7.glb"
   },
   "sakura": {
-    "url": "/models/props/sakura.glb?v=1"
+    "url": "/models/props/sakura.glb?v=1",
+    "phoneUrl": "/models/phone/sakura.glb?v=1"
   },
   "ferris": {
     "url": "/models/props/ferris.glb?v=1",
+    "phoneUrl": "/models/phone/ferris.glb?v=1",
     "origUrl": "https://d8j0ntlcm91z4.cloudfront.net/user_3HuPGDpm8vCWMrvlGavdfxlX6I9/hf_20261212_163859_d95e3b7c-c6d1-4ba9-9e47-630897d27e2f.glb"
   }
 }

@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Winter, isWinter } from './winter.js?v=3';
-import { gfxOptions, slimTextures, eachLimit, freeScene } from './phone.js?v=1';
-import { makeAdBoard } from './adboard.js?v=2';
+import { gfxOptions, modelUrl, dropAfterUpload, eachLimit, freeScene } from './phone.js?v=2';
+import { makeAdBoard } from './adboard.js?v=3';
 
 const MALE_IDS = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06'];
 const FEMALE_IDS = ['c07', 'c08', 'c09', 'c10', 'c11', 'c12'];
@@ -85,6 +86,7 @@ export class ParkScene {
     this.renderer.toneMappingExposure = 1.05;
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 250);
     this.loader = new GLTFLoader();
+    this.loader.setMeshoptDecoder(MeshoptDecoder);
     try {
       this.loader.setKTX2Loader(this.ktx2 = new KTX2Loader().setTranscoderPath('/vendor/three-addons/libs/basis/').detectSupport(this.renderer));
     } catch {}
@@ -283,11 +285,11 @@ export class ParkScene {
       const ids = ['tree', 'bench', 'lamp', 'planter', 'fence', 'rocks'];
       if (this.gfx.level >= 2) return; // 가장 가벼운 단계: 코드로 그린 공원 그대로
       const load = async (id) => {
-        const url = list[id]?.url;
+        const url = list[id] && modelUrl(list[id], this.gfx.light);
         if (!url || this.disposed) return;
         try {
           const g = await this.loader.loadAsync(url);
-          if (this.gfx.slim) await slimTextures(g);
+          if (this.gfx.light) dropAfterUpload(g);
           this.props[id] = g;
         } catch {}
       };
@@ -312,7 +314,7 @@ export class ParkScene {
         const f = ((await this.opts.prefetchModels?.()) ?? {})[cid];
         if (!f) return;
         const gltf = await this.loader.parseAsync(await f.load(), '');
-        if (this.gfx.slim) await slimTextures(gltf);
+        if (this.gfx.light) dropAfterUpload(gltf);
         if (this.disposed) return;
         const src = gltf.scene;
         src.updateMatrixWorld(true);

@@ -1,6 +1,8 @@
 // 폰에서 튕기지 않게 하는 도구: 튕김 흔적, 그래픽 단계, 화면 꺼짐 방지, 그림 줄이기
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { CHARACTERS } from '../server/config.js';
 
 const store = new Map();
 const on = {};
@@ -39,10 +41,10 @@ test('튕길 때마다 한 단계씩 가볍게, 14일 뒤에는 원래대로. PC
   assert.equal(ph.gfxLevel(), 0);
   assert.deepEqual([ph.raiseGfxLevel(), ph.raiseGfxLevel(), ph.raiseGfxLevel()], [1, 2, 2]);
   assert.equal(ph.gfxLevel(Date.now() + 15 * 86400_000), 0);
-  assert.equal(ph.gfxOptions(true, 0, 3).dpr, 1.5);
+  assert.equal(ph.gfxOptions(true, 0, 3).dpr, 2);
   assert.equal(ph.gfxOptions(true, 1, 3).shadows, false);
   assert.equal(ph.gfxOptions(false, 2, 3).dpr, 2);
-  assert.equal(ph.gfxOptions(false, 2, 3).slim, false);
+  assert.equal(ph.gfxOptions(false, 2, 3).light, false);
 });
 
 test('화면 꺼짐 방지: 가렸다 돌아오면 다시 잡고, 대기실로 가면 놓는다', async () => {
@@ -62,17 +64,30 @@ test('화면 꺼짐 방지: 가렸다 돌아오면 다시 잡고, 대기실로 �
   assert.equal(locks.asked, 2);
 });
 
-test('모델 그림: 압축 그림은 큰 단계를 버리고, 일반 그림은 줄인다', async () => {
-  let closed = false;
-  globalThis.createImageBitmap = async (img, o) => ({ width: o.resizeWidth, height: o.resizeHeight });
-  const ktx = { isTexture: true, isCompressedTexture: true, mipmaps: [2048, 1024, 512].map((w) => ({ width: w, height: w })), image: { width: 2048, height: 2048 } };
-  const source = { data: { width: 1024, height: 512, close: () => (closed = true) } };
-  const img = { isTexture: true, source, get image() { return this.source.data; } };
-  const gltf = { scene: { traverse: (f) => [{ material: { map: ktx } }, { material: { map: img } }].forEach(f) } };
-  await ph.slimTextures(gltf);
-  assert.equal(ktx.mipmaps[0].width, 1024);
-  assert.equal(ktx.image.width, 1024);
-  assert.deepEqual([img.image.width, img.image.height, closed], [512, 256, true]);
+test('폰은 폰용 모델 주소를, PC 는 원래 주소를 쓴다. 올린 압축 그림은 메모리에서 지운다', () => {
+  assert.equal(ph.modelUrl({ url: 'a', phoneUrl: 'b' }, true), 'b');
+  assert.equal(ph.modelUrl({ url: 'a', phoneUrl: 'b' }, false), 'a');
+  assert.equal(ph.modelUrl({ url: 'a' }, true), 'a');
+  const ktx = { isTexture: true, isCompressedTexture: true, mipmaps: [{ width: 8, height: 8, data: new Uint8Array(64) }] };
+  ph.dropAfterUpload({ scene: { traverse: (f) => f({ material: { map: ktx } }) } });
+  assert.equal(ktx.mipmaps[0].data.length, 64, '올리기 전에는 그대로');
+  ktx.onUpdate();
+  assert.deepEqual([ktx.mipmaps[0].width, ktx.mipmaps[0].data.length], [8, 0]);
+});
+
+test('폰용 파일: 목록의 모든 모델에 있고, 3:3 에 나오는 캐릭터 목록이 서버 배정과 같다', () => {
+  const pub = new URL('../client/public/', import.meta.url);
+  for (const f of ['manifest', 'props']) {
+    const list = JSON.parse(fs.readFileSync(new URL(`models/${f}.json`, pub), 'utf8'));
+    for (const [id, spec] of Object.entries(list)) {
+      if (id.startsWith('_')) continue;
+      const file = new URL('.' + spec.phoneUrl.split('?')[0], pub);
+      assert.equal(fs.readFileSync(file).subarray(0, 4).toString(), 'glTF', id);
+    }
+  }
+  const mini = /MINI_CAST = new Set\(\[(.*?)\]\)/.exec(fs.readFileSync(new URL('scene.js', pub), 'utf8'))[1].match(/c\d\d/g);
+  const cast = CHARACTERS.map((c) => c.id);
+  assert.deepEqual(mini, [...cast.slice(0, 3), ...cast.slice(6, 9)]);
 });
 
 test('한꺼번에 정한 수까지만 처리한다', async () => {

@@ -5,10 +5,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Winter, isWinter } from './winter.js?v=3';
-import { makeAdBoard } from './adboard.js?v=2';
-import { gfxOptions, slimTextures, eachLimit } from './phone.js?v=1';
+import { makeAdBoard } from './adboard.js?v=3';
+import { gfxOptions, modelUrl, dropAfterUpload, eachLimit } from './phone.js?v=2';
 
 // ───────── 캐릭터 3D 모델 미리 받기 · 기기에 보관 ─────────
 // 모델(GLB, 개당 약 3.5MB)을 게임 화면이 열린 뒤에 받기 시작하면 몇 초 동안 캐릭터가 늦게 나온다.
@@ -31,7 +32,7 @@ async function openModelCache(name = MODEL_CACHE) {
 
 /** 목록에 없는 예전 파일은 기기에서 지운다 */
 function pruneCache(cache, urls) {
-  const keep = new Set(urls);
+  const keep = new Set(urls.map((u) => new URL(u, location.href).href)); // 저장소의 주소는 늘 전체 주소다
   if (cache && keep.size) cache.keys().then((ks) => ks.forEach((req) => keep.has(req.url) || cache.delete(req))).catch(() => {});
 }
 
@@ -50,23 +51,29 @@ async function modelFile(url, cache) {
  * 돌려주는 값: { 캐릭터: { spec, load() } }. load() 를 부를 때만 메모리로 읽는다
  * (12명분 약 40MB 를 들고 있으면 메모리가 적은 폰은 화면이 꺼진다)
  */
-export function prefetchModels() {
+export function prefetchModels(mode) {
   modelPrefetch ??= Promise.all([
     fetch('/models/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
     openModelCache(),
   ]).then(([manifest, cache]) => {
+    const light = gfxOptions().light;
     const files = {};
     for (const [cid, entry] of Object.entries(manifest)) {
       if (cid.startsWith('_')) continue;
       const spec = typeof entry === 'string' ? { url: entry } : entry;
-      const stored = cache ? storeModel(spec.url, cache).catch(() => {}) : null; // 실패하면 load() 에서 다시 받는다
-      files[cid] = { spec, load: async () => { await stored; return modelFile(spec.url, cache); } };
+      const url = modelUrl(spec, light);
+      let stored = null;
+      const store = () => (stored ??= cache ? storeModel(url, cache).catch(() => {}) : Promise.resolve()); // 실패하면 load() 에서 다시 받는다
+      files[cid] = { spec, url, store, load: async () => { await stored; return modelFile(url, cache); } };
     }
-    pruneCache(cache, Object.values(files).map((f) => f.spec.url));
+    pruneCache(cache, Object.values(files).map((f) => f.url));
     return files;
   });
+  // 이번 게임에 나올 캐릭터만 받아 둔다 (3:3 미니는 성별마다 앞의 3명: 서버 room.js 의 배정 순서). 공원에 나온 캐릭터는 그때 받는다
+  if (mode) modelPrefetch.then((files) => Object.entries(files).forEach(([cid, f]) => (mode !== 'mini' || MINI_CAST.has(cid)) && f.store()));
   return modelPrefetch;
 }
+const MINI_CAST = new Set(['c01', 'c02', 'c03', 'c07', 'c08', 'c09']);
 /** 메모리에 올리지 않고 기기 저장소에만 넣는다 */
 async function storeModel(url, cache) {
   if (await cache.match(url)) return;
@@ -209,6 +216,7 @@ export class GameScene {
       this.ktx2 = new KTX2Loader().setTranscoderPath('/vendor/three-addons/libs/basis/').detectSupport(this.renderer);
     }
     l.setKTX2Loader(this.ktx2);
+    l.setMeshoptDecoder(MeshoptDecoder); // 폰용 모델은 메시도 압축되어 있다
     return l;
   }
 
@@ -278,11 +286,8 @@ export class GameScene {
     this.floor = ground;
     // 블렌더로 구운 땅 그림자(AO): 집·나무·소품 둘레가 은은하게 어두워져 땅에 붙어 보인다 (해 방향과 무관)
     ground.material = ground.material.clone();
-    new THREE.TextureLoader().load('/img/village-ao.png?v=2', (tex) => {
-      if (this.gfx.slim) tex.image = shrinkImage(tex.image, 1024);
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.anisotropy = 4;
-      ground.material.aoMap = tex;
+    new THREE.ImageLoader().load('/img/village-ao.png?v=2', (img) => {
+      ground.material.aoMap = grayTexture(img);
       ground.material.aoMapIntensity = 1;
       ground.material.needsUpdate = true;
     });
@@ -1362,15 +1367,18 @@ export class GameScene {
     this.props = {};
     // 건물·소품 모델도 기기에 보관해 다음에 열 때 다시 받지 않는다
     const cache = await openModelCache(PROP_CACHE);
-    pruneCache(cache, Object.entries(list).filter(([id]) => !id.startsWith('_')).map(([, s]) => s.url));
-    const slim = this.gfx.slim;
+    pruneCache(cache, Object.entries(list).filter(([id]) => !id.startsWith('_')).map(([, s]) => modelUrl(s, this.gfx.light)));
+    const load = async (spec) => {
+      const gltf = await loader.parseAsync(await modelFile(modelUrl(spec, this.gfx.light), cache), '');
+      if (this.gfx.light) dropAfterUpload(gltf);
+      return gltf;
+    };
     // 가장 가벼운 단계에서는 소품 모델을 빼고 코드로 그린 도형을 쓴다
     if (this.gfx.level >= 2) list = {};
     await eachLimit(Object.entries(list), this.gfx.parallel, async ([id, spec]) => {
       if (id.startsWith('_') || spec.winterOnly) return; // 겨울 장식은 아래에서 따로 (집·소품 배치를 늦추지 않게)
       try {
-        const gltf = await loader.parseAsync(await modelFile(spec.url, cache), '');
-        if (slim) await slimTextures(gltf);
+        const gltf = await load(spec);
         if (spec.mipmaps === false) disableMipmaps(gltf);
         this.props[id] = { gltf, spec };
       } catch (e) {
@@ -1381,9 +1389,7 @@ export class GameScene {
     if (this.winter) {
       await eachLimit(Object.entries(list).filter(([, sp]) => sp?.winterOnly), this.gfx.parallel, async ([id, spec]) => {
         try {
-          const gltf = await loader.parseAsync(await modelFile(spec.url, cache), '');
-          if (slim) await slimTextures(gltf);
-          this.props[id] = { gltf, spec };
+          this.props[id] = { gltf: await load(spec), spec };
         } catch (e) {
           console.warn('prop load failed', id, e);
         }
@@ -1756,7 +1762,7 @@ export class GameScene {
     try {
       const gltf = await this.gltfLoader().parseAsync(await load(), '');
       gltf.spec = spec;
-      if (this.gfx.slim) await slimTextures(gltf);
+      if (this.gfx.light) dropAfterUpload(gltf);
       // UV 섬 재배치(여백)를 거친 모델은 밉맵을 켠다. 처리 안 한 원본(mipmaps:false)만 끈다.
       if (spec.mipmaps === false) disableMipmaps(gltf);
       this.models[cid] = gltf;
@@ -3468,15 +3474,28 @@ function starTexture() {
 // 모델(gltf)마다 한 번만 계산해 기억한다. 같은 모델을 쓰는 캐릭터는 영역 정보를 같이 쓰고 재질만 따로 갖는다.
 const TINT_TEX = 256;
 
-/** 큰 그림을 작은 캔버스로 (긴 쪽 max 이하) */
-function shrinkImage(img, max) {
-  const k = max / Math.max(img.width, img.height);
-  if (!(k < 1)) return img;
+/** 흑백 그림은 한 색만 올린다: 화질은 같고 그래픽 메모리는 1/4 */
+function grayTexture(img) {
+  const { width, height } = img;
   const c = document.createElement('canvas');
-  c.width = Math.round(img.width * k);
-  c.height = Math.round(img.height * k);
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return c;
+  c.width = width;
+  c.height = height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.translate(0, height); // 데이터 텍스처는 위아래를 직접 뒤집어야 한다
+  g.scale(1, -1);
+  g.drawImage(img, 0, 0);
+  const px = g.getImageData(0, 0, width, height).data;
+  const gray = new Uint8Array(width * height);
+  for (let i = 0; i < gray.length; i++) gray[i] = px[i * 4];
+  c.width = c.height = 0;
+  const tex = new THREE.DataTexture(gray, width, height, THREE.RedFormat);
+  tex.unpackAlignment = 1;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function readTexturePixels(renderer, tex, size = TINT_TEX) {
@@ -3957,10 +3976,9 @@ async function loadOneModel(cid, loader) {
   const entry = manifest[cid];
   if (!entry) throw new Error(`모델 없음 ${cid}`);
   const spec = typeof entry === 'string' ? { url: entry } : entry;
-  const data = await modelFile(spec.url, await openModelCache());
+  const data = await modelFile(modelUrl(spec, gfxOptions().light), await openModelCache());
   const gltf = await loader.parseAsync(data, '');
   gltf.spec = spec;
-  if (gfxOptions().slim) await slimTextures(gltf);
   if (spec.mipmaps === false) disableMipmaps(gltf);
   return gltf;
 }

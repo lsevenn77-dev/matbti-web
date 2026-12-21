@@ -1,9 +1,9 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=61';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=62';
 import { AudioDirector } from './audio.js?v=30';
 import { VoiceClient } from './voice.js?v=8';
-import { ParkScene } from './park.js?v=23';
-import { keepAwake, isAwake, markAlive, clearAlive, takeCrash, gfxLevel, raiseGfxLevel, PHONE } from './phone.js?v=1';
+import { ParkScene } from './park.js?v=24';
+import { keepAwake, isAwake, markAlive, clearAlive, takeCrash, gfxLevel, raiseGfxLevel, PHONE } from './phone.js?v=2';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -106,23 +106,24 @@ function heartbeat() {
   markAlive(st.view ? `game:${st.view.phase}` : 'park', { heap, lv: gfxLevel() });
 }
 setInterval(heartbeat, 3000);
-// 그래픽 연결이 끊기면(메모리 부족) 화면이 까맣게 남는다. 저절로 돌아오지 않으면 화면을 새로 연다 (자리는 3분 동안 그대로)
+// 그래픽 연결이 끊기면(메모리 부족) 화면이 까맣게 남는다. 게임은 화면을 새로 열고(자리는 3분 동안 그대로), 공원은 새로 만든다
 function watchGraphics(canvas) {
-  let back = 0;
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
-    if (!playing()) return;
+    if (!canvas.isConnected || !playing()) return; // 우리가 일부러 치운 화면
     const hidden = document.visibilityState === 'hidden';
     if (!hidden && PHONE) raiseGfxLevel();
-    reportClient('gfx-lost', { hidden });
-    clearTimeout(back);
+    reportClient('gfx-lost', { hidden, where: st.view ? 'game' : 'park' });
     const again = () => {
-      if (document.visibilityState === 'hidden') return void (back = setTimeout(again, 1000));
-      if (st.view) freshReload();
+      if (document.visibilityState === 'hidden') return void setTimeout(again, 1000);
+      if (st.view) return freshReload();
+      if (!park.on || !canvas.isConnected) return;
+      stopPark();
+      freePark();
+      startPark();
     };
-    back = setTimeout(again, 3000);
+    setTimeout(again, 700);
   });
-  canvas.addEventListener('webglcontextrestored', () => clearTimeout(back));
 }
 /** 묻지 않고 화면을 새로 연다 */
 function freshReload() {
@@ -909,6 +910,7 @@ $('#btn-park-pick').addEventListener('pointerdown', (e) => {
 });
 // PC: 공원 화면을 클릭하면 공격
 function bindParkCanvas(canvas) {
+  watchGraphics(canvas);
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button === 0) {
       park.mouse = { x: e.clientX, y: e.clientY };
@@ -1131,7 +1133,7 @@ function showLobby(status) {
     $('#q-female-need').textContent = status.need.female;
     $('#btn-queue').innerHTML = status.inQueue ? '<span aria-hidden="true">⏳</span> 대기 취소' : '<span aria-hidden="true">🎮</span> 게임 입장';
     // 대기를 시작하면 캐릭터 3D 모델을 미리 받아 둔다 (게임 시작 때 예전 캐릭터가 잠깐 보이지 않게)
-    if (status.inQueue) prefetchModels();
+    if (status.inQueue) prefetchModels(status.mode ?? gameMode());
     $('#btn-queue').disabled = !status.inQueue && ['FULL', '점검'].includes(status.serverStatus);
     if ($('#btn-queue').disabled) $('#btn-queue').textContent = status.serverStatus;
     $('#btn-queue').dataset.in = status.inQueue ? '1' : '';
