@@ -1904,6 +1904,16 @@ export function createServer(opts = {}) {
         if (msg.op === 'speed') entry.room.devSetSpeed(msg.scale);
         return;
       }
+      if (msg.t === 'clientLog') {
+        // 화면이 죽었다 다시 열림·그래픽 끊김·화면 꺼짐 같은 폰 문제의 원인을 알기 위한 짧은 기록 (연결마다 최대 30줄)
+        ws.logN = (ws.logN ?? 0) + 1;
+        if (ws.logN > 30 || !['crashed', 'gfx-lost', 'hidden', 'shown'].includes(msg.kind)) return;
+        const info = Object.entries(msg.info && typeof msg.info === 'object' ? msg.info : {}).slice(0, 16)
+          .map(([k, v]) => `${String(k).replace(/\W/g, '').slice(0, 10)}=${String(v).replace(/[^\w.:-]/g, '').slice(0, 24)}`).join(' ');
+        const browser = /(SamsungBrowser|CriOS|KAKAOTALK|Chrome|Version)\/[\d.]+/.exec(wsUa)?.[0] ?? '?';
+        console.log(`[client] ${userRoom.get(user.id) ?? '-'} ${user.id.slice(0, 4)} ${msg.kind} ${browser} ${info}`);
+        return;
+      }
       if (msg.t === 'leaveResult') {
         // 결과 발표 이후(결과·연락처·끝)에는 언제든 결과 화면을 닫고 대기 화면으로 돌아갈 수 있다
         // (무단 이탈 확인은 결과 발표가 시작될 때 이미 끝났으므로 기록되지 않는다)

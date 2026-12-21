@@ -8,6 +8,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Winter, isWinter } from './winter.js?v=3';
 import { makeAdBoard } from './adboard.js?v=2';
+import { gfxOptions, slimTextures, eachLimit } from './phone.js?v=1';
 
 // ───────── 캐릭터 3D 모델 미리 받기 · 기기에 보관 ─────────
 // 모델(GLB, 개당 약 3.5MB)을 게임 화면이 열린 뒤에 받기 시작하면 몇 초 동안 캐릭터가 늦게 나온다.
@@ -19,7 +20,6 @@ const MODEL_WAIT_MS = 15000; // 이 시간 안에 모델을 못 받으면 코드
 export const MODEL_CACHE = 'nsns-models'; //        캐릭터 모델
 const PROP_CACHE = 'nsns-models-props'; //         건물·소품 모델 (목록이 달라 정리를 따로 한다)
 let modelPrefetch = null;
-let modelsInScene = false; // 게임 화면이 이미 모델을 들고 있으면 다시 받을 필요 없음
 
 async function openModelCache(name = MODEL_CACHE) {
   try {
@@ -45,8 +45,12 @@ async function modelFile(url, cache) {
   return r.arrayBuffer();
 }
 
+/**
+ * 캐릭터 모델 목록을 읽고 파일을 기기에 미리 받아 둔다.
+ * 돌려주는 값: { 캐릭터: { spec, load() } }. load() 를 부를 때만 메모리로 읽는다
+ * (12명분 약 40MB 를 들고 있으면 메모리가 적은 폰은 화면이 꺼진다)
+ */
 export function prefetchModels() {
-  if (modelsInScene) return Promise.resolve({});
   modelPrefetch ??= Promise.all([
     fetch('/models/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
     openModelCache(),
@@ -55,17 +59,19 @@ export function prefetchModels() {
     for (const [cid, entry] of Object.entries(manifest)) {
       if (cid.startsWith('_')) continue;
       const spec = typeof entry === 'string' ? { url: entry } : entry;
-      const data = modelFile(spec.url, cache);
-      data.catch(() => {}); // 실패는 게임 화면에서 처리 (미리 받기만 하고 안 쓰는 경우 경고 방지)
-      files[cid] = { spec, data };
+      const stored = cache ? storeModel(spec.url, cache).catch(() => {}) : null; // 실패하면 load() 에서 다시 받는다
+      files[cid] = { spec, load: async () => { await stored; return modelFile(spec.url, cache); } };
     }
     pruneCache(cache, Object.values(files).map((f) => f.spec.url));
     return files;
   });
   return modelPrefetch;
 }
-function forgetPrefetch() {
-  modelPrefetch = null;
+/** 메모리에 올리지 않고 기기 저장소에만 넣는다 */
+async function storeModel(url, cache) {
+  if (await cache.match(url)) return;
+  const r = await fetch(url);
+  if (r.ok) await cache.put(url, r);
 }
 
 // ───────── 월드 배치 (화면 위쪽이 -z) ─────────
@@ -133,12 +139,13 @@ export class GameScene {
     this.onTapFloor = onTapFloor;
     // 폰(터치 기기)은 발열·배터리를 위해 해상도·그림자·프레임을 낮춘다
     this.mobile = matchMedia('(pointer: coarse)').matches;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.gfx = gfxOptions(this.mobile);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.gfx.antialias });
+    this.renderer.setPixelRatio(this.gfx.dpr);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.gfx.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 220);
@@ -153,7 +160,6 @@ export class GameScene {
     this.models = {}; // characterId → gltf (최종 3D 자산). 없으면 코드 캐릭터 사용
     this.modelState = {}; // characterId → 'loading' | 'ready' | 'failed'
     this.manifestReady = false;
-    this.modelTimeout = false;
     this.buildWorld();
     if (isWinter()) {
       // 겨울: 쌓인 눈·내리는 눈·발자국·입김 (하늘은 시간대 색에 차갑게 섞음)
@@ -174,7 +180,7 @@ export class GameScene {
     let lastFrame = 0;
     this.frameNo = 0;
     this.tick = (now) => {
-      if (this.mobile && now - lastFrame < 15) return;
+      if (this.mobile && now - lastFrame < this.gfx.minFrameMs) return;
       lastFrame = now;
       if (this.mobile && this.frameNo++ % 2 === 0) this.renderer.shadowMap.needsUpdate = true;
       this.frame();
@@ -254,7 +260,7 @@ export class GameScene {
     const sun = new THREE.DirectionalLight('#fff3dd', 2.4);
     sun.position.set(12, 22, 14);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(this.gfx.shadowMap, this.gfx.shadowMap);
     sun.shadow.camera.left = -22;
     sun.shadow.camera.right = 22;
     sun.shadow.camera.top = 22;
@@ -273,6 +279,7 @@ export class GameScene {
     // 블렌더로 구운 땅 그림자(AO): 집·나무·소품 둘레가 은은하게 어두워져 땅에 붙어 보인다 (해 방향과 무관)
     ground.material = ground.material.clone();
     new THREE.TextureLoader().load('/img/village-ao.png?v=2', (tex) => {
+      if (this.gfx.slim) tex.image = shrinkImage(tex.image, 1024);
       tex.colorSpace = THREE.NoColorSpace;
       tex.anisotropy = 4;
       ground.material.aoMap = tex;
@@ -1356,25 +1363,31 @@ export class GameScene {
     // 건물·소품 모델도 기기에 보관해 다음에 열 때 다시 받지 않는다
     const cache = await openModelCache(PROP_CACHE);
     pruneCache(cache, Object.entries(list).filter(([id]) => !id.startsWith('_')).map(([, s]) => s.url));
-    await Promise.all(Object.entries(list).map(async ([id, spec]) => {
+    const slim = this.gfx.slim;
+    // 가장 가벼운 단계에서는 소품 모델을 빼고 코드로 그린 도형을 쓴다
+    if (this.gfx.level >= 2) list = {};
+    await eachLimit(Object.entries(list), this.gfx.parallel, async ([id, spec]) => {
       if (id.startsWith('_') || spec.winterOnly) return; // 겨울 장식은 아래에서 따로 (집·소품 배치를 늦추지 않게)
       try {
         const gltf = await loader.parseAsync(await modelFile(spec.url, cache), '');
+        if (slim) await slimTextures(gltf);
         if (spec.mipmaps === false) disableMipmaps(gltf);
         this.props[id] = { gltf, spec };
       } catch (e) {
         console.warn('prop load failed', id, e);
       }
-    }));
+    });
     this.placeProps();
     if (this.winter) {
-      await Promise.all(Object.entries(list).filter(([, sp]) => sp?.winterOnly).map(async ([id, spec]) => {
+      await eachLimit(Object.entries(list).filter(([, sp]) => sp?.winterOnly), this.gfx.parallel, async ([id, spec]) => {
         try {
-          this.props[id] = { gltf: await loader.parseAsync(await modelFile(spec.url, cache), ''), spec };
+          const gltf = await loader.parseAsync(await modelFile(spec.url, cache), '');
+          if (slim) await slimTextures(gltf);
+          this.props[id] = { gltf, spec };
         } catch (e) {
           console.warn('prop load failed', id, e);
         }
-      }));
+      });
       this.placeWinterDecor();
     }
   }
@@ -1714,39 +1727,53 @@ export class GameScene {
   // ───────── GLB 캐릭터 (있으면 코드 캐릭터 대신 사용) ─────────
   // 모델을 받는 동안 예전 코드 캐릭터가 잠깐 보였다가 바뀌지 않도록, 모델이 있는 캐릭터는 받을 때까지 숨긴다.
   // 모델이 없거나(목록에 없음) 받기에 실패했거나 MODEL_WAIT_MS 가 지나도 못 받으면 코드 캐릭터를 대신 보인다.
+  // 이번 방에 나오는 캐릭터만 올린다 (3:3 이면 6명. 12명을 다 올리면 폰 메모리가 모자란다)
   async loadModels() {
-    const files = await prefetchModels(); // 대기열에 들어갈 때 이미 받기 시작했으면 그것을 이어 쓴다
-    for (const cid of Object.keys(files)) this.modelState[cid] = 'loading';
+    this.modelFiles = await prefetchModels(); // 대기열에 들어갈 때 이미 받기 시작했으면 그것을 이어 쓴다
     this.manifestReady = true;
+    for (const c of this.chars.values()) this.wantModel(c.characterId);
     this.refreshBodies();
+  }
+
+  /** 이 캐릭터의 모델이 필요하다: 아직이면 받기 시작한다 */
+  wantModel(cid) {
+    const f = this.modelFiles?.[cid];
+    if (!f || (this.modelState[cid] && this.modelState[cid] !== 'failed')) return;
+    this.modelState[cid] = 'loading';
     setTimeout(() => {
-      this.modelTimeout = true;
+      if (this.modelState[cid] !== 'loading') return;
+      this.modelState[cid] = 'late'; // 너무 늦으면 코드 캐릭터를 먼저 보이고, 다 받으면 바꾼다
       this.refreshBodies();
     }, MODEL_WAIT_MS);
-    const loader = this.gltfLoader();
-    await Promise.all(Object.entries(files).map(async ([cid, { spec, data }]) => {
-      try {
-        const gltf = await loader.parseAsync(await data, '');
-        gltf.spec = spec;
-        // UV 섬 재배치(여백)를 거친 모델은 밉맵을 켠다. 처리 안 한 원본(mipmaps:false)만 끈다.
-        if (spec.mipmaps === false) disableMipmaps(gltf);
-        this.models[cid] = gltf;
-        this.modelState[cid] = 'ready';
-        for (const c of this.chars.values()) if (c.characterId === cid) this.attachModel(c);
-      } catch (e) {
-        this.modelState[cid] = 'failed';
-        this.refreshBodies();
-        console.warn('model load failed', cid, e);
-      }
-    }));
-    forgetPrefetch(); // 받아 둔 파일(수십 MB)은 해석이 끝나면 놓아준다
-    modelsInScene = Object.values(this.modelState).every((s) => s === 'ready'); // 다음 판 대기 때 다시 받지 않게 (실패가 있으면 다음 판에 다시 시도)
+    (this.modelQueue ??= []).push(cid);
+    this.modelJobs ??= 0;
+    while (this.modelJobs < this.gfx.parallel && this.modelQueue.length) this.runModelJob();
+  }
+  async runModelJob() {
+    const cid = this.modelQueue.shift();
+    const { spec, load } = this.modelFiles[cid];
+    this.modelJobs++;
+    try {
+      const gltf = await this.gltfLoader().parseAsync(await load(), '');
+      gltf.spec = spec;
+      if (this.gfx.slim) await slimTextures(gltf);
+      // UV 섬 재배치(여백)를 거친 모델은 밉맵을 켠다. 처리 안 한 원본(mipmaps:false)만 끈다.
+      if (spec.mipmaps === false) disableMipmaps(gltf);
+      this.models[cid] = gltf;
+      this.modelState[cid] = 'ready';
+      for (const c of this.chars.values()) if (c.characterId === cid) this.attachModel(c);
+    } catch (e) {
+      this.modelState[cid] = 'failed';
+      this.refreshBodies();
+      console.warn('model load failed', cid, e);
+    }
+    this.modelJobs--;
+    if (this.modelQueue.length) this.runModelJob();
   }
 
   /** 예전(코드) 캐릭터 몸체를 보일지: 모델이 붙었으면 숨김, 모델을 받는 중이면 숨김(시간 초과 전까지), 모델이 없거나 실패면 보임 */
   codeBodyVisible(c) {
     if (c.model) return false;
-    if (this.modelTimeout) return true;
     if (!this.manifestReady) return false;
     return this.modelState[c.characterId] !== 'loading';
   }
@@ -1897,6 +1924,7 @@ export class GameScene {
         c.group.userData.noSnowTree = true; // 겨울 눈은 캐릭터에 안 쌓임
         this.scene.add(c.group);
         c.fresh = true;
+        this.wantModel(c.characterId);
         this.attachModel(c);
         c.body.visible = this.codeBodyVisible(c);
       }
@@ -3440,6 +3468,17 @@ function starTexture() {
 // 모델(gltf)마다 한 번만 계산해 기억한다. 같은 모델을 쓰는 캐릭터는 영역 정보를 같이 쓰고 재질만 따로 갖는다.
 const TINT_TEX = 256;
 
+/** 큰 그림을 작은 캔버스로 (긴 쪽 max 이하) */
+function shrinkImage(img, max) {
+  const k = max / Math.max(img.width, img.height);
+  if (!(k < 1)) return img;
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+
 function readTexturePixels(renderer, tex, size = TINT_TEX) {
   const rt = new THREE.WebGLRenderTarget(size, size);
   const mat = new THREE.ShaderMaterial({
@@ -3921,6 +3960,7 @@ async function loadOneModel(cid, loader) {
   const data = await modelFile(spec.url, await openModelCache());
   const gltf = await loader.parseAsync(data, '');
   gltf.spec = spec;
+  if (gfxOptions().slim) await slimTextures(gltf);
   if (spec.mipmaps === false) disableMipmaps(gltf);
   return gltf;
 }

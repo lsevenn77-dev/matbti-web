@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Winter, isWinter } from './winter.js?v=3';
+import { gfxOptions, slimTextures, eachLimit, freeScene } from './phone.js?v=1';
 import { makeAdBoard } from './adboard.js?v=2';
 
 const MALE_IDS = ['c01', 'c02', 'c03', 'c04', 'c05', 'c06'];
@@ -58,8 +59,9 @@ export class ParkScene {
     this.canvas = canvas;
     this.opts = opts;
     this.active = false;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    this.gfx = gfxOptions();
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.gfx.antialias });
+    this.renderer.setPixelRatio(Math.min(this.gfx.dpr, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene();
     {
@@ -84,7 +86,7 @@ export class ParkScene {
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 250);
     this.loader = new GLTFLoader();
     try {
-      this.loader.setKTX2Loader(new KTX2Loader().setTranscoderPath('/vendor/three-addons/libs/basis/').detectSupport(this.renderer));
+      this.loader.setKTX2Loader(this.ktx2 = new KTX2Loader().setTranscoderPath('/vendor/three-addons/libs/basis/').detectSupport(this.renderer));
     } catch {}
     this.charModels = {}; // cid → { scene, k, ox, oy, oz, headScale }
     this.props = {}; // id → gltf
@@ -110,7 +112,8 @@ export class ParkScene {
       this.breathAt = new Map();
     }
     this.loadAssets();
-    addEventListener('resize', () => this.resize());
+    this.onResize = () => this.resize();
+    addEventListener('resize', this.onResize);
   }
 
   build() {
@@ -278,40 +281,65 @@ export class ParkScene {
     try {
       const list = await fetch('/models/props.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {}));
       const ids = ['tree', 'bench', 'lamp', 'planter', 'fence', 'rocks'];
-      await Promise.all(ids.map(async (id) => {
+      if (this.gfx.level >= 2) return; // 가장 가벼운 단계: 코드로 그린 공원 그대로
+      const load = async (id) => {
         const url = list[id]?.url;
-        if (!url) return;
+        if (!url || this.disposed) return;
         try {
-          this.props[id] = await this.loader.loadAsync(url);
+          const g = await this.loader.loadAsync(url);
+          if (this.gfx.slim) await slimTextures(g);
+          this.props[id] = g;
         } catch {}
-      }));
+      };
+      await eachLimit(ids, this.gfx.parallel, load);
+      if (this.disposed) return;
       this.placeProps();
       // 꾸밈·겨울 장식은 기본 소품 배치를 늦추지 않게 나중에 따로
-      await Promise.all(['sakura', 'arch', 'ferris', ...(this.winter ? ['xmas_tree', 'snowman'] : [])].map(async (id) => {
-        if (list[id]?.url) this.props[id] = await this.loader.loadAsync(list[id].url).catch(() => null);
-      }));
+      await eachLimit(['sakura', 'arch', 'ferris', ...(this.winter ? ['xmas_tree', 'snowman'] : [])], this.gfx.parallel, load);
+      if (this.disposed) return;
       this.placeDecor();
       if (this.winter) this.placeWinterDecor();
     } catch {}
-    try {
-      const files = (await this.opts.prefetchModels?.()) ?? {};
-      await Promise.all(Object.entries(files).map(async ([cid, f]) => {
-        try {
-          const buf = await f.data;
-          const gltf = await this.loader.parseAsync(buf.slice(0), '');
-          const src = gltf.scene;
-          src.updateMatrixWorld(true);
-          src.traverse((o) => o.isSkinnedMesh && o.skeleton.update());
-          const box = new THREE.Box3().setFromObject(src, true);
-          const size = box.getSize(new THREE.Vector3());
-          const k = CHAR_H / Math.max(1e-4, size.y);
-          const c = box.getCenter(new THREE.Vector3());
-          this.charModels[cid] = { scene: src, k, ox: -c.x * k, oy: -box.min.y * k, oz: -c.z * k, headScale: f.spec?.headScale };
-        } catch {}
-      }));
-      // 이미 있는 사람들 모습 바꾸기
-      for (const [id, p] of this.people) this.upgradeAvatar(id, p);
-    } catch {}
+  }
+
+  /** 이 캐릭터 모델이 필요하다: 공원에 나온 캐릭터만 하나씩 받아 올린다 */
+  wantModel(cid) {
+    if (this.charModels[cid] || this.wanted?.has(cid)) return;
+    (this.wanted ??= new Set()).add(cid);
+    this.modelChain = (this.modelChain ?? Promise.resolve()).then(async () => {
+      if (this.disposed) return;
+      try {
+        const f = ((await this.opts.prefetchModels?.()) ?? {})[cid];
+        if (!f) return;
+        const gltf = await this.loader.parseAsync(await f.load(), '');
+        if (this.gfx.slim) await slimTextures(gltf);
+        if (this.disposed) return;
+        const src = gltf.scene;
+        src.updateMatrixWorld(true);
+        src.traverse((o) => o.isSkinnedMesh && o.skeleton.update());
+        const box = new THREE.Box3().setFromObject(src, true);
+        const size = box.getSize(new THREE.Vector3());
+        const k = CHAR_H / Math.max(1e-4, size.y);
+        const c = box.getCenter(new THREE.Vector3());
+        this.charModels[cid] = { scene: src, k, ox: -c.x * k, oy: -box.min.y * k, oz: -c.z * k, headScale: f.spec?.headScale };
+        for (const [id, p] of this.people) this.upgradeAvatar(id, p); // 이미 있는 사람들 모습 바꾸기
+      } catch {
+        this.wanted.delete(cid); // 다음에 다시 시도
+      }
+    });
+  }
+
+  /** 공원을 통째로 치운다: 게임 화면과 그래픽 메모리를 나눠 쓰지 않게 */
+  dispose() {
+    this.stop();
+    this.disposed = true;
+    removeEventListener('resize', this.onResize);
+    for (const c of Object.values(this.charModels)) this.scene.add(c.scene);
+    for (const g of Object.values(this.props)) if (g?.scene) this.scene.add(g.scene);
+    freeScene(this.renderer, this.scene);
+    this.ktx2?.dispose();
+    this.charModels = {};
+    this.props = {};
   }
 
   /** 소품 모델을 InstancedMesh 로 (같은 모델 여러 개를 한 번에 그림) */
@@ -397,8 +425,9 @@ export class ParkScene {
     for (const q of this.people.values()) if (q.model) n++;
     if (n >= MAX_MODEL_AVATARS) return;
     const ids = p.gender === 'female' ? FEMALE_IDS : MALE_IDS;
-    const cm = this.charModels[ids[hash(id) % ids.length]];
-    if (!cm) return;
+    const cid = ids[hash(id) % ids.length];
+    const cm = this.charModels[cid];
+    if (!cm) return this.wantModel(cid);
     const clone = SkeletonUtils.clone(cm.scene);
     clone.scale.setScalar(cm.k);
     clone.position.set(cm.ox, cm.oy, cm.oz);

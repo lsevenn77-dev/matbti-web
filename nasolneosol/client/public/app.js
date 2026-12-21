@@ -1,8 +1,9 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=60';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=61';
 import { AudioDirector } from './audio.js?v=30';
-import { VoiceClient } from './voice.js?v=7';
-import { ParkScene } from './park.js?v=22';
+import { VoiceClient } from './voice.js?v=8';
+import { ParkScene } from './park.js?v=23';
+import { keepAwake, isAwake, markAlive, clearAlive, takeCrash, gfxLevel, raiseGfxLevel, PHONE } from './phone.js?v=1';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -81,8 +82,53 @@ function show(id) {
     lockLandscape();
   }
   else st.scene?.pause();
+  syncAwake();
   if(id!==previousScreen) updatePresence();
   closeModals();
+}
+
+// 공원·게임 화면에서는 폰 화면이 저절로 꺼지지 않게 한다 (꺼지면 연결이 끊겨 게임에서 튕긴다)
+const playing = () => document.body.dataset.screen === 'screen-game' || park.on;
+function syncAwake() {
+  keepAwake(playing());
+  if (!playing()) clearAlive();
+}
+
+// ───────── 폰에서 화면이 죽는 경우: 흔적을 남기고, 다음부터는 더 가볍게 그린다 ─────────
+const crashed = takeCrash();
+if (crashed && !crashed.hidden && PHONE) raiseGfxLevel();
+function reportClient(kind, info = {}) {
+  sendWs({ t: 'clientLog', kind, info: { lv: gfxLevel(), phase: st.view?.phase ?? null, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, mem: navigator.deviceMemory ?? null, awake: isAwake(), ...info } });
+}
+function heartbeat() {
+  if (!playing() || st.reloading) return;
+  const heap = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : null;
+  markAlive(st.view ? `game:${st.view.phase}` : 'park', { heap, lv: gfxLevel() });
+}
+setInterval(heartbeat, 3000);
+// 그래픽 연결이 끊기면(메모리 부족) 화면이 까맣게 남는다. 저절로 돌아오지 않으면 화면을 새로 연다 (자리는 3분 동안 그대로)
+function watchGraphics(canvas) {
+  let back = 0;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (!playing()) return;
+    const hidden = document.visibilityState === 'hidden';
+    if (!hidden && PHONE) raiseGfxLevel();
+    reportClient('gfx-lost', { hidden });
+    clearTimeout(back);
+    const again = () => {
+      if (document.visibilityState === 'hidden') return void (back = setTimeout(again, 1000));
+      if (st.view) freshReload();
+    };
+    back = setTimeout(again, 3000);
+  });
+  canvas.addEventListener('webglcontextrestored', () => clearTimeout(back));
+}
+/** 묻지 않고 화면을 새로 연다 */
+function freshReload() {
+  st.reloading = true;
+  clearAlive();
+  location.reload();
 }
 
 // ───────────── 시작 ─────────────
@@ -101,6 +147,11 @@ async function boot() {
     if (await handleAuth(r?.ok, j)) return;
   }
   if (qs.has('pay')) st.payResult = qs.get('pay');
+  try {
+    // 게임 끝에 '메시지 보내기'를 눌렀으면 새로 연 대기실에서 대화창을 연다
+    st.pendingDm ??= sessionStorage.getItem('nsns_open_dm') ?? undefined;
+    sessionStorage.removeItem('nsns_open_dm');
+  } catch {}
   if (st.token) {
     const r = await fetch('/api/me', { headers: { Authorization: `Bearer ${st.token}` } }).catch(() => null);
     if (r?.ok) {
@@ -684,6 +735,7 @@ function startPark() {
   }
   park.on = true;
   park.arriving = false;
+  syncAwake();
   document.body.classList.add('park-on');
   lockLandscape();
   $('#btn-park-bots').hidden = !st.info?.botFill;
@@ -712,6 +764,17 @@ function stopPark() {
   park.scene?.stop();
   park.keys.clear();
   $('#park').hidden = true;
+  syncAwake();
+}
+/** 게임이 시작되면 공원은 메모리에서 완전히 치운다 (다시 대기하면 새로 만든다) */
+function freePark() {
+  if (!park.scene) return;
+  park.scene.dispose();
+  park.scene = null;
+  const old = $('#park-canvas');
+  const fresh = old.cloneNode(false); // 정리한 캔버스는 다시 쓸 수 없다
+  old.replaceWith(fresh);
+  bindParkCanvas(fresh);
 }
 function renderPark(status) {
   if (!status?.inQueue) return stopPark();
@@ -845,22 +908,25 @@ $('#btn-park-pick').addEventListener('pointerdown', (e) => {
   parkPick();
 });
 // PC: 공원 화면을 클릭하면 공격
-$('#park-canvas').addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'mouse' && e.button === 0) {
-    park.mouse = { x: e.clientX, y: e.clientY };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} // 버튼 위에서 손을 떼도 던져지게
-    parkAttackDown(true);
-  }
-  if (e.pointerType === 'mouse' && e.button === 2) parkBlock(true); // 우클릭 = 막기
-});
+function bindParkCanvas(canvas) {
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button === 0) {
+      park.mouse = { x: e.clientX, y: e.clientY };
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} // 버튼 위에서 손을 떼도 던져지게
+      parkAttackDown(true);
+    }
+    if (e.pointerType === 'mouse' && e.button === 2) parkBlock(true); // 우클릭 = 막기
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse' && e.button === 0) parkAttackUp();
+    if (e.pointerType === 'mouse' && e.button === 2) parkBlock(false);
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+bindParkCanvas($('#park-canvas'));
 addEventListener('pointermove', (e) => {
   if (park.on && e.pointerType === 'mouse') park.mouse = { x: e.clientX, y: e.clientY };
 });
-$('#park-canvas').addEventListener('pointerup', (e) => {
-  if (e.pointerType === 'mouse' && e.button === 0) parkAttackUp();
-  if (e.pointerType === 'mouse' && e.button === 2) parkBlock(false);
-});
-$('#park-canvas').addEventListener('contextmenu', (e) => e.preventDefault());
 function parkJump() {
   if (!park.on || !park.scene?.meId) return;
   if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 더 누르면 2단·3단 점프
@@ -1157,7 +1223,7 @@ $('#btn-mic-test').addEventListener('click', async () => {
 // 게임 중에 창을 닫으려 하면 한 번 묻는다 (3분 넘게 안 돌아오면 무단 이탈로 기록)
 addEventListener('beforeunload', (e) => {
   const ph = st.view?.phase;
-  if (!ph || ['result', 'contact', 'ended'].includes(ph)) return;
+  if (st.reloading || !ph || ['result', 'contact', 'ended'].includes(ph)) return;
   e.preventDefault();
   e.returnValue = '';
 });
@@ -2608,15 +2674,27 @@ async function buy(productId) {
 // ───────────── 통신 ─────────────
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  // 연결은 늘 하나만: 화면을 껐다 켤 때 예전 연결의 재시도와 겹쳐 둘·셋이 되면 게임이 계속 끊겼다 붙는다
+  clearTimeout(st.reTimer);
+  const old = st.ws;
+  if (old) {
+    old.onopen = old.onmessage = old.onclose = null;
+    try { old.close(); } catch {}
+  }
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
   st.ws = ws;
+  st.wsAt = Date.now();
   ws.onopen = () => {
     st.reconnectDelay = 500;
+    st.lastMsgAt = Date.now();
     ws.send(JSON.stringify({ t: 'hello', token: st.token, vid: pageId, build: APP_BUILD }));
     ping();
     $('#conn').hidden = true;
   };
-  ws.onmessage = (e) => onMessage(JSON.parse(e.data));
+  ws.onmessage = (e) => {
+    st.lastMsgAt = Date.now();
+    onMessage(JSON.parse(e.data));
+  };
   ws.onclose = (e) => {
     if (st.deleted || e.code === 4004) return; // 탈퇴한 계정: 다시 연결하지 않는다
     if (e.code === 4005 || st.banned) return showBanned(st.banned ?? { reason: '운영 정책 위반', until: null }); // 이용 정지
@@ -2626,7 +2704,7 @@ function connect() {
       return;
     }
     if (st.view) $('#conn').hidden = false;
-    setTimeout(connect, st.reconnectDelay);
+    st.reTimer = setTimeout(connect, st.reconnectDelay);
     st.reconnectDelay = Math.min(st.reconnectDelay * 2, 8000);
   };
 }
@@ -2643,13 +2721,24 @@ function act(action) {
 function ping() {
   sendWs({ t: 'ping', c: Date.now() });
 }
-setInterval(ping, 15000);
+setInterval(() => {
+  ping();
+  // 40초 넘게 아무 응답이 없으면 겉으로만 살아 있는 연결이다 (폰이 와이파이·데이터를 바꿀 때)
+  if (document.visibilityState === 'visible' && st.ws?.readyState === 1 && Date.now() - st.lastMsgAt > 40_000) connect();
+}, 15000);
 // 앱 복귀 시 서버 최신 상태로 다시 맞춘다
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    if (st.ws?.readyState !== 1) connect();
-    else ping();
-  }
+  heartbeat(); // 가려진 채 닫힌 것은 튕김으로 치지 않게 바로 적는다
+  if (playing()) reportClient(document.visibilityState === 'visible' ? 'shown' : 'hidden');
+  if (document.visibilityState !== 'visible' || !st.ws || st.deleted || st.banned) return;
+  if (st.ws.readyState === 0 && Date.now() - st.wsAt < 8000) return; // 지금 연결하는 중
+  if (st.ws.readyState !== 1) return connect();
+  ping();
+  const ws = st.ws;
+  const asked = Date.now();
+  setTimeout(() => {
+    if (st.ws === ws && ws.readyState === 1 && st.lastMsgAt < asked && document.visibilityState === 'visible') connect(); // 잠든 사이 끊긴 연결
+  }, 4000);
 });
 
 // 서버에 새 버전이 올라갔는데 이 화면은 예전 것이다: 게임·가입 중이 아니면 바로 새로고침한다 (같은 버전으로는 한 번만)
@@ -2682,6 +2771,10 @@ function onMessage(m) {
     st.me = m.me;
     if (m.update) updateApp(m.update);
     if (st.view) voice.resync(); // 게임 중 연결이 끊겼다 돌아옴
+    if (crashed && !crashed.told) {
+      crashed.told = true;
+      reportClient('crashed', crashed);
+    }
     renderAdultGate();
   } else if (m.t === 'roomUnavailable') {
     showLobby();
@@ -2705,6 +2798,8 @@ function onMessage(m) {
       $('#wallet-box').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   } else if (m.t === 'queue') {
+    if ((st.view || st.leaving) && freshLobby()) return;
+    st.leaving = false;
     st.view = null;
     if (st.swReg?.waiting) st.swReg.waiting.postMessage('skipWaiting');
     showLobby(m.status);
@@ -2856,8 +2951,14 @@ function onState(v) {
   if (first) {
     if (micTest.stop) stopMicTest(); // 대기실 마이크 테스트 끄기
     $('#party-invite').hidden = true;
+    stopPark();
+    freePark();
+    closeShop();
     show('screen-game');
-    st.scene ??= new GameScene($('#scene'), { onTapCharacter: openProfile, onTapFloor: tapFloor, styles: st.info?.styles });
+    if (!st.scene) {
+      watchGraphics($('#scene'));
+      st.scene = new GameScene($('#scene'), { onTapCharacter: openProfile, onTapFloor: tapFloor, styles: st.info?.styles });
+    }
     st.scene.resize();
     st.chat.clear();
   }
@@ -3637,8 +3738,24 @@ function leaveToLobby() {
   $('#end-popup').hidden = true;
   sendWs({ t: 'leaveResult' });
   refreshSocialSoon();
+  st.leaving = true; // 서버가 대기 상태를 보내 주면 화면을 새로 연다 (onMessage 'queue' → freshLobby)
   st.view = null;
   st.lastPhase = null;
+}
+/**
+ * 게임이 끝나면 화면을 새로 열어 깨끗한 대기실로 돌아온다 (게임에 쓴 메모리도 함께 비워진다).
+ * 로그인이 저장되지 않는 환경에서는 새로 열면 로그아웃되므로 하지 않는다 (false)
+ */
+function freshLobby() {
+  try {
+    if (!st.token || localStorage.getItem('nsns_token') !== st.token) return false;
+    if (st.pendingDm) sessionStorage.setItem('nsns_open_dm', st.pendingDm);
+  } catch {
+    return false;
+  }
+  st.view = null;
+  freshReload();
+  return true;
 }
 
 // 게임이 끝나면(ended) 안내 팝업을 띄우고 몇 초 뒤 대기실로 강제로 돌려보낸다

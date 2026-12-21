@@ -337,7 +337,7 @@ export class VoiceClient {
     await pc.setRemoteDescription({ type: 'offer', sdp: tuneOpus(sdp) });
     const ans = await pc.createAnswer();
     await pc.setLocalDescription({ type: 'answer', sdp: tuneOpus(ans.sdp) });
-    if (pc === this.rx) this.send({ op: 'answer', sdp: pc.localDescription.sdp });
+    if (pc === this.rx && pc.signalingState !== 'closed' && pc.localDescription?.sdp) this.send({ op: 'answer', sdp: pc.localDescription.sdp });
   }
 
   /** 서버에서 온 음성 메시지 */
