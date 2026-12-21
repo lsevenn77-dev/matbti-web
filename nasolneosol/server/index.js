@@ -42,7 +42,7 @@ import { Relations, RelationError } from './relations.js';
 import { Reports, ReportError, REPORT_REASONS } from './reports.js';
 import { createKcpAdultVerification, loadKcpProvider } from './kcp-cert.js';
 import { Metrics, clientIp } from './metrics.js';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -989,9 +989,22 @@ export function createServer(opts = {}) {
   }
   // 운영자 알림 메일 (앱거래소와 같은 방식: 신청 → '입금 확인 요청', 지급 → '지급 완료')
   const notifyMail = makeNotifier(opts.notifyMail ?? (opts.dataDir === null ? null : notifyMailConfig(env)), opts.notifyMailOptions);
+  // 메일 링크용 지급 토큰: 그 신청 하나만 보고 지급·취소할 수 있다 (관리자 키는 메일에 넣지 않는다). 7일 유효
+  const APPROVE_MS = 7 * 24 * 60 * 60 * 1000;
+  const approveToken = (o) => (adminKey.length >= 24 ? createHmac('sha256', adminKey).update(`approve:${o.orderId}:${o.createdAt}`).digest('base64url').slice(0, 32) : null);
+  function approveOrder(body) {
+    const o = store.orders.get(String(body?.o ?? ''));
+    const want = o && o.mode === 'bank' && Date.now() - o.createdAt < APPROVE_MS ? approveToken(o) : null;
+    const given = Buffer.from(String(body?.t ?? ''));
+    if (!want || given.length !== want.length || !timingSafeEqual(given, Buffer.from(want))) return null;
+    return o;
+  }
+  const approveView = (o) => { const u = store.get(o.userId); return { ...bankView(o), paidBy: o.paidBy ?? null, user: u ? { id: u.id, handle: u.handle ?? null, gender: u.profile?.gender, age: u.profile?.age } : null }; };
   function mailBank(event, o) {
     const site = social.publicUrl || env.PUBLIC_URL || o.origin || '';
-    notifyMail(bankMail(event, o, { handle: store.get(o.userId)?.handle, adminUrl: `${site}/admin.html`, approveUrl: `${site}/approve.html#o=${encodeURIComponent(o.orderId)}`, account: BANK_ACCOUNT })).catch(() => {});
+    const t = approveToken(o);
+    const approveUrl = `${site}/approve.html#o=${encodeURIComponent(o.orderId)}${t ? `&t=${t}` : ''}`;
+    notifyMail(bankMail(event, o, { handle: store.get(o.userId)?.handle, adminUrl: `${site}/admin.html`, approveUrl, account: BANK_ACCOUNT })).catch(() => {});
   }
   const stopBankMail = startBankMail(opts.dataDir === null ? null : bankMailConfig(env), async (text, id) => {
     if (text.startsWith(NOTIFY_TAG)) return; // 우리가 보낸 알림 메일은 입금 메일이 아니다
@@ -1136,6 +1149,14 @@ export function createServer(opts = {}) {
       }
       // ── 관리자 ──
       if (p.startsWith('/api/admin/')) return handleAdmin(req, res, p, url);
+      if (p.startsWith('/api/approve/') && req.method === 'POST') {
+        const body = await readBody(req, 1024);
+        const o = approveOrder(body);
+        if (!o) return json(res, 403, { error: '링크가 맞지 않거나 7일이 지났어. 관리자 키로 들어가 줘' });
+        if (p === '/api/approve/grant' && !grantBank(o, 'admin')) return json(res, 409, { error: o.status === 'paid' ? '이미 지급했어' : '지급할 수 없는 신청이야', order: approveView(o) });
+        if (p === '/api/approve/cancel' && o.status !== 'paid') { o.status = 'canceled'; store.saveOrder(o); store.persist(); }
+        return json(res, 200, { order: approveView(o) });
+      }
       if (p === '/api/workboard-metrics/v1') {
         if (req.method !== 'GET') return json(res, 405, { error: 'method' });
         const auth = metricsOk(req);

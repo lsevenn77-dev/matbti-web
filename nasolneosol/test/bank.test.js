@@ -80,10 +80,20 @@ test('운영자 알림 메일: 신청·지급 때 보내고, 우리 알림은 �
   assert.ok(sent[0].subject.startsWith(NOTIFY_TAG));
   assert.match(sent[0].subject, /입금 확인 요청/);
   assert.ok(sent[0].text.includes(o.depositor) && sent[0].text.includes('https://nasol.test/admin.html'));
-  assert.ok(sent[0].text.includes(`https://nasol.test/approve.html#o=${encodeURIComponent(o.orderId)}`));
+  assert.ok(sent[0].text.includes(`https://nasol.test/approve.html#o=${encodeURIComponent(o.orderId)}&t=`));
   assert.match(sent[0].messageId, /@notify\.nasolneosol>$/);
   await call('/api/bank/order', { product: 'premium30' }); // 같은 신청이면 다시 안 보낸다
-  await call('/api/admin/bank-grant', { orderId: o.orderId }, true);
+  // 메일 링크 토큰: 그 신청 하나만, 관리자 키 없이
+  const tok = sent[0].text.match(/#o=[^&\s]+&t=([\w-]+)/)[1];
+  assert.equal(sent[0].text.includes(key), false); // 관리자 키는 메일에 없다
+  const pub = async (path, body) => { const r = await fetch(host + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  assert.equal((await pub('/api/approve/view', { o: o.orderId, t: 'x'.repeat(tok.length) })).status, 403);
+  assert.equal((await pub('/api/approve/grant', { o: o.orderId })).status, 403);
+  const v = await pub('/api/approve/view', { o: o.orderId, t: tok });
+  assert.equal(v.status, 200);
+  assert.equal(v.body.order.depositor, o.depositor);
+  assert.equal((await pub('/api/approve/grant', { o: o.orderId, t: tok })).status, 200);
+  assert.equal((await pub('/api/approve/grant', { o: o.orderId, t: tok })).status, 409);
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(sent.length, 2);
   assert.match(sent[1].subject, /지급 완료.*관리자/);

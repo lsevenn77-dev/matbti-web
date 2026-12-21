@@ -49,10 +49,30 @@ $('#btn-login').addEventListener('click', async () => {
   load();
 });
 $('#key').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btn-login').click(); });
-$('#btn-logout').addEventListener('click', () => { clearKey(); showLogin(); });
+$('#btn-logout').addEventListener('click', () => { clearKey(); if (linkToken()) history.replaceState(null, '', location.pathname); $('#btn-logout').textContent = '이 폰에서 로그아웃'; showLogin(); });
 $('#btn-refresh').addEventListener('click', () => load());
 
-const focusId = () => new URLSearchParams(location.hash.slice(1)).get('o');
+const hashParam = (k) => new URLSearchParams(location.hash.slice(1)).get(k);
+const focusId = () => hashParam('o');
+const linkToken = () => hashParam('t');
+
+// 메일 링크로 들어오면 관리자 키 없이 그 신청 하나만 보인다
+async function loadLink() {
+  const r = await fetch('/api/approve/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ o: focusId(), t: linkToken() }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { showLogin(j.error || '링크가 맞지 않아'); return; }
+  $('#login').hidden = true;
+  $('#panel').hidden = false;
+  $('#btn-refresh').hidden = false;
+  const open = j.order.status === 'pending' || j.order.status === 'expired';
+  $('#count').hidden = !open;
+  $('#count').textContent = 1;
+  $('#pending').innerHTML = card(j.order, true);
+  $('#done').innerHTML = '<div class="empty">전체 목록은 관리자 키로 들어가면 보여</div>';
+  $('#mail-state').textContent = '📧 메일 링크로 들어왔어. 이 링크는 이 신청 하나만 지급·취소할 수 있어 (7일 유효).';
+  $('#btn-logout').textContent = '관리자 키로 전체 보기';
+}
+const linkMode = () => !!(focusId() && linkToken() && !getKey());
 
 function card(o, focus) {
   const who = o.user ? `@${esc(o.user.handle ?? o.user.id)} · ${G[o.user.gender] ?? ''} ${o.user.age ?? ''}` : '탈퇴 회원';
@@ -66,6 +86,7 @@ function card(o, focus) {
 }
 
 async function load() {
+  if (linkMode()) return loadLink();
   if (!getKey()) return showLogin();
   let data;
   try { data = await api('/api/admin/bank-orders'); } catch (e) { if (!$('#login').hidden) return; toast(e.message); return; }
@@ -102,9 +123,15 @@ document.addEventListener('click', async (e) => {
   if (!confirm(grant ? `통장에 '${code}' 이름으로 ${amt} 들어온 거 확인했어?\n누르면 바로 자유이용팩 30일이 지급돼.` : `'${code}' 신청을 취소할까?`)) return;
   el.disabled = true;
   try {
-    await api(grant ? '/api/admin/bank-grant' : '/api/admin/bank-cancel', { orderId: id });
+    if (linkMode()) {
+      const r = await fetch(grant ? '/api/approve/grant' : '/api/approve/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ o: id, t: linkToken() }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || '실패했어');
+    } else {
+      await api(grant ? '/api/admin/bank-grant' : '/api/admin/bank-cancel', { orderId: id });
+    }
     toast(grant ? `✅ ${code} 지급 완료` : '취소했어');
-    if (focusId() === id) history.replaceState(null, '', location.pathname);
+    if (focusId() === id && !linkMode()) history.replaceState(null, '', location.pathname);
   } catch (err) {
     toast(err.message);
   }
