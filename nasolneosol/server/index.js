@@ -226,7 +226,10 @@ export function createServer(opts = {}) {
   // ── 대기열 ──────────────────────────────────────────
   /** 대기열 + 최신 프로필 (나이 조건 매칭용) */
   function queueEntries() {
-    return queue.map((q) => ({ ...q, profile: store.get(q.userId)?.profile ?? { age: 0, gender: q.gender } }));
+    return queue.map((q) => {
+      const profile = store.get(q.userId)?.profile ?? { age: 0, gender: q.gender };
+      return { ...q, profile: q.anyAge ? { ...profile, ageUp: undefined, ageDown: undefined } : profile };
+    });
   }
 
   function queueStatus(userId) {
@@ -308,6 +311,10 @@ export function createServer(opts = {}) {
     broadcastQueue();
   }
 
+  /** 방에 못 들어가고 남은 봇(시험용)을 대기열에서 뺀다. 남겨 두면 다음에 오는 사람이 봇 방에 들어가 버린다 */
+  function dropWaitingBots() {
+    for (let i = queue.length - 1; i >= 0; i--) if (store.get(queue[i].userId)?.isBot) queue.splice(i, 1);
+  }
   function leaveQueue(userId) {
     // 동반 입장 일행은 함께 빠진다
     const entry = queue.find((q) => q.userId === userId);
@@ -1743,33 +1750,30 @@ export function createServer(opts = {}) {
       }
       if (p === '/api/dev/fill-bots' && req.method === 'POST') {
         if (!botFill) return json(res, 404, { error: 'not found' });
-        // 대기 중인 사람들의 나이 조건에 모두 맞는 나이로 봇을 만든다 (봇은 나이 조건 없음)
         if (managed) return json(res, 403, { error: '관리 서버에서는 봇 채우기 제한' });
-        const humans = queueEntries().filter((q) => !store.get(q.userId)?.isBot);
-        let lo = config.minAge;
-        let hi = 80;
-        for (const h of humans) {
-          const pf = h.profile;
-          lo = Math.max(lo, pf.age - (Number.isInteger(pf.ageDown) ? pf.ageDown : 99));
-          hi = Math.min(hi, pf.age + (Number.isInteger(pf.ageUp) ? pf.ageUp : 99));
-        }
+        dropWaitingBots();
         // 사람 대기자가 고른 모드에 맞춰 채운다 (여러 모드면 먼저 온 사람 기준)
-        const mode = modeOf(humans[0]?.mode);
+        const mode = modeOf(queue[0]?.mode);
+        const humans = queue.filter((q) => modeOf(q.mode) === mode);
+        // 시험용이므로 기다리는 사람들끼리 나이 조건이 안 맞아도 한 방에서 시작한다 (회원 프로필은 그대로)
+        for (const q of humans) q.anyAge = true;
         const g = { male: 0, female: 0 };
-        for (const q of queue) if (modeOf(q.mode) === mode) g[q.gender]++;
+        for (const q of humans) g[q.gender]++;
         for (const gender of ['male', 'female']) {
           for (let i = g[gender]; i < modeCfg[mode].slots[gender]; i++) {
             const n = ++botSeq;
             const prof = botProfile(gender, n);
-            if (lo <= hi) prof.age = lo + Math.floor(Math.random() * (hi - lo + 1));
             prof.photoUrl = store.savePhoto(botPhotoSvg(prof.botLabel, n), 'image/svg+xml');
             const bot = store.createUser(prof, { isBot: true });
             queue.push({ userId: bot.id, mode, gender, at: Date.now() });
           }
         }
         tryFormRoom();
+        const started = humans.some((q) => !queue.includes(q));
+        for (const q of humans) delete q.anyAge;
+        dropWaitingBots();
         broadcastQueue();
-        return json(res, 200, { ok: true });
+        return json(res, 200, { ok: true, started });
       }
       if (p.startsWith('/photos/')) {
         const ph = store.getPhoto(p.slice(8));

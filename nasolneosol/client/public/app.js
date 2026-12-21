@@ -857,7 +857,9 @@ function parkJump() {
 $('#btn-park-bots').addEventListener('click', async (e) => {
   e.currentTarget.blur();
   const r = await fetch('/api/dev/fill-bots', { method: 'POST' }).catch(() => null);
-  if (!r?.ok) toast((await r?.json().catch(() => null))?.error || '봇 채우기 실패');
+  const j = await r?.json().catch(() => null);
+  if (!r?.ok) toast(j?.error || '봇 채우기 실패');
+  else if (!j?.started) toast('시작하지 못했어. 기다리는 사람의 남은 입장 횟수를 확인해 줘.');
 });
 $('#btn-park-cancel').addEventListener('click', () => {
   if ($('#btn-queue').dataset.in) $('#btn-queue').click();
