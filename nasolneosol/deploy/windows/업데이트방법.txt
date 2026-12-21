@@ -8,3 +8,7 @@ PowerShell 에 직접 붙여 넣으려면 아래 한 줄:
 ssh -F NUL root@1.234.63.187 "curl -fsSL https://raw.githubusercontent.com/lsevenn77-dev/matbti-web/claude/modest-clarke-uuqbr9/nasolneosol/deploy/install.sh | bash"
 
 이번에 한 번 실행하면 그 뒤로는 서버가 2분마다 새 버전을 스스로 받아서 적용한다.
+
+[입금 메일 설정]
+nasol-mail-setup.bat 더블클릭 → 서버 root 비밀번호 → 지메일 앱 비밀번호 16자리 (lsevenn88@gmail.com)
+테스트 메일이 오면 끝.
