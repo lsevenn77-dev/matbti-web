@@ -622,6 +622,26 @@ export class ParkScene {
     }
     this.aimDist = dist;
     this.aim.visible = dist != null;
+    if (dist == null) this.aimPtr = null;
+  }
+
+  /** 마우스가 가리키는 바닥 쪽으로 몸을 돌린다 (물풍선 조준). ptr = 화면 좌표 { x, y }, 돌았으면 true */
+  faceToPointer(ptr) {
+    const meP = this.people.get(this.meId);
+    if (!ptr || !meP || this.knock || meP.dizzyT > 0) return false;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    this.ray ??= new THREE.Raycaster();
+    this.camera.updateMatrixWorld();
+    this.ray.setFromCamera(new THREE.Vector2(((ptr.x - r.left) / r.width) * 2 - 1, 1 - ((ptr.y - r.top) / r.height) * 2), this.camera);
+    const { origin: o, direction: d } = this.ray.ray;
+    // 하늘을 가리키면 바닥과 만나지 않으므로 그 방향의 먼 곳을 겨눈다
+    const k = d.y < -0.02 ? Math.min(200, -o.y / d.y) : 200;
+    const dx = o.x + d.x * k - this.me.x;
+    const dz = o.z + d.z * k - this.me.z;
+    if (Math.hypot(dx, dz) < 0.4) return false; // 내 발밑을 가리키면 보던 방향 그대로
+    this.me.face = Math.atan2(dx, dz);
+    return true;
   }
 
   /** 물풍선 던지기: 포물선으로 날아감 (ms 뒤 서버가 터뜨림) */
@@ -884,7 +904,12 @@ export class ParkScene {
     const dt = Math.min(0.05, this.clock.getDelta());
     const t = this.clock.elapsedTime;
     const moved = this.moveMe(this.input.x, this.input.z, dt);
-    if (moved) this.onMove?.(moved);
+    // 조준 중에는 걸으면서도 마우스 쪽을 본다. 제자리에서 돌아도 다른 사람에게 보이게 알린다
+    const turned = this.aimPtr && this.faceToPointer(this.aimPtr) && Math.abs(this.me.face - (this.sentFace ?? 0)) > 0.05;
+    if (moved || turned) {
+      this.sentFace = this.me.face;
+      this.onMove?.(this.me);
+    }
     if (this.sentBase !== (this.me.base ?? 0)) {
       // 발판에 올라서거나 내려오면 멈춰 있어도 바로 알린다
       this.sentBase = this.me.base ?? 0;

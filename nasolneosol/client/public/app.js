@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=57';
 import { AudioDirector } from './audio.js?v=30';
 import { VoiceClient } from './voice.js?v=4';
-import { ParkScene } from './park.js?v=20';
+import { ParkScene } from './park.js?v=21';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -641,11 +641,12 @@ function parkAttack() {
   parkAttackDown();
   parkAttackUp();
 }
-function parkAttackDown() {
+/** @param {boolean} byMouse  마우스로 조준할 수 있는 입력(화면 클릭·F키)인지. 공격 버튼(폰)은 보는 방향으로 던진다 */
+function parkAttackDown(byMouse = false) {
   if (!park.on || !park.scene?.meId || park.blocking) return;
   if (park.scene.myWeapon() === 'balloon') {
     if (park.charge) return;
-    park.charge = { at: performance.now() };
+    park.charge = { at: performance.now(), byMouse };
     $('#park-charge').hidden = false;
     return;
   }
@@ -655,6 +656,7 @@ function parkAttackDown() {
 function parkAttackUp() {
   if (!park.charge) return;
   const power = Math.min(1, (performance.now() - park.charge.at) / BALLOON_FULL_MS);
+  if (park.on && park.charge.byMouse) park.scene?.faceToPointer(park.mouse); // 짧게 눌러도 마우스 쪽으로
   park.charge = null;
   $('#park-charge').hidden = true;
   park.scene?.setAim(null);
@@ -686,8 +688,15 @@ $('#btn-park-pick').addEventListener('pointerdown', (e) => {
 });
 // PC: 공원 화면을 클릭하면 공격
 $('#park-canvas').addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'mouse' && e.button === 0) parkAttackDown();
+  if (e.pointerType === 'mouse' && e.button === 0) {
+    park.mouse = { x: e.clientX, y: e.clientY };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} // 버튼 위에서 손을 떼도 던져지게
+    parkAttackDown(true);
+  }
   if (e.pointerType === 'mouse' && e.button === 2) parkBlock(true); // 우클릭 = 막기
+});
+addEventListener('pointermove', (e) => {
+  if (park.on && e.pointerType === 'mouse') park.mouse = { x: e.clientX, y: e.clientY };
 });
 $('#park-canvas').addEventListener('pointerup', (e) => {
   if (e.pointerType === 'mouse' && e.button === 0) parkAttackUp();
@@ -769,7 +778,7 @@ $('#park-form').addEventListener('submit', (e) => {
     }
     if (e.code === 'KeyE' && !e.repeat) return parkPick();
     if (e.code === 'KeyF') {
-      if (!e.repeat) parkAttackDown();
+      if (!e.repeat) parkAttackDown(true);
       return;
     }
     if (e.code === 'KeyQ' && !e.repeat) {
@@ -832,6 +841,7 @@ $('#park-form').addEventListener('submit', (e) => {
         const pw = Math.min(1, (performance.now() - park.charge.at) / BALLOON_FULL_MS);
         $('#park-charge-fill').style.width = `${Math.round(pw * 100)}%`;
         park.scene.setAim(2 + pw * 12); // 서버와 같은 계산 (2m ~ 14m)
+        park.scene.aimPtr = park.charge.byMouse ? park.mouse : null;
         if (park.scene.myWeapon() !== 'balloon') parkAttackUp();
       }
       const hasShield = park.scene.hasShieldMe();
