@@ -53,8 +53,10 @@ $('#btn-logout').addEventListener('click', () => { clearKey(); if (linkToken()) 
 $('#btn-refresh').addEventListener('click', () => load());
 
 const hashParam = (k) => new URLSearchParams(location.hash.slice(1)).get(k);
-const focusId = () => hashParam('o');
-const linkToken = () => hashParam('t');
+// 메일 링크: #a=주문번호.토큰 (예전 형식 #o=..&t=.. 도 받는다)
+const linkPair = () => { const a = hashParam('a'); const i = a ? a.lastIndexOf('.') : -1; return i > 0 ? [a.slice(0, i), a.slice(i + 1)] : [hashParam('o'), hashParam('t')]; };
+const focusId = () => linkPair()[0];
+const linkToken = () => linkPair()[1];
 
 // 메일 링크로 들어오면 관리자 키 없이 그 신청 하나만 보인다
 async function loadLink() {
@@ -87,7 +89,7 @@ function card(o, focus) {
 
 async function load() {
   if (linkMode()) return loadLink();
-  if (!getKey()) return showLogin();
+  if (!getKey()) return showLogin(focusId() ? '이 메일은 업데이트 전에 온 거라 지급 링크가 없어. 손님이 신청하기를 다시 누르면 링크 든 메일이 새로 와. 아니면 관리자 키를 넣어 줘.' : '');
   let data;
   try { data = await api('/api/admin/bank-orders'); } catch (e) { if (!$('#login').hidden) return; toast(e.message); return; }
   $('#login').hidden = true;

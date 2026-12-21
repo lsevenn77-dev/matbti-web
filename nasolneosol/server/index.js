@@ -991,19 +991,24 @@ export function createServer(opts = {}) {
   const notifyMail = makeNotifier(opts.notifyMail ?? (opts.dataDir === null ? null : notifyMailConfig(env)), opts.notifyMailOptions);
   // 메일 링크용 지급 토큰: 그 신청 하나만 보고 지급·취소할 수 있다 (관리자 키는 메일에 넣지 않는다). 7일 유효
   const APPROVE_MS = 7 * 24 * 60 * 60 * 1000;
-  const approveToken = (o) => (adminKey.length >= 24 ? createHmac('sha256', adminKey).update(`approve:${o.orderId}:${o.createdAt}`).digest('base64url').slice(0, 32) : null);
+  const approveToken = (o) => (adminKey.length >= 24 ? createHmac('sha256', adminKey).update(`approve:${o.orderId}:${o.createdAt}`).digest('hex').slice(0, 32) : null);
   function approveOrder(body) {
     const o = store.orders.get(String(body?.o ?? ''));
-    const want = o && o.mode === 'bank' && Date.now() - o.createdAt < APPROVE_MS ? approveToken(o) : null;
+    if (!o || o.mode !== 'bank' || Date.now() - o.createdAt >= APPROVE_MS || adminKey.length < 24) return null;
+    const mac = createHmac('sha256', adminKey).update(`approve:${o.orderId}:${o.createdAt}`);
+    const raw = mac.digest();
     const given = Buffer.from(String(body?.t ?? ''));
-    if (!want || given.length !== want.length || !timingSafeEqual(given, Buffer.from(want))) return null;
-    return o;
+    // 지금 형식(hex) + 잠깐 쓰였던 예전 형식(base64url) 둘 다 받는다
+    const ok = [raw.toString('hex').slice(0, 32), raw.toString('base64url').slice(0, 32)].some((w) => given.length === w.length && timingSafeEqual(given, Buffer.from(w)));
+    return ok ? o : null;
   }
   const approveView = (o) => { const u = store.get(o.userId); return { ...bankView(o), paidBy: o.paidBy ?? null, user: u ? { id: u.id, handle: u.handle ?? null, gender: u.profile?.gender, age: u.profile?.age } : null }; };
   function mailBank(event, o) {
     const site = social.publicUrl || env.PUBLIC_URL || o.origin || '';
     const t = approveToken(o);
-    const approveUrl = `${site}/approve.html#o=${encodeURIComponent(o.orderId)}${t ? `&t=${t}` : ''}`;
+    // 메일 앱이 & 에서 링크를 자르지 않게 값 하나로 (#a=주문번호.토큰)
+    const approveUrl = t ? `${site}/approve.html#a=${encodeURIComponent(o.orderId)}.${t}` : `${site}/approve.html#o=${encodeURIComponent(o.orderId)}`;
+    if (event === 'requested') o.mailedAt = Date.now();
     notifyMail(bankMail(event, o, { handle: store.get(o.userId)?.handle, adminUrl: `${site}/admin.html`, approveUrl, account: BANK_ACCOUNT })).catch(() => {});
   }
   const stopBankMail = startBankMail(opts.dataDir === null ? null : bankMailConfig(env), async (text, id) => {
@@ -1554,6 +1559,12 @@ export function createServer(opts = {}) {
               origin: publicUrl(req) });
             store.persist();
             mailBank('requested', o);
+          } else if (!o.mailedAt) {
+            // 업데이트 전에 만든 신청이면 지급 링크가 든 메일을 이번에 보낸다
+            o.origin ??= publicUrl(req);
+            mailBank('requested', o);
+            store.saveOrder(o);
+            store.persist();
           }
           return json(res, 200, { order: bankView(o) });
         }
