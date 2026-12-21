@@ -67,6 +67,8 @@ export function createServer(opts = {}) {
   const voice = new MockVoiceAdapter({ log: env.VOICE_LOG === '1' });
   // 실제 음성 (키가 있을 때만). 권한 계산은 그대로 room.voicePerms(), 실제 송수신은 Cloudflare Realtime SFU
   const sfu = loadSfuConfig({ ...env, REALTIME_SFU_KEY_FILE: env.REALTIME_SFU_KEY_FILE ?? (devTools ? path.join(os.homedir(), '.nasol', 'realtime_sfu.txt') : undefined) });
+  // 지금 배포된 화면 버전 (index.html 이 부르는 app.js?v=…). 예전 화면이 켜진 채로 게임에 들어오면 음성이 안 맞아 끊긴다
+  const clientBuild = /app\.js\?v=([\w.-]+)/.exec(fs.readFileSync(path.join(ROOT, 'client', 'public', 'index.html'), 'utf8'))?.[1] ?? null;
   const rtVoice = sfu && opts.voice !== 'mock' ? new RealtimeVoice({ ...sfu, send: (uid, msg, vid) => send(uid, msg, vid), current: (uid) => [...(sockets.get(uid) ?? [])].at(-1)?.vid, fetcher: opts.sfuFetch ?? fetch }) : null;
   /** 지금 이 사용자의 음성 권한 { roomId, pid, publish, subscribe } */
   function voicePermFor(userId) {
@@ -1833,11 +1835,12 @@ export function createServer(opts = {}) {
           user = null;
           return ws.close(4005, `banned ${u0.id.slice(0, 4)}`);
         }
+        ws.outdated = !!clientBuild && /Mozilla/.test(wsUa) && msg.build !== clientBuild; // 브라우저 화면만 본다
         ws.vid = typeof msg.vid === 'string' && msg.vid ? msg.vid.slice(0, 64) : crypto.randomUUID(); // 어느 화면인지 (음성은 한 화면만 쓴다)
         if (!sockets.has(user.id)) sockets.set(user.id, new Set());
         sockets.get(user.id).add(ws);
         if (!user.isBot) metrics.recordMember(user.id, wsUa);
-        ws.send(JSON.stringify({ t: 'welcome', me: meResponse(user) }));
+        ws.send(JSON.stringify({ t: 'welcome', me: meResponse(user), ...(ws.outdated ? { update: clientBuild } : {}) }));
         clearTimeout(partyGrace.get(user.id));
         partyGrace.delete(user.id);
         sendParty(user.id);
@@ -1856,6 +1859,7 @@ export function createServer(opts = {}) {
         }
         return;
       }
+      if (msg.t === 'queue.join' && ws.outdated) return ws.send(JSON.stringify({ t: 'queueError', error: '새 버전이 나왔어. 페이지를 새로고침한 뒤 다시 들어와 줘', update: clientBuild }));
       if (msg.t === 'queue.join') return joinQueue(user, msg.serverId, msg.mode);
       if (msg.t === 'queue.leave') return leaveQueue(user.id);
       if (msg.t === 'park.sync') return park.sync(user.id);

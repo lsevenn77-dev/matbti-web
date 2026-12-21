@@ -1,7 +1,7 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=59';
 import { AudioDirector } from './audio.js?v=30';
-import { VoiceClient } from './voice.js?v=6';
+import { VoiceClient } from './voice.js?v=7';
 import { ParkScene } from './park.js?v=22';
 
 const $ = (s) => document.querySelector(s);
@@ -54,6 +54,7 @@ const serverNow = () => Date.now() + st.clockOffset;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const lobbyTabId = globalThis.crypto?.randomUUID?.();
+const APP_BUILD = new URL(import.meta.url).searchParams.get('v'); // 이 화면의 버전 (index.html 의 app.js?v=…)
 const pageId = lobbyTabId ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`; // 이 화면(탭) 표시. 음성은 한 화면만 쓴다
 let presenceTimer;
 let presenceVisible=false;
@@ -2614,7 +2615,7 @@ function connect() {
   st.ws = ws;
   ws.onopen = () => {
     st.reconnectDelay = 500;
-    ws.send(JSON.stringify({ t: 'hello', token: st.token, vid: pageId }));
+    ws.send(JSON.stringify({ t: 'hello', token: st.token, vid: pageId, build: APP_BUILD }));
     ping();
     $('#conn').hidden = true;
   };
@@ -2654,6 +2655,21 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// 서버에 새 버전이 올라갔는데 이 화면은 예전 것이다: 게임·가입 중이 아니면 바로 새로고침한다 (같은 버전으로는 한 번만)
+function updateApp(build) {
+  if ((st.view && st.view.phase !== 'ended') || !$('#screen-signup').hidden) {
+    if (st.view) $('#update-bar').hidden = false;
+    return;
+  }
+  try {
+    if (sessionStorage.getItem('nsns_build') === build) return;
+    sessionStorage.setItem('nsns_build', build);
+  } catch {
+    return; // 저장이 안 되면 끝없이 새로고침할 수 있다
+  }
+  location.reload();
+}
+
 function onMessage(m) {
   if (m.t === 'pong') {
     const rtt = Date.now() - m.c;
@@ -2667,12 +2683,14 @@ function onMessage(m) {
     toastLobby('✅ 입금이 확인됐어! 한달 자유이용팩이 시작됐어.');
   } else if (m.t === 'welcome') {
     st.me = m.me;
+    if (m.update) updateApp(m.update);
     if (st.view) voice.resync(); // 게임 중 연결이 끊겼다 돌아옴
     renderAdultGate();
   } else if (m.t === 'roomUnavailable') {
     showLobby();
     toastLobby(m.error);
   } else if (m.t === 'queueError') {
+    if (m.update) updateApp(m.update);
     $('#queue-msg').textContent = m.error;
     toastLobby(m.error);
     if (m.noEntry && m.adLeft) $('#btn-ad')?.classList.add('pulse');
@@ -3388,6 +3406,8 @@ function renderIntro(stage) {
   return `<div class="box"><p>${esc(name(it.speakerId))}의 소개를 듣는 중. 소개가 끝나면 ${mins(v.settings.qnaSec ?? 60)} 질문 시간이 있어.</p></div>`;
 }
 
+const LOW_SCREEN = matchMedia('(orientation: landscape) and (max-height: 560px)'); // 폰 가로
+LOW_SCREEN.addEventListener?.('change', () => st.view?.phase === 'randomAssign' && st.view.ladder && renderPanel());
 // ───────────── 3차 데이트 사다리타기 ─────────────
 function ladderPath(L, col) {
   const pts = [[col, -1]];
@@ -3405,14 +3425,17 @@ function renderLadder() {
   const v = st.view;
   const L = v.ladder;
   const male = v.me.gender === 'male';
-  const W = 48;
-  const X = (c) => 24 + c * W;
-  const Y = (r) => (r < 0 ? 26 : r >= L.rows ? 174 : 34 + (r + 0.5) * (132 / L.rows));
-  const w = 48 + (L.cols - 1) * W;
+  // 폭은 늘 288, 높이는 폰 가로에서 낮게 → 3:3(세 줄)이 세로로 길어져 잘리지 않게
+  const w = 288;
+  const H = LOW_SCREEN.matches ? 118 : 200;
+  const W = w / L.cols;
+  const X = (c) => W * (c + 0.5);
+  const Y = (r) => (r < 0 ? 26 : r >= L.rows ? H - 26 : 34 + (r + 0.5) * ((H - 68) / L.rows));
+  const sw = Math.min(W - 4, 76); // 칸 폭
   const mySide = male ? L.top : L.bottom;
   const mySlot = Object.keys(mySide).find((k) => mySide[k] === v.me.id);
   let svg = '';
-  for (let c = 0; c < L.cols; c++) svg += `<line x1="${X(c)}" y1="26" x2="${X(c)}" y2="174" class="lv"/>`;
+  for (let c = 0; c < L.cols; c++) svg += `<line x1="${X(c)}" y1="26" x2="${X(c)}" y2="${H - 26}" class="lv"/>`;
   let myPath = '';
   let partner = null;
   if (L.revealed && L.rungs) {
@@ -3435,17 +3458,17 @@ function renderLadder() {
       const mine = id === v.me.id;
       const can = isMine && !L.revealed && (!id || mine);
       out += `<g class="lslot${mine ? ' mine' : ''}${id && !mine ? ' taken' : ''}${can ? ' can' : ''}" ${can ? `data-slot="${c}"` : ''}>
-        <rect x="${X(c) - 22}" y="${y - 11}" width="44" height="22" rx="11"/><text x="${X(c)}" y="${y + 4}">${label(id, c, mine)}</text></g>`;
+        ${can ? `<rect class="hit" x="${X(c) - W / 2}" y="${y < H / 2 ? 0 : H / 2}" width="${W}" height="${H / 2}"/>` : ''}<rect x="${X(c) - sw / 2}" y="${y - 11}" width="${sw}" height="22" rx="11"/><text x="${X(c)}" y="${y + 4}">${label(id, c, mine)}</text></g>`;
     }
     return out;
   };
-  svg += myPath + slots(L.top, 12, male) + slots(L.bottom, 188, !male);
+  svg += myPath + slots(L.top, 12, male) + slots(L.bottom, H - 12, !male);
   const left = Math.max(0, Math.ceil((L.revealAt - serverNow()) / 1000));
   const head = L.revealed
     ? partner ? `🎉 4차 데이트 상대: <b>${esc(name(partner))}</b>` : '결과 공개!'
-    : `🪜 ${male ? '위쪽 출발점' : '아래쪽 도착점'}을 골라 줘 · 모두 고르거나 시간이 되면 공개`;
+    : `🪜 ${male ? '위쪽 출발점' : '아래쪽 도착점'}을 골라 줘`;
   return `<div class="box ladder"><h3>${head}</h3>
-    <svg viewBox="0 0 ${w} 200" class="ladder-svg" role="img" aria-label="사다리타기">${svg}</svg>
+    <svg viewBox="0 0 ${w} ${H}" class="ladder-svg" role="img" aria-label="사다리타기">${svg}</svg>
     <p class="muted small">${L.revealed ? '가로줄은 공개 순간 처음 보여. 서로 고른 칸이 짝을 정했어.' : `${mySlot != null ? `${Number(mySlot) + 1}번 칸 선택됨 · 바꿀 수 있어` : '아직 안 골랐어 · 안 고르면 남은 칸에 자동 배정'}${left ? ` · 공개까지 약 ${left}초` : ''}`}</p></div>`;
 }
 

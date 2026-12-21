@@ -178,3 +178,19 @@ test('송출을 끝냈다 다시 하면 새 연결을 쓰고, 들을 사람이 �
   assert.notEqual(v.tx, tx);
   assert.notEqual(v.rx, rx);
 });
+
+test('말하기가 실패하면 다음 상태를 기다리지 않고 저절로 다시 연결한다', async () => {
+  const b = fakeBrowser();
+  b.allow = true;
+  const { v, sent } = client();
+  v.hold = true;
+  v.update(PUB);
+  await flush();
+  v.hold = false;
+  v.onMessage({ op: 'error', reason: 'sfu' });
+  await flush();
+  await flush();
+  assert.deepEqual(sent, ['publish', 'reset', 'publish']);
+  assert.equal(v.publishing, true);
+  assert.equal(v.error, null);
+});

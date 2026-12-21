@@ -290,17 +290,22 @@ ol.rank { margin: 6px 0 0; padding-left: 22px; font-size: 13px; }
 
 /* 사다리타기 */
 .ladder-svg { width: 100%; height: auto; display: block; margin-top: 4px; }
+.ladder-svg .lslot .hit { fill: transparent; stroke: none; }
 .ladder-svg .lv { stroke: #b99a7a; stroke-width: 3; stroke-linecap: round; }
 .ladder-svg .lh { stroke: #b99a7a; stroke-width: 3; stroke-linecap: round; animation: lh-in .4s ease-out both; }
 .ladder-svg .lpath { fill: none; stroke: #e98a5d; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1200; stroke-dashoffset: 1200; animation: lpath 3s .5s ease-in-out forwards; }
 .ladder-svg .lslot rect { fill: #fff; stroke: var(--line); stroke-width: 1.5; }
 .ladder-svg .lslot text { font-size: 10px; text-anchor: middle; fill: var(--ink); font-weight: 700; }
 .ladder-svg .lslot.can { cursor: pointer; }
-.ladder-svg .lslot.can rect { stroke: #e98a5d; }
+.ladder-svg .lslot.can rect:not(.hit) { stroke: #e98a5d; }
 .ladder-svg .lslot.taken rect { fill: #efe6da; }
 .ladder-svg .lslot.taken text { fill: var(--muted); font-weight: 500; }
-.ladder-svg .lslot.mine rect { fill: #e98a5d; stroke: #c86f45; }
+.ladder-svg .lslot.mine rect:not(.hit) { fill: #e98a5d; stroke: #c86f45; }
 .ladder-svg .lslot.mine text { fill: #fff; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .ladder-svg { margin-top: 2px; max-height: calc(100vh - 168px); max-height: calc(100dvh - 168px); }
+  .ladder .small { font-size: 11px; }
+}
 @keyframes lpath { to { stroke-dashoffset: 0; } }
 @keyframes lh-in { from { opacity: 0; } to { opacity: 1; } }
 

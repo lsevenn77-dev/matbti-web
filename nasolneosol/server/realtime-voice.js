@@ -189,6 +189,7 @@ export class RealtimeVoice {
         mine.resetTimer.unref?.();
         return;
       }
+      if (perm) this.log.warn?.(`[voice] ${perm.roomId}:${perm.pid} 다시 연결 (${String(msg.why ?? '').replace(/[^\w가-힣 .:_-]/g, '').slice(0, 60)})`);
       const fresh = this.takeOver(userId, perm, sock);
       this.send(userId, { t: 'voice', op: 'ready' }, sock);
       if (!fresh) return;

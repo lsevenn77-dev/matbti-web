@@ -59,3 +59,32 @@ test('봇 채우기: 시작하지 못하면 알려 주고, 사람이 모두 나�
     assert.deepEqual([t.queue(ws).total.male, t.queue(ws).total.female], [0, 0]);
   } finally { t.close(); }
 });
+
+test('예전 버전 화면(브라우저)은 게임에 들어가지 못하고 새로고침하라고 알려 준다', async () => {
+  const t = await setup();
+  try {
+    const u = t.mk('male', 30, 5, 5);
+    const port = t.app.server.address().port;
+    const build = /app\.js\?v=([\w.-]+)/.exec(await (await fetch(`http://127.0.0.1:${port}/`)).text())[1];
+    const join = (b) => new Promise((res) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { 'user-agent': 'Mozilla/5.0 test' } });
+      const got = [];
+      ws.on('message', (d) => got.push(JSON.parse(d)));
+      ws.on('open', async () => {
+        ws.send(JSON.stringify({ t: 'hello', token: u.token, build: b }));
+        await wait();
+        ws.send(JSON.stringify({ t: 'queue.join', mode: 'mini' }));
+        await wait();
+        ws.close();
+        await wait();
+        res(got);
+      });
+    });
+    const old = await join(undefined);
+    assert.equal(old.find((m) => m.t === 'welcome').update, build);
+    assert.match(old.find((m) => m.t === 'queueError').error, /새로고침/);
+    const now = await join(build);
+    assert.equal(now.find((m) => m.t === 'welcome').update, undefined);
+    assert.ok(!now.some((m) => m.t === 'queueError'));
+  } finally { t.close(); }
+});

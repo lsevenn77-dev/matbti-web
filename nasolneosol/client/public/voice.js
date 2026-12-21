@@ -71,6 +71,7 @@ export class VoiceClient {
       console.warn('[voice]', e);
       this.error = String(e?.message ?? e);
       this.onChange();
+      if (!e?.closed) this.recover(`말하기 ${this.error}`);
     });
     return this.queue;
   }
@@ -179,7 +180,7 @@ export class VoiceClient {
     // 다른 화면이 음성을 쓰는 중이면 마이크가 될 때만 가져온다 (마이크 없는 PC 가 폰의 음성을 뺏지 않게)
     if (this.enabled && (this.elsewhere ? !this.micDenied : this.error || [this.tx, this.rx].some((p) => ['failed', 'closed'].includes(p?.connectionState)))) {
       this.rebuilds = [];
-      await this.rebuild();
+      await this.rebuild('버튼');
     }
     this.retrying = false;
     this.onChange();
@@ -188,8 +189,9 @@ export class VoiceClient {
   }
 
   /** 연결을 버리고 새로 만든다. 서버가 ready 를 보내면 권한대로 다시 송출하고, 듣기는 서버가 다시 보내 준다 */
-  async rebuild() {
+  async rebuild(why) {
     const gen = ++this.gen;
+    clearTimeout(this.slowTimer);
     this.waitReady = true;
     const q = this.queue;
     this.closePc();
@@ -199,32 +201,35 @@ export class VoiceClient {
     this.starting = false;
     this.error = null;
     this.elsewhere = false;
-    this.send({ op: 'reset' });
+    this.send({ op: 'reset', why });
   }
 
-  /** 연결이 끊기면 저절로 다시 만든다 (1분에 3번까지. 그래도 안 되면 '다시 연결' 버튼) */
-  recover() {
+  /** 연결이 끊기면 저절로 다시 만든다 (1분에 3번까지. 그래도 안 되면 '다시 연결' 버튼을 보여 주고 20초마다 다시 해 본다) */
+  recover(why = '') {
     if (this.waitReady || this.elsewhere) return;
     const now = Date.now();
     this.rebuilds = this.rebuilds.filter((t) => now - t < 60_000);
     if (this.rebuilds.length >= 3) {
       this.error = '음성 연결이 끊겼어';
       this.onChange();
+      clearTimeout(this.slowTimer);
+      this.slowTimer = setTimeout(() => this.error && this.enabled && (this.perm?.publish || this.perm?.subscribe?.length) && this.recover(why), 20_000);
+      this.slowTimer?.unref?.();
       return;
     }
     this.rebuilds.push(now);
-    this.rebuild();
+    this.rebuild(why);
   }
 
   /** 게임 서버와 다시 이어졌을 때: 서버는 음성을 이미 정리했으므로 새로 만든다 */
   resync() {
-    if (this.enabled && (this.tx || this.rx || this.waitReady)) this.rebuild();
+    if (this.enabled && (this.tx || this.rx || this.waitReady)) this.rebuild('서버 재접속');
   }
 
   newPc() {
     const pc = new RTCPeerConnection({ iceServers: ICE, bundlePolicy: 'max-bundle' });
     pc.onconnectionstatechange = () => {
-      if ((pc === this.tx || pc === this.rx) && pc.connectionState === 'failed') this.recover();
+      if ((pc === this.tx || pc === this.rx) && pc.connectionState === 'failed') this.recover(pc === this.tx ? '말하기 연결 끊김' : '듣기 연결 끊김');
     };
     return pc;
   }
@@ -363,7 +368,7 @@ export class VoiceClient {
     } else if (m.op === 'offer') {
       this.rxQueue = this.rxQueue.then(() => this.answerOffer(m.sdp, m.rx)).catch((e) => {
         console.warn('[voice] 듣기', e);
-        this.recover();
+        this.recover(`듣기 ${e?.message ?? e}`);
       });
     } else if (m.op === 'map') {
       this.midToPid = m.tracks ?? {};
@@ -374,11 +379,14 @@ export class VoiceClient {
     } else if (m.op === 'stop') {
       if (m.n === this.pubN) this.run(() => this.stopPublish(false));
     } else if (m.op === 'error' && m.reason === 'lost') {
-      this.recover();
+      this.recover('서버 세션 끊김');
     } else if (m.op === 'error') {
-      this.pendingAnswer?.reject(new Error(m.reason === 'not-allowed' ? '송출 권한 없음' : '음성 서버 연결 문제'));
+      const denied = m.reason === 'not-allowed'; // 단계가 막 바뀌어 권한이 없어진 것: 다음 상태를 기다린다
+      const e = Object.assign(new Error(denied ? '송출 권한 없음' : '음성 서버 연결 문제'), { closed: denied });
+      this.error = denied ? null : e.message;
+      if (this.pendingAnswer) this.pendingAnswer.reject(e);
+      else if (!denied) this.recover(e.message);
       this.pendingAnswer = null;
-      this.error = m.reason === 'not-allowed' ? null : '음성 서버 연결 문제';
       this.onChange();
     }
   }
@@ -433,7 +441,7 @@ export class VoiceClient {
 
   /** 연결(PeerConnection)과 마이크를 모두 닫는다 */
   closePc() {
-    this.pendingAnswer?.reject(new Error('연결 종료'));
+    this.pendingAnswer?.reject(Object.assign(new Error('연결 종료'), { closed: true }));
     this.pendingAnswer = null;
     this.mic?.stop();
     this.mic = null;
@@ -446,6 +454,7 @@ export class VoiceClient {
   /** 게임 화면을 떠날 때 */
   reset() {
     this.gen++;
+    clearTimeout(this.slowTimer);
     this.closePc();
     this.elsewhere = false;
     this.waitReady = false;
