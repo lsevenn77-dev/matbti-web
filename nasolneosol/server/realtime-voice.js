@@ -11,6 +11,7 @@
 //   → publish {sdp, mid}   마이크 송출 시작 (offer)
 //   → answer  {sdp}        서버가 보낸 offer 에 대한 answer
 //   → unpublish            마이크를 껐다 (송출 트랙 닫기)
+//   → reset                연결이 망가져 새로 시작 ('다시 연결' 버튼). 세션을 버리고 지금 권한대로 다시 구독
 //   ← answer  {sdp}        publish 에 대한 answer
 //   ← offer   {sdp}        구독 변경 offer (브라우저가 answer 로 응답)
 //   ← map     {tracks: {mid: pid}}  지금 듣는 트랙 → 참가자
@@ -95,6 +96,7 @@ export class RealtimeVoice {
   run(u, fn) {
     u.queue = u.queue.then(fn).catch((e) => {
       this.log.warn?.(`[voice] ${u.roomId}:${u.pid} ${e.message}`);
+      if (this.users.get(u.userId) !== u) return; // 이미 버린 연결의 실패는 새 연결에 알리지 않는다
       this.send(u.userId, { t: 'voice', op: 'error', reason: 'sfu' });
     });
     return u.queue;
@@ -132,6 +134,17 @@ export class RealtimeVoice {
     if (msg.op === 'answer') {
       // 기다리던 answer (큐 밖에서 바로 전달해야 막히지 않는다)
       this.users.get(userId)?.waiting?.(String(msg.sdp ?? ''));
+      return;
+    }
+    if (msg.op === 'reset') {
+      const old = this.users.get(userId);
+      const at = Date.now();
+      if (old && at - (old.resetAt ?? 0) < 2000) return; // 연타 방지
+      this.drop(userId);
+      const fresh = this.state(userId, perm);
+      if (!fresh) return;
+      fresh.resetAt = at;
+      this.sync(userId, perm);
       return;
     }
     const u = this.state(userId, perm);

@@ -134,3 +134,24 @@ test('구독이 실패하면(송출자 연결 전) 잠시 뒤 다시 시도', as
   assert.equal(rv.users.get('u2').subs.has('p1'), true);
   rv.dropRoom('R');
 });
+
+test('다시 연결(reset): 예전 세션을 버리고 새 세션으로 지금 들어야 할 사람을 다시 구독한다', async () => {
+  const { rv, out, calls, idle } = setup();
+  rv.handle('u1', { op: 'publish', sdp: 'X', mid: '0' }, perm('p1', true, ['p2']));
+  rv.handle('u2', { op: 'publish', sdp: 'Y', mid: '0' }, perm('p2', true, ['p1']));
+  await idle();
+  const old = rv.users.get('u1').session;
+  rv.handle('u1', { op: 'reset' }, perm('p1', true, ['p2']));
+  await idle();
+  const now = rv.users.get('u1');
+  assert.ok(now.session && now.session !== old);
+  assert.ok(calls.some((c) => c.path === `/sessions/${old}/tracks/close`)); // 예전 트랙은 닫음
+  assert.deepEqual([...now.subs.keys()], ['p2']); // 듣기 복구
+  rv.handle('u1', { op: 'publish', sdp: 'Z', mid: '0' }, perm('p1', true, ['p2']));
+  await idle();
+  assert.equal(out.filter((o) => o.uid === 'u1' && o.op === 'answer').length, 2); // 송출도 다시 됨
+  assert.equal([...rv.users.get('u2').subs.values()][0].session, now.session); // 상대도 새 세션을 듣는다
+  rv.handle('u1', { op: 'reset' }, perm('p1', true, ['p2'])); // 연타는 무시
+  await idle();
+  assert.equal(rv.users.get('u1').session, now.session);
+});

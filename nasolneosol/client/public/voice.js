@@ -43,6 +43,8 @@ export class VoiceClient {
     this.starting = false;
     this.muted = false;
     this.micDenied = false;
+    this.micError = null; // 마이크를 못 켠 까닭 (NotAllowedError · NotFoundError · NotReadableError …)
+    this.retrying = false;
     this.error = null;
     this.queue = Promise.resolve();
     this.pendingAnswer = null;
@@ -68,6 +70,7 @@ export class VoiceClient {
 
   /** 서버 상태가 올 때마다: 송출 권한에 맞춰 마이크를 켜고 끈다 */
   update(voice) {
+    this.perm = voice;
     if (!this.enabled) return;
     const canPublish = !!voice?.publish;
     if (canPublish && !this.publishing && !this.starting && !this.micDenied) {
@@ -121,17 +124,64 @@ export class VoiceClient {
   askPermission() {
     if (!this.enabled || this.asked) return;
     this.asked = true;
+    this.watchPermission();
     return this.run(async () => {
       if ((await this.permissionState()) === 'granted') return; // 대기실에서 이미 허용함
       try {
         const s = await navigator.mediaDevices.getUserMedia({ audio: true });
         for (const t of s.getTracks()) t.stop();
         this.micDenied = false;
-      } catch {
+      } catch (e) {
         this.micDenied = true;
+        this.micError = e?.name ?? null;
       }
       this.onChange();
     });
+  }
+
+  /** 막혀 있던 마이크를 브라우저 설정에서 허용하면 버튼을 안 눌러도 바로 다시 연결한다 */
+  async watchPermission() {
+    if (this.watching) return;
+    this.watching = true;
+    try {
+      const p = await navigator.permissions.query({ name: 'microphone' });
+      p.onchange = () => {
+        if (p.state === 'granted' && this.enabled && this.micDenied) this.reconnect();
+      };
+    } catch { /* 권한 조회를 못 하는 브라우저 */ }
+  }
+
+  /**
+   * '다시 연결' 버튼: 마이크를 다시 요청하고(차단이 아니면 허용 창이 다시 뜬다), 음성 연결이 망가졌으면 새로 만든다.
+   * @returns {Promise<boolean>} 마이크를 쓸 수 있게 됐으면 true
+   */
+  async reconnect() {
+    if (this.retrying) return false;
+    this.retrying = true;
+    this.onChange();
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      for (const t of s.getTracks()) t.stop();
+      this.micDenied = false;
+      this.micError = null;
+      this.asked = true;
+    } catch (e) {
+      this.micDenied = true;
+      this.micError = e?.name ?? null;
+    }
+    if (this.enabled && (this.error || ['failed', 'closed'].includes(this.pc?.connectionState))) {
+      const q = this.queue;
+      this.closePc();
+      await Promise.race([q, new Promise((r) => setTimeout(r, 1000))]); // 하던 작업이 실패로 끝나길 기다린다
+      this.queue = Promise.resolve();
+      this.starting = false;
+      this.error = null;
+      this.send({ op: 'reset' });
+    }
+    this.retrying = false;
+    this.onChange();
+    this.update(this.perm);
+    return !this.micDenied;
   }
 
   ensurePc() {
@@ -170,7 +220,8 @@ export class VoiceClient {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
     } catch (e) {
-      this.micDenied = true; // 다시 묻지 않는다 (배지에서 안내)
+      this.micDenied = true; // 저절로 다시 묻지 않는다 (배지 옆 '다시 연결' 버튼)
+      this.micError = e?.name ?? null;
       this.onChange();
       return;
     }
@@ -309,22 +360,30 @@ export class VoiceClient {
     return s;
   }
 
-  /** 게임 화면을 떠날 때 */
-  reset() {
-    this.pendingAnswer?.reject(new Error('게임 종료'));
+  /** 연결(PeerConnection)과 마이크를 모두 닫는다 */
+  closePc() {
+    this.pendingAnswer?.reject(new Error('연결 종료'));
     this.pendingAnswer = null;
-    this.starting = false;
-    this.error = null;
     this.mic?.stop();
     this.mic = null;
+    this.myAnalyser = null;
     for (const mid of [...this.remote.keys()]) this.detach(mid);
     this.pc?.close();
     this.pc = null;
     this.tx = null;
     this.publishing = false;
-    this.micDenied = false;
-    this.asked = false;
     this.midToPid = {};
+  }
+
+  /** 게임 화면을 떠날 때 */
+  reset() {
+    this.closePc();
+    this.starting = false;
+    this.error = null;
+    this.micDenied = false;
+    this.micError = null;
+    this.asked = false;
+    this.perm = null;
     this.queue = Promise.resolve();
   }
 }

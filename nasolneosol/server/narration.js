@@ -43,7 +43,7 @@ export function narrate(room, event, data = {}) {
     const ph = data.phase;
     const cnt = room.participants?.size === 6 ? '여섯' : '열두'; // 3:3 미니 방은 6명
     if (ph === 'intro') out.push(pickOne(rng, [`오늘, ${cnt} 명의 솔로가 | **인연마을**에 모였다`, `설렘 반, 긴장 반… | ${cnt} 명의 솔로, **인연마을** 입성`]));
-    if (ph === 'firstVote') out.push(pickOne(rng, ['첫인상 선택… | 단 **1분**이면 충분하다?!', '첫인상, | 과연 **누구에게** 마음이 갔을까']));
+    if (ph === 'firstVote') out.push(pickOne(rng, ['첫인상 선택… | 단 **30초**면 충분하다?!', '첫인상, | 과연 **누구에게** 마음이 갔을까']));
     if (ph === 'date1' || ph === 'date2') {
       const groups = room.dates[ph] ?? [];
       const top = topOf(groups);

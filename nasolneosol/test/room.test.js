@@ -286,8 +286,8 @@ test('연락처 교환(켰을 때) — 양쪽 모두 동의해야만 공개', ()
   assert.ok(!JSON.stringify(room.viewFor(c)).includes('CONTACT'));
 });
 
-test('기본 설정 예상 시간 (데이트 4분 × 3 + 사다리 뒤 6분, 자기소개 1분+질문 1분)', () => {
-  assert.equal(Math.round(estimateMinutes(makeConfig())), 65); // + 연락처 교환 타임 3분
+test('기본 설정 예상 시간 (데이트 4분 × 4, 자기소개 1분 30초+질문 1분 30초)', () => {
+  assert.equal(Math.round(estimateMinutes(makeConfig())), 68); // + 연락처 교환 타임 3분
 });
 
 test('데이트 중 숙소에서 기다리는 사람은 돌아다닐 수 있고, 데이트 중인 사람은 못 움직인다', () => {
@@ -330,7 +330,7 @@ test('정상 속도 봇은 단계 시간을 사람처럼 쓰고(첫인상 투표
   while (room.phase !== 'firstVote') step();
   const start = room.now();
   while (room.phase === 'firstVote') step();
-  assert.ok(room.now() - start > 30_000, `첫인상 투표가 ${(room.now() - start) / 1000}초 만에 끝남`);
+  assert.ok(room.now() - start > 15_000, `첫인상 투표가 ${(room.now() - start) / 1000}초 만에 끝남`);
   let guard = 0;
   while (room.phase !== 'ended' && guard++ < 20_000) step();
   assert.equal(room.phase, 'ended');

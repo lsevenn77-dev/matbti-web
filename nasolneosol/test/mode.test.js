@@ -30,7 +30,8 @@ test('3:3 미니: 남녀 3명씩, 캐릭터는 성별 캐릭터(남 c01~c03, 여
   assert.deepEqual(ps.filter((p) => p.gender === 'female').map((p) => p.characterId), ['c07', 'c08', 'c09']);
   assert.deepEqual(ps.filter((p) => p.gender === 'female').map((p) => p.alias), ['이슬', '장미', '보라']);
   const full = makeConfig();
-  assert.equal(cfg.durations.introPerSpeaker + cfg.durations.introQnA, full.durations.introPerSpeaker + full.durations.introQnA + 60);
+  assert.equal(cfg.durations.introPerSpeaker + cfg.durations.introQnA, full.durations.introPerSpeaker + full.durations.introQnA);
+  assert.equal(cfg.durations.introPerSpeaker + cfg.durations.introQnA, 180);
   assert.equal(cfg.durations.date1, full.durations.date1); // 나머지 진행은 같다
   assert.ok(estimateMinutes(cfg) < estimateMinutes(full));
 });

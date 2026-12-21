@@ -960,7 +960,7 @@ export class Room {
         allowAbstain: this.cfg.firstVote.allowAbstain,
         contactExchange: this.cfg.contactExchange.enabled,
         mode: this.cfg.mode ?? 'full',
-        introSec: this.cfg.durations.introPerSpeaker, // 자기소개 1인 말하기 시간 (3:3 미니는 더 김)
+        introSec: this.cfg.durations.introPerSpeaker, // 자기소개 1인 말하기 시간
         qnaSec: this.cfg.durations.introQnA ?? 0,
       },
     };

@@ -543,15 +543,17 @@ export class GameScene {
     });
     // 가로등
     for (const [x, z] of [[-5.5, -3], [5.5, 2.5], [-5.5, 2.5], [-7.8, -19.6], [7.8, -19.6], [-3, -27.6], [3, -27.6], [-13.5, 1.9], [13.5, 1.9], [-34.2, -10.6], [34.2, -10.6], [-21.5, -28.5], [21.5, -28.5]]) this.lampPost(x, z);
-    // 광고 배너 간판: 자기소개 마당 왼쪽 뒤, 마당 가운데를 바라보게
-    const ad = makeAdBoard();
-    const ax = -9.2, az = -5.8, ar = Math.atan2(-ax, -az);
-    ad.position.set(ax, 0, az);
-    ad.rotation.y = ar;
-    this.scene.add(ad);
-    for (const lx of [-1.65, 0, 1.65]) {
-      const cx = ax + Math.cos(ar) * lx, cz = az - Math.sin(ar) * lx;
-      (this.colliders ??= []).push({ minX: cx - 0.45, maxX: cx + 0.45, minZ: cz - 0.45, maxZ: cz + 0.45 });
+    // 광고 배너 간판 2개: 자기소개 마당 뒤 양쪽, 마당 가운데를 바라보게
+    for (const [slot, ax] of [[1, -9.2], [2, 9.2]]) {
+      const ad = makeAdBoard({ slot });
+      const az = -5.8, ar = Math.atan2(-ax, -az);
+      ad.position.set(ax, 0, az);
+      ad.rotation.y = ar;
+      this.scene.add(ad);
+      for (const lx of [-1.65, 0, 1.65]) {
+        const cx = ax + Math.cos(ar) * lx, cz = az - Math.sin(ar) * lx;
+        (this.colliders ??= []).push({ minX: cx - 0.45, maxX: cx + 0.45, minZ: cz - 0.45, maxZ: cz + 0.45 });
+      }
     }
   }
 

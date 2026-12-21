@@ -1,7 +1,7 @@
 // 나솔너솔 클라이언트: 화면 전환 · 서버 통신 · 단계별 UI
-import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=57';
+import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=58';
 import { AudioDirector } from './audio.js?v=30';
-import { VoiceClient } from './voice.js?v=4';
+import { VoiceClient } from './voice.js?v=5';
 import { ParkScene } from './park.js?v=21';
 
 const $ = (s) => document.querySelector(s);
@@ -2578,7 +2578,13 @@ const audio = new AudioDirector();
 window.__nsnsAudio = audio; // 진단용
 // 실제 음성 (서버가 Cloudflare SFU 를 쓸 때만. 아니면 모의 표시만)
 const realVoice = () => st.info?.voice === 'sfu';
-const voice = new VoiceClient({ send: (m) => sendWs(m), onChange: () => st.view && renderHud() });
+const voice = new VoiceClient({
+  send: (m) => sendWs(m),
+  onChange: () => {
+    if (!voice.micDenied && !voice.retrying) $('#modal-mic').hidden = true; // 설정에서 허용해 저절로 연결되면 안내 창도 닫는다
+    if (st.view) renderHud();
+  },
+});
 window.__nsnsVoice = voice; // 진단용
 document.addEventListener('pointerdown', () => voice.unlock(), true);
 $('#voice-badge').addEventListener('click', () => {
@@ -2586,6 +2592,26 @@ $('#voice-badge').addEventListener('click', () => {
   voice.setMuted(!voice.muted);
   toast(voice.muted ? '마이크를 껐어. 배지를 다시 누르면 켜져.' : '마이크를 켰어.');
 });
+// 마이크·음성 다시 연결. 브라우저가 '차단'으로 기억하면 허용 창이 다시 안 뜨므로 허용하는 방법을 보여 준다
+async function retryVoice() {
+  const ok = await voice.reconnect();
+  if (ok) {
+    $('#modal-mic').hidden = true;
+    return toast('🎙 마이크를 다시 연결했어.');
+  }
+  const ua = navigator.userAgent;
+  const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
+  const steps = voice.micError === 'NotFoundError' ? ['마이크나 이어폰이 꽂혀 있는지 확인해 줘.', "연결한 뒤 아래 '다시 연결'을 눌러 줘."]
+    : voice.micError === 'NotReadableError' ? ['통화·녹음·화상회의처럼 마이크를 쓰는 다른 앱을 꺼 줘.', "그다음 아래 '다시 연결'을 눌러 줘."]
+      : inApp ? ['지금은 다른 앱 안의 브라우저라 마이크가 안 될 수 있어.', '메뉴에서 <b>다른 브라우저로 열기</b>를 골라 크롬이나 사파리로 들어와 줘. 3분 안에 돌아오면 게임이 이어져.']
+        : /iPhone|iPad/i.test(ua) ? ['주소창 왼쪽(또는 오른쪽) 버튼을 눌러 <b>웹사이트 설정</b>을 열어 줘.', '<b>마이크</b>를 <b>허용</b>으로 바꿔 줘.', "아래 '다시 연결'을 눌러 줘."]
+          : /Android/i.test(ua) ? ['주소창 왼쪽 아이콘을 누르고 <b>권한</b>을 열어 줘.', '<b>마이크</b>를 <b>허용</b>으로 바꿔 줘.', "바로 연결되지 않으면 아래 '다시 연결'을 눌러 줘."]
+            : ['주소창 왼쪽 아이콘(🔒 또는 ⚙)을 눌러 줘.', '<b>마이크</b>를 <b>허용</b>으로 바꿔 줘.', "바로 연결되지 않으면 아래 '다시 연결'을 눌러 줘."];
+  $('#mic-steps').innerHTML = steps.map((x) => `<li>${x}</li>`).join('');
+  $('#modal-mic').hidden = false;
+}
+$('#btn-voice-retry').addEventListener('click', retryVoice);
+$('#btn-mic-retry2').addEventListener('click', retryVoice);
 // 실제 목소리 크기로 말하는 캐릭터 표시
 setInterval(() => {
   if (!st.scene) return;
@@ -2649,7 +2675,7 @@ function onState(v) {
   voice.enabled = realVoice();
   // 마이크 허용 창은 게임 시작 때 한 번 (마이크는 자기소개 내 차례·데이트 때만 켜진다)
   voice.askPermission()?.then(() => {
-    if (voice.micDenied) toast('마이크가 막혀 있어. 자기소개·데이트 때 목소리를 내려면 브라우저 설정에서 마이크를 허용해 줘.');
+    if (voice.micDenied) toast("마이크가 막혀 있어. 화면 왼쪽 위 '다시 연결'을 눌러 줘.");
   });
   voice.update(v.voice);
   if (first) {
@@ -2773,8 +2799,15 @@ function renderHud() {
   const real = realVoice();
   const tag = real ? '' : '(모의)';
   const muted = real && voice.mic && voice.muted;
-  if (real && v.voice?.publish && voice.micDenied) vb.textContent = '🎙 마이크가 막혀 있어 · 브라우저 설정에서 허용해 줘';
-  else if (real && voice.error && (v.voice?.publish || v.voice?.subscribe.length)) vb.textContent = `⚠️ ${voice.error}`;
+  // 마이크가 막혔으면 내 차례가 아니어도 미리 알려서 자기소개·데이트 전에 고칠 수 있게 한다
+  const micBad = real && voice.micDenied && !['result', 'ended'].includes(v.phase) && (v.phase !== 'contact' || !!v.voice?.publish);
+  const linkBad = real && !!voice.error && !!(v.voice?.publish || v.voice?.subscribe.length);
+  const rb = $('#btn-voice-retry');
+  rb.hidden = !(micBad || linkBad || voice.retrying);
+  rb.disabled = voice.retrying;
+  rb.textContent = voice.retrying ? '연결 중…' : '🔄 다시 연결';
+  if (micBad) vb.textContent = voice.micError === 'NotFoundError' ? '🎙 마이크를 찾을 수 없어' : voice.micError === 'NotReadableError' ? '🎙 다른 앱이 마이크를 쓰고 있어' : '🎙 마이크가 막혀 있어';
+  else if (linkBad) vb.textContent = `⚠️ ${voice.error}`;
   else if (muted) vb.textContent = '🔇 마이크 꺼짐 · 눌러서 켜기';
   else if (v.voice?.publish && v.phase === 'selfIntro') vb.textContent = `🎙 내 차례 · 송출 중${tag}${real ? ' · 눌러서 끄기' : ''}`;
   else if (v.voice?.publish) vb.textContent = `🎙 음성 연결${tag} · ${v.voice.subscribe.length}명${real ? ' · 눌러서 끄기' : ''}`;

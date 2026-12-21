@@ -1,6 +1,6 @@
 // 광고 배너 간판 (게임 마을·대기 공원 공용)
 // 광고를 넣으려면 /ads/ads.json 의 image 에 그림 주소(가로:세로 = 16:9 권장, 예: /ads/banner.webp)를 넣는다.
-// 대기 공원 오른쪽 간판은 image2 를 쓴다 (없으면 image 와 같은 그림).
+// 오른쪽 간판(대기 공원·게임 마을)은 image2 를 쓴다 (없으면 image 와 같은 그림).
 // image 가 없으면 "광고 자리" 기본 그림을 보여 준다.
 import * as THREE from 'three';
 
