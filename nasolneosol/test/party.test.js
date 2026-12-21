@@ -135,13 +135,14 @@ test('WS: 같은 성별 친구 초대 → 수락 → 함께 대기 → 한 명�
   }
 });
 
-test('봇 채우기: 개발 도구만 켠 서버(운영)에서는 막혀 있고 화면에 버튼도 없다', async () => {
+test('봇 채우기: 개발 도구만 켠 서버(운영)에서는 막혀 있고 화면에 버튼도 안 보인다', async () => {
   const app = createServer({ dataDir: null, env: { DEV_TOOLS: '1', BOT_FILL: '' } });
   const port = await app.listen(0);
   const base = `http://127.0.0.1:${port}`;
   try {
     assert.equal((await fetch(`${base}/api/dev/fill-bots`, { method: 'POST' })).status, 404);
-    assert.doesNotMatch(await (await fetch(`${base}/`)).text(), /봇 채우|봇으로/);
+    assert.equal((await (await fetch(`${base}/api/info`)).json()).botFill, false); // 화면은 이 값이 참일 때만 버튼을 보인다
+    assert.match(await (await fetch(`${base}/`)).text(), /id="btn-park-bots" hidden/);
   } finally {
     app.close();
   }

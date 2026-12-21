@@ -4,7 +4,7 @@
 //   PORT=8080
 //   TIME_SCALE=1        개발 시 10 등으로 올리면 모든 단계가 그만큼 빨라진다
 //   DEV_TOOLS=1         개발 도구 허용: 빨리 돌리기·다음 단계 (운영에서는 끄기)
-//   BOT_FILL=1          (DEV_TOOLS 일 때만) 봇 채우기 주소 허용. 자동 테스트·영상 녹화용, 화면에 버튼은 없다
+//   BOT_FILL=1          (DEV_TOOLS 일 때만) 봇 채우기 허용. 자동 테스트·영상 녹화·잠깐 시험용, 켜면 대기 공원에 버튼이 보인다
 //   PRESET=threeDates|twoDates
 //   VOTER=random|male|female
 //   BOT_INTRO_SEC=8     봇 자기소개 길이(실제 초)
@@ -1668,6 +1668,7 @@ export function createServer(opts = {}) {
         if (req.method === 'GET') metrics.recordVisit(req, { countView: true });
         return json(res, 200, {
           devTools,
+          botFill: botFill && !managed,
           timeScale,
           estimateMinutes: estimateMinutes(config),
           dateRounds: config.randomDate.enabled ? 4 : 3,

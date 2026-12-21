@@ -20,7 +20,7 @@ node scripts/simulate.js 60 twoDates   # 비교안(랜덤 데이트 삭제) 시�
 환경변수는 `PORT`, `TIME_SCALE`, `DEV_TOOLS=1`, `PRESET=threeDates|twoDates`, `VOTER=random|male|female`, `BOT_INTRO_SEC`, `DATA_DIR`이다.
 설명은 `server/index.js` 맨 위에 있다.
 
-혼자 테스트하는 방법: 서버를 `DEV_TOOLS=1 BOT_FILL=1` 로 켜고 가입 → 게임 입장 → `POST /api/dev/fill-bots`. 봇 11명과 한 회차가 진행된다. (화면 버튼은 없앴고, 운영 서버에서는 이 주소가 막혀 있다)
+혼자 테스트하는 방법: 서버를 `DEV_TOOLS=1 BOT_FILL=1` 로 켜고 가입 → 게임 입장 → `POST /api/dev/fill-bots`. 봇 11명과 한 회차가 진행된다. (BOT_FILL 을 켜면 대기 공원에 '봇 채우고 시작' 버튼이 보인다. 끄면 버튼도 없고 주소도 막힌다)
 
 ## 구조
 

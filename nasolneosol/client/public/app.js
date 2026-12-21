@@ -525,7 +525,7 @@ $('#signup-form').addEventListener('submit', async (e) => {
 
 // ───────────── 대기 ─────────────
 // ───────────── 대기 공원 (대기 중인 사람들이 함께 걷고 점프하고 채팅) ─────────────
-const park = { scene: null, on: false, arriving: false, lastSend: 0, joy: { active: false, x: 0, z: 0 }, keys: new Set(), keyAt: {} };
+const park = { scene: null, on: false, arriving: false, lastSend: 0, joy: { active: false, x: 0, z: 0 }, keys: new Set(), keyAt: {}, lastKey: null };
 window.__nsnsPark = park; // 진단용
 function startPark() {
   if (park.on) return;
@@ -538,6 +538,7 @@ function startPark() {
   park.arriving = false;
   document.body.classList.add('park-on');
   lockLandscape();
+  $('#btn-park-bots').hidden = !st.info?.botFill;
   park.keys.clear();
   park.shift = false;
   // 대기실 버튼에 남은 포커스 풀기 (Space·Enter 가 그 버튼을 누르지 않게)
@@ -697,6 +698,12 @@ function parkJump() {
   if (!park.on || !park.scene?.meId) return;
   if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 더 누르면 2단·3단 점프
 }
+// 시험용: 서버를 DEV_TOOLS=1 BOT_FILL=1 로 켰을 때만 보인다
+$('#btn-park-bots').addEventListener('click', async (e) => {
+  e.currentTarget.blur();
+  const r = await fetch('/api/dev/fill-bots', { method: 'POST' }).catch(() => null);
+  if (!r?.ok) toast((await r?.json().catch(() => null))?.error || '봇 채우기 실패');
+});
 $('#btn-park-cancel').addEventListener('click', () => {
   if ($('#btn-queue').dataset.in) $('#btn-queue').click();
 });
@@ -749,6 +756,7 @@ $('#park-form').addEventListener('submit', (e) => {
   const KEY = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
   addEventListener('keydown', (e) => {
     if (!park.on) return;
+    park.lastKey = KEY[e.code] ?? null; // 키 반복은 마지막에 누른 키만 온다
     const inInput = e.target.id === 'park-input';
     if (e.key === 'Enter' && !e.isComposing && !inInput) {
       e.preventDefault();
@@ -804,8 +812,10 @@ $('#park-form').addEventListener('submit', (e) => {
     if (park.on && park.scene) {
       // 키를 뗀 신호를 놓친 경우(한글 입력·다른 곳 클릭 등) 그 방향으로 계속 가지 않게:
       // 누르고 있으면 키 반복으로 계속 신호가 오므로, 1.2초 넘게 안 오면 뗀 것으로 본다 (윈도 키 반복 지연 최대 약 1초)
-      const now = performance.now();
-      for (const k of [...park.keys]) if (now - (park.keyAt[k] ?? 0) > 1200) park.keys.delete(k);
+      // 단, 키 반복은 마지막에 누른 키만 온다. 이동 중에 점프(Space)·달리기(Shift)·다른 방향을 누르면
+      // 먼저 누르던 방향키는 계속 누르고 있어도 신호가 끊기므로, 마지막에 누른 키일 때만 이 검사를 한다
+      const lk = park.lastKey;
+      if (lk && park.keys.has(lk) && performance.now() - (park.keyAt[lk] ?? 0) > 1200) park.keys.delete(lk);
       let kx = (park.keys.has('r') ? 1 : 0) - (park.keys.has('l') ? 1 : 0);
       let kz = (park.keys.has('d') ? 1 : 0) - (park.keys.has('u') ? 1 : 0);
       if (kx && kz) {
