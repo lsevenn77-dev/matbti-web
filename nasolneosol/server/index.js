@@ -30,7 +30,7 @@ import { FileStore, decodeDataUrl, validateProfile, validateBirthDate, refreshAg
 import { BotDriver, botProfile, botPhotoSvg } from './bots.js';
 import { ScenarioDriver, SCRIPTED_PHASES } from './scenario.js';
 import { toWebp, shrinkPhoto } from './photo.js';
-import { formGroup, needFor } from './matcher.js';
+import { compatible, formGroup, needFor } from './matcher.js';
 import { Park } from './park.js';
 import { PRODUCTS, entryStatus, canEnter, consumeEntry, refundEntry, grantProduct, earnAdEntry, AD_PER_DAY } from './wallet.js';
 import { NAME_STYLES, CHAT_STYLES, HAIR_COLORS, OUTFIT_COLORS, PANTS_COLORS, DEFAULT_STYLE, STYLE_KINDS, checkStyle, shopItem, owns, grantItem, markUsed, danceList, shopStatus, styleForRoom, catalog } from './cosmetics.js';
@@ -254,6 +254,8 @@ export function createServer(opts = {}) {
       st.male = n.matched.male;
       st.female = n.matched.female;
       st.more = { male: n.male, female: n.female };
+      // 공원에서 '같은 방 가능' 표시를 달 사람들 (같은 모드 + 서로 나이 조건이 맞음). 나이는 보내지 않는다
+      st.roommates = entries.filter((q) => q !== me && !store.get(q.userId)?.isBot && compatible(me.profile, q.profile)).map((q) => q.userId);
     }
     return st;
   }

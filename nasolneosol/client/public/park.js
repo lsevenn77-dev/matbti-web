@@ -20,7 +20,7 @@ const AIR_DASH = 1.45; // 대쉬하다 뛴 점프는 공중에서 더 멀리
 const COLORS = { male: ['#5b8def', '#3fb6a8', '#7a83ff', '#4aa3df', '#5cc48a'], female: ['#ff7aa2', '#ff9a6b', '#c77dff', '#ff6f91', '#f7b84b'] };
 const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-function labelSprite(text, { bg = 'rgba(255,255,255,.92)', fg = '#333', size = 30, maxW = 360 } = {}) {
+function labelSprite(text, { bg = 'rgba(255,255,255,.92)', fg = '#333', size = 30, maxW = 360, line = null } = {}) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
   g.font = `bold ${size}px sans-serif`;
@@ -33,6 +33,13 @@ function labelSprite(text, { bg = 'rgba(255,255,255,.92)', fg = '#333', size = 3
   g.beginPath();
   g.roundRect(0, 0, w, c.height, r);
   g.fill();
+  if (line) {
+    g.strokeStyle = line;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.roundRect(2, 2, w - 4, c.height - 4, r - 2);
+    g.stroke();
+  }
   g.fillStyle = fg;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -82,6 +89,7 @@ export class ParkScene {
     this.charModels = {}; // cid → { scene, k, ox, oy, oz, headScale }
     this.props = {}; // id → gltf
     this.clock = new THREE.Clock();
+    this.roommates = new Set(); // 나와 같은 방에 갈 수 있는 사람 id
     this.people = new Map(); // id → { g, avatar, label, bubble, tx, tz, face, jy, vy, jumps, spin }
     this.meId = null;
     this.me = { x: 0, z: 10, face: Math.PI };
@@ -433,7 +441,7 @@ export class ParkScene {
     const shadow = new THREE.Mesh(this.geo.shadow, this.shadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.02;
-    const label = labelSprite(m.name, { fg: m.gender === 'female' ? '#d6456e' : '#3a62c9', size: 26 });
+    const label = this.nameLabel(m.id, m.name, m.gender);
     label.position.y = 2.05;
     const avatar = new THREE.Group();
     avatar.add(body, head);
@@ -441,9 +449,36 @@ export class ParkScene {
     g.position.set(m.x, 0, m.z);
     g.userData.noSnowTree = true; // 겨울 눈은 캐릭터에 안 쌓임
     this.scene.add(g);
-    const p = { g, avatar, label, bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, gender: m.gender, model: null, shadow, jy: 0, vy: 0, jumps: 0, spin: 0, faceY: m.face ?? 0, base: m.y ?? 0, tb: m.y ?? 0 };
+    const p = { g, avatar, label, name: m.name, marked: this.roommates.has(m.id), bubble: null, bubbleUntil: 0, tx: m.x, tz: m.z, face: m.face ?? 0, gender: m.gender, model: null, shadow, jy: 0, vy: 0, jumps: 0, spin: 0, faceY: m.face ?? 0, base: m.y ?? 0, tb: m.y ?? 0 };
     this.people.set(m.id, p);
     this.upgradeAvatar(m.id, p);
+  }
+
+  /** 이름표. 나와 같은 방에 갈 수 있는 사람은 연두 바탕·초록 테두리와 ✓ */
+  nameLabel(id, name, gender) {
+    const ok = this.roommates.has(id);
+    const fg = gender === 'female' ? '#d6456e' : '#3a62c9';
+    if (!ok) return labelSprite(name, { fg, size: 26 });
+    const sp = labelSprite(`✓ ${name}`, { fg, size: 26, bg: '#c9f5d9', line: '#1f9a58' });
+    sp.scale.multiplyScalar(1.25); // 멀리서도 구분되게
+    return sp;
+  }
+
+  /** 나와 같은 방에 갈 수 있는 사람들 (서버가 알려 줌) → 이름표 바꾸기 */
+  setRoommates(ids) {
+    this.roommates = new Set(ids);
+    for (const [id, p] of this.people) {
+      const ok = this.roommates.has(id);
+      if (p.marked === ok) continue;
+      p.marked = ok;
+      const next = this.nameLabel(id, p.name, p.gender);
+      next.position.copy(p.label.position);
+      p.g.remove(p.label);
+      p.label.material.map.dispose();
+      p.label.material.dispose();
+      p.label = next;
+      p.g.add(next);
+    }
   }
 
   removePerson(id) {

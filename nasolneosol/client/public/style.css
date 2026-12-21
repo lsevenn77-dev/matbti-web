@@ -1032,6 +1032,7 @@ button.me-handle.need { border: 1px dashed var(--pk); background: #fff; color: v
 .park-count { display: flex; justify-content: center; gap: 14px; margin-top: 2px; font-size: 13px; }
 .park-count .m b { color: #3f72c9; }
 .park-count .f b { color: #e0607e; }
+.park-match { font-size: 11px; font-weight: 700; color: #1d7a48; margin-top: 2px; white-space: nowrap; }
 .park-msg { font-size: 11px; color: var(--muted); margin-top: 2px; max-width: 340px; }
 .park-cancel { position: absolute; top: calc(12px + var(--safe-t)); right: 12px; border: 0; border-radius: 99px; padding: 8px 14px; background: rgba(40, 40, 50, .6); color: #fff; font-weight: 700; cursor: pointer; }
 .park-joy { position: absolute; left: 16px; bottom: calc(16px + var(--safe-b)); width: 104px; height: 104px; border-radius: 50%; background: rgba(255,255,255,.35); border: 3px solid rgba(255,255,255,.85); touch-action: none; }

@@ -2,7 +2,7 @@
 import { GameScene, CharacterPreview, zoneLabel, timeOfPhase, timeLabel, prefetchModels, badgeCanvas } from './scene.js?v=58';
 import { AudioDirector } from './audio.js?v=30';
 import { VoiceClient } from './voice.js?v=5';
-import { ParkScene } from './park.js?v=21';
+import { ParkScene } from './park.js?v=22';
 
 const $ = (s) => document.querySelector(s);
 const PHASE_NAMES = {
@@ -720,9 +720,19 @@ function renderPark(status) {
   $('#d-male-need').textContent = status.need.male;
   $('#d-female-need').textContent = status.need.female;
   $('#d-msg').textContent = $('#queue-msg').textContent;
+  park.scene.setRoommates(status.roommates ?? []);
+  parkPeople();
 }
 function parkPeople() {
-  $('#park-people').textContent = park.scene?.people.size ?? 0;
+  if (park.arriving) return;
+  const sc = park.scene;
+  $('#park-people').textContent = sc?.people.size ?? 0;
+  // 공원에는 조건이 다른 사람도 같이 있으므로, 누가 나와 같은 방에 갈 수 있는지 알려 준다
+  const others = sc ? [...sc.people.keys()].filter((id) => id !== sc.meId) : [];
+  const ok = others.filter((id) => sc.roommates.has(id)).length;
+  const rest = others.length - ok;
+  $('#park-match').hidden = !others.length;
+  $('#park-match').textContent = `✓ 같은 방 가능 ${ok}명${rest ? ` · 나이 조건·모드가 다른 ${rest}명은 다른 방` : ''}`;
 }
 function parkLog(name, text, mine) {
   const d = document.createElement('div');
