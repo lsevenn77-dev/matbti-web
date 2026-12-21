@@ -804,10 +804,10 @@ export class Room {
   channelsFor(pid) {
     const p = this.participants.get(pid);
     const dorm = `dorm_${p.gender}`;
-    // 최종 선택에서 서로 고른 두 사람: 결과 발표 ~ 연락처 교환 타임 동안 둘만의 대화방 (게임이 끝나면 대화도 끝난다)
+    // 최종 선택에서 서로 고른 두 사람: 결과 발표부터 둘만의 대화방 (게임이 끝나도 '나의 인연' 메시지로 이어진다)
     const couple = this.coupleChannel(pid);
-    if (this.phase === 'waiting' || this.phase === 'ended') return [];
-    if (this.phase === 'contact' && couple) return [couple]; // 연락처 교환 타임: 커플은 따로 떨어진 장소에서 둘이서만
+    if (this.phase === 'waiting') return [];
+    if (this.phase === 'ended') return couple ? [couple] : [];
     if (DATE_PHASES.has(this.phase)) {
       const g = this.myDateGroup(pid);
       return g ? [`date:${g.id}`] : [dorm];
@@ -817,7 +817,7 @@ export class Room {
 
   /** 매칭된 커플 대화 채널 이름 (결과 발표 이후에만) */
   coupleChannel(pid) {
-    if (!['result', 'contact'].includes(this.phase)) return null;
+    if (!['result', 'contact', 'ended'].includes(this.phase)) return null;
     const m = this.matches?.find((x) => x.includes(pid));
     return m ? `couple:${m[0]}-${m[1]}` : null;
   }
@@ -833,13 +833,6 @@ export class Room {
       const s = this.intro.speakerId;
       out[s].publish = true;
       for (const p of this.participants.values()) if (p.id !== s) out[p.id].subscribe = [s];
-    } else if (this.phase === 'contact') {
-      // 연락처 교환 타임: 매칭된 두 사람끼리만 음성 연결
-      for (const [a, b] of this.matches ?? []) {
-        out[a].publish = out[b].publish = true;
-        out[a].subscribe = [b];
-        out[b].subscribe = [a];
-      }
     } else if (DATE_PHASES.has(this.phase)) {
       for (const g of this.dates[this.phase]) {
         for (const m of g.members) {
@@ -903,11 +896,6 @@ export class Room {
     if (this.phase === 'selfIntro') return this.intro?.speakerId === pid ? 'stage' : 'lounge';
     if (this.phase === 'minigame') return this.minigame?.players.includes(pid) ? 'lounge' : `dorm_${p.gender}`;
     if (this.phase === 'freeRoam') return 'free';
-    // 연락처 교환 타임: 커플마다 따로 떨어진 데이트 장소로 (나머지는 마당)
-    if (this.phase === 'contact') {
-      const i = (this.matches ?? []).findIndex((m) => m.includes(pid));
-      return i >= 0 ? `date:${i}` : 'lounge';
-    }
     if (this.phase === 'ended') return 'lounge'; // 엔딩 장면(마당) 그대로 끝낸다
     return 'lounge';
   }
@@ -1058,6 +1046,8 @@ export class Room {
       v.result = {
         myChoice: this.finalVotes[pid] ?? null,
         matchedWith: this.matchOf(pid),
+        // 게임 밖 메시지(나의 인연)로 이어 가기 위한 상대 계정 id. 매칭된 본인에게만
+        partnerUserId: this.matchOf(pid) ? this.participants.get(this.matchOf(pid))?.userId ?? null : null,
         couples: this.cfg.finalChoice.revealScope === 'couples' ? this.matches : undefined,
         couplesCount: this.matches.length,
       };

@@ -58,8 +58,8 @@ export function createServer(opts = {}) {
   const timeScale = Number(env.TIME_SCALE || 1);
   const devTools = env.DEV_TOOLS === '1';
   const botFill = devTools && env.BOT_FILL === '1';
-  // 친구·게임 밖 메시지·동반 입장: 결제 심사(커뮤니티·메시지 기능 없음) 때문에 꺼 둔다. SOCIAL_FEATURES=1 이면 다시 켜진다
-  const socialOn = env.SOCIAL_FEATURES === '1';
+  // 친구·게임 밖 메시지·동반 입장. SOCIAL_FEATURES=0 이면 꺼진다 (결제 심사 때 껐다가 2026-12-21 다시 켬)
+  const socialOn = env.SOCIAL_FEATURES !== '0';
   const config = makeConfig(PRESETS[env.PRESET] ?? {}, env.VOTER ? { firstVote: { voterGender: env.VOTER } } : {}, opts.config ?? {});
   const store = new FileStore(opts.dataDir === null ? null : path.resolve(env.DATA_DIR || path.join(ROOT, 'data')));
   // 결제 심사용 아이디·비밀번호 계정 (review-login.js)
@@ -1476,7 +1476,7 @@ export function createServer(opts = {}) {
         if (!u) return json(res, 401, { error: '로그인이 필요하다' });
         try {
           if (p === '/api/social' && req.method === 'GET') return json(res, 200, socialSummary(u.id));
-          // 친구·게임 밖 메시지는 종료 (결제 심사: 커뮤니티·메시지 기능 없음). 매칭된 두 사람은 게임 안 '연락처 교환 타임'에서만 대화한다
+          // SOCIAL_FEATURES=0 일 때만 막는다
           if (!socialOn && (p.startsWith('/api/friends') || p === '/api/messages')) return json(res, 410, { error: '친구·메시지 기능은 종료됐어.' });
           if (req.method === 'GET' && p === '/api/messages') {
             const other = String(url.searchParams.get('with') ?? '');

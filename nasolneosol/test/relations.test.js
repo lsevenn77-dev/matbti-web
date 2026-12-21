@@ -129,8 +129,8 @@ test('HTTP: 친구 신청 → 수락 → 메시지', async () => {
   }
 });
 
-test('HTTP: 기본값은 친구·메시지 기능 종료 (결제 심사) — 410, 동반 입장 초대도 막힘', async () => {
-  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0' } });
+test('HTTP: SOCIAL_FEATURES=0 이면 친구·메시지 기능 종료 — 410, 동반 입장 초대도 막힘', async () => {
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '0', SOCIAL_FEATURES: '0' } });
   const port = await app.listen(0);
   try {
     const a = app.store.createUser({ birthDate: '1995-06-15', gender: 'male', age: 30, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
