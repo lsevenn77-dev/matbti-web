@@ -1,6 +1,7 @@
 // 상황극 녹화: 개발 서버(SCENARIO 대본으로 실행 중)에 사람 참가자 한 명으로 들어가
 // 헤드리스 Chrome 화면(세로 1080×1920)을 프레임 단위로 저장하고 30fps 영상으로 만든다.
 //
+// 서버는 DEV_TOOLS=1 BOT_FILL=1 로 켜 둔다 (봇 채우기 주소가 열려야 방이 찬다).
 //   node scripts/record-scenario.mjs --out <폴더> --log <SCENARIO_LOG 파일> [--base http://127.0.0.1:8090] [--headed] [--css "녹화용 CSS"] [--tour]
 //
 // 결과: <out>/raw.mp4 (게임 화면), <out>/frames.json (프레임 시각, 편집 시 SCENARIO_LOG 와 맞춰 쓴다)
@@ -101,7 +102,10 @@ handlers['Page.screencastFrame'] = ({ data, metadata, sessionId }) => {
   send('Page.screencastFrameAck', { sessionId }).catch(() => {});
 };
 await send('Page.startScreencast', { format: 'jpeg', quality: 85, maxWidth: VIEW.w * VIEW.dpr, maxHeight: VIEW.h * VIEW.dpr, everyNthFrame: 1 });
-await evaluate(`document.getElementById('btn-bots').click(), 1`);
+await evaluate(`document.getElementById('btn-queue').dataset.in || document.getElementById('btn-queue').click(), 1`);
+await sleep(300);
+const fill = await fetch(`${base}/api/dev/fill-bots`, { method: 'POST' });
+if (!fill.ok) throw new Error('봇 채우기 실패: 서버를 DEV_TOOLS=1 BOT_FILL=1 로 켜야 한다');
 console.log('[rec] 입장 + 봇 채우기');
 
 // --tour: 게임 진행 설명 영상용. 3D 화면이 보이게 채팅·안내·방송 자막을 숨기고,

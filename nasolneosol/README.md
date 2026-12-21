@@ -10,7 +10,7 @@
 ```bash
 cd nasolneosol
 npm install
-npm run dev          # http://localhost:8080  (10배속 + 개발도구: 봇 채우기, 윈도우에서도 동작)
+npm run dev          # http://localhost:8080  (개발도구: 빨리 돌리기·다음 단계, 윈도우에서도 동작)
 npm start            # 실제 시간, 개발도구 꺼짐
 npm test             # 진행 엔진 단위 테스트
 npm run sim          # 실제 WebSocket 클라이언트 12개로 전체 회차 진행 + 트래픽 측정
@@ -20,7 +20,7 @@ node scripts/simulate.js 60 twoDates   # 비교안(랜덤 데이트 삭제) 시�
 환경변수는 `PORT`, `TIME_SCALE`, `DEV_TOOLS=1`, `PRESET=threeDates|twoDates`, `VOTER=random|male|female`, `BOT_INTRO_SEC`, `DATA_DIR`이다.
 설명은 `server/index.js` 맨 위에 있다.
 
-혼자 테스트하는 방법: 가입 → 입장 대기 → **개발: 봇으로 나머지 채우기**. 봇 11명과 한 회차가 진행된다.
+혼자 테스트하는 방법: 서버를 `DEV_TOOLS=1 BOT_FILL=1` 로 켜고 가입 → 게임 입장 → `POST /api/dev/fill-bots`. 봇 11명과 한 회차가 진행된다. (화면 버튼은 없앴고, 운영 서버에서는 이 주소가 막혀 있다)
 
 ## 구조
 

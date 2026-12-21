@@ -3,7 +3,8 @@
 // 환경변수
 //   PORT=8080
 //   TIME_SCALE=1        개발 시 10 등으로 올리면 모든 단계가 그만큼 빨라진다
-//   DEV_TOOLS=1         봇 채우기 등 개발 도구 허용 (운영에서는 끄기)
+//   DEV_TOOLS=1         개발 도구 허용: 빨리 돌리기·다음 단계 (운영에서는 끄기)
+//   BOT_FILL=1          (DEV_TOOLS 일 때만) 봇 채우기 주소 허용. 자동 테스트·영상 녹화용, 화면에 버튼은 없다
 //   PRESET=threeDates|twoDates
 //   VOTER=random|male|female
 //   BOT_INTRO_SEC=8     봇 자기소개 길이(실제 초)
@@ -46,7 +47,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// --dev: 윈도우/맥/리눅스 공통으로 개발 모드 기본값 (10배속 + 봇 채우기)
+// --dev: 윈도우/맥/리눅스 공통으로 개발 모드 기본값 (개발 도구 켜기)
 if (process.argv.includes('--dev')) {
   process.env.TIME_SCALE ??= '1'; // 정상 속도. 빨리 돌리기는 게임 화면 위 개발 버튼으로
   process.env.DEV_TOOLS ??= '1';
@@ -56,6 +57,7 @@ export function createServer(opts = {}) {
   const env = { ...process.env, ...opts.env };
   const timeScale = Number(env.TIME_SCALE || 1);
   const devTools = env.DEV_TOOLS === '1';
+  const botFill = devTools && env.BOT_FILL === '1';
   // 친구·게임 밖 메시지·동반 입장: 결제 심사(커뮤니티·메시지 기능 없음) 때문에 꺼 둔다. SOCIAL_FEATURES=1 이면 다시 켜진다
   const socialOn = env.SOCIAL_FEATURES === '1';
   const config = makeConfig(PRESETS[env.PRESET] ?? {}, env.VOTER ? { firstVote: { voterGender: env.VOTER } } : {}, opts.config ?? {});
@@ -1693,7 +1695,7 @@ export function createServer(opts = {}) {
         });
       }
       if (p === '/api/dev/fill-bots' && req.method === 'POST') {
-        if (!devTools) return json(res, 403, { error: 'DEV_TOOLS 꺼짐' });
+        if (!botFill) return json(res, 404, { error: 'not found' });
         // 대기 중인 사람들의 나이 조건에 모두 맞는 나이로 봇을 만든다 (봇은 나이 조건 없음)
         if (managed) return json(res, 403, { error: '관리 서버에서는 봇 채우기 제한' });
         const humans = queueEntries().filter((q) => !store.get(q.userId)?.isBot);

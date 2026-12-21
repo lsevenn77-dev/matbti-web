@@ -173,7 +173,6 @@ function showGuestLobby() {
   $('#q-male').textContent = '-';
   $('#q-female').textContent = '-';
   $('#queue-msg').textContent = '게임 입장을 누르면 로그인 후 바로 들어갈 수 있어요.';
-  $('#btn-bots').hidden = true;
   if (st.info) $('#lobby-info').textContent = `이번 설정: 데이트 ${st.info.dateRounds}회 · 예상 약 ${Math.round(st.info.estimateMinutes)}분`;
   audio.update(null);
 }
@@ -539,7 +538,6 @@ function startPark() {
   park.arriving = false;
   document.body.classList.add('park-on');
   lockLandscape();
-  $('#btn-park-bots').hidden = !st.info?.devTools;
   park.keys.clear();
   park.shift = false;
   // 대기실 버튼에 남은 포커스 풀기 (Space·Enter 가 그 버튼을 누르지 않게)
@@ -699,11 +697,6 @@ function parkJump() {
   if (!park.on || !park.scene?.meId) return;
   if (park.scene.jump(park.scene.meId)) sendWs({ t: 'park.jump' }); // 공중에서 더 누르면 2단·3단 점프
 }
-$('#btn-park-bots').addEventListener('click', async (e) => {
-  e.currentTarget.blur();
-  const r = await fetch('/api/dev/fill-bots', { method: 'POST' }).catch(() => null);
-  if (!r?.ok) toast((await r?.json().catch(() => null))?.error || '봇 채우기 실패');
-});
 $('#btn-park-cancel').addEventListener('click', () => {
   if ($('#btn-queue').dataset.in) $('#btn-queue').click();
 });
@@ -938,7 +931,6 @@ function showLobby(status) {
     toastLobby(r === 'ok' ? '✅ 결제 완료! 산 상품이 들어왔어.' : r === 'cancel' ? '결제를 취소했어.' : '결제에 실패했어. 잠시 뒤 다시 시도해 줘.');
     history.replaceState(null, '', location.pathname);
   }
-  $('#btn-bots').hidden = !st.info?.devTools;
   if (st.info) {
     $('#lobby-info').textContent = `이번 설정: 데이트 ${st.info.dateRounds}회 · 예상 약 ${Math.round(st.info.estimateMinutes)}분${st.info.timeScale !== 1 ? ` (개발 배속 ×${st.info.timeScale})` : ''} · 음성: ${realVoice() ? '실제 음성 (마이크 필요)' : '모의 구현'}`;
   }
@@ -1779,10 +1771,6 @@ $('#btn-queue').addEventListener('click', () => {
     voice.enabled = true;
     voice.askPermission()?.then(renderMicCheck);
   }
-});
-$('#btn-bots').addEventListener('click', async () => {
-  if (!$('#btn-queue').dataset.in) sendWs({ t: 'queue.join', mode: gameMode() });
-  setTimeout(() => fetch('/api/dev/fill-bots', { method: 'POST' }), 300);
 });
 
 $('#btn-dev-fast').addEventListener('click', () => sendWs({ t: 'dev', op: 'speed', scale: st.view?.timeScale > 1 ? 1 : 10 }));

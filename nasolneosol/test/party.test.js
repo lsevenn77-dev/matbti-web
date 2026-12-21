@@ -38,7 +38,7 @@ test('일행 중 한 명이라도 나이 조건이 안 맞으면 일행 전체�
 });
 
 test('WS: 동반 입장한 두 사람은 봇을 채워 시작한 같은 방에 들어간다', async () => {
-  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '1', SOCIAL_FEATURES: '1' } });
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '1', BOT_FILL: '1', SOCIAL_FEATURES: '1' } });
   const port = await app.listen(0);
   const mk = (gender, age) => app.store.createUser({ birthDate: '1995-06-15', gender, age, ageUp: 40, ageDown: 40, job: 'a', region: 'b', photoUrl: '/x' });
   const a = mk('male', 30);
@@ -131,6 +131,18 @@ test('WS: 같은 성별 친구 초대 → 수락 → 함께 대기 → 한 명�
     assert.equal(last(wa, 'party').party, null);
   } finally {
     for (const w of [wa, wb, wf]) w.close();
+    app.close();
+  }
+});
+
+test('봇 채우기: 개발 도구만 켠 서버(운영)에서는 막혀 있고 화면에 버튼도 없다', async () => {
+  const app = createServer({ dataDir: null, env: { DEV_TOOLS: '1', BOT_FILL: '' } });
+  const port = await app.listen(0);
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    assert.equal((await fetch(`${base}/api/dev/fill-bots`, { method: 'POST' })).status, 404);
+    assert.doesNotMatch(await (await fetch(`${base}/`)).text(), /봇 채우|봇으로/);
+  } finally {
     app.close();
   }
 });
