@@ -17,6 +17,7 @@
   "dependencies": {
     "imapflow": "2.12.2",
     "mailparser": "3.15.2",
+    "nodemailer": "10.6.4",
     "sharp": "0.34.4",
     "three": "0.180.0",
     "ws": "8.18.3"

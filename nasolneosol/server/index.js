@@ -37,6 +37,7 @@ import { socialConfig, verifyGoogle, verifyApple, verifyKakaoCode, kakaoAuthoriz
 import { payConfig, newOrderId, tossConfirm } from './payments.js';
 import { BANK_ACCOUNT, PENDING_MS, newDepositor, pendingOf, matchDeposit } from './bank.js';
 import { bankMailConfig, startBankMail } from './bank-mail.js';
+import { notifyMailConfig, makeNotifier, bankMail, NOTIFY_TAG } from './bank-notify.js';
 import { Relations, RelationError } from './relations.js';
 import { Reports, ReportError, REPORT_REASONS } from './reports.js';
 import { createKcpAdultVerification, loadKcpProvider } from './kcp-cert.js';
@@ -983,9 +984,17 @@ export function createServer(opts = {}) {
     store.persist();
     send(u.id, { t: 'paid', order: bankView(o), me: meResponse(u) });
     console.log('[bank] 지급', o.orderId, o.depositor, by);
+    mailBank('paid', o);
     return true;
   }
+  // 운영자 알림 메일 (앱거래소와 같은 방식: 신청 → '입금 확인 요청', 지급 → '지급 완료')
+  const notifyMail = makeNotifier(opts.notifyMail ?? (opts.dataDir === null ? null : notifyMailConfig(env)), opts.notifyMailOptions);
+  function mailBank(event, o) {
+    const site = social.publicUrl || env.PUBLIC_URL || o.origin || '';
+    notifyMail(bankMail(event, o, { handle: store.get(o.userId)?.handle, adminUrl: `${site}/admin.html`, account: BANK_ACCOUNT })).catch(() => {});
+  }
   const stopBankMail = startBankMail(opts.dataDir === null ? null : bankMailConfig(env), async (text, id) => {
+    if (text.startsWith(NOTIFY_TAG)) return; // 우리가 보낸 알림 메일은 입금 메일이 아니다
     for (const o of matchDeposit(text, store.orders)) {
       o.mailId = id;
       grantBank(o, 'mail');
@@ -1520,8 +1529,10 @@ export function createServer(opts = {}) {
           if (!o || o.product !== prod.id) {
             if (o) { o.status = 'canceled'; store.saveOrder(o); }
             o = store.saveOrder({ orderId: newOrderId(), userId: u.id, product: prod.id, amount: prod.krw, goodsName: `나솔너솔 ${prod.name}`,
-              mode: 'bank', depositor: newDepositor(store.orders), status: 'pending', createdAt: Date.now(), expiresAt: Date.now() + PENDING_MS });
+              mode: 'bank', depositor: newDepositor(store.orders), status: 'pending', createdAt: Date.now(), expiresAt: Date.now() + PENDING_MS,
+              origin: publicUrl(req) });
             store.persist();
+            mailBank('requested', o);
           }
           return json(res, 200, { order: bankView(o) });
         }
@@ -1862,6 +1873,7 @@ export function createServer(opts = {}) {
     close() {
       shuttingDown=true;
       stopBankMail();
+      notifyMail.stop();
       for(const timer of restartTimers.values()) clearTimeout(timer);
       clearInterval(loop);
       clearTimeout(queueUpdate);

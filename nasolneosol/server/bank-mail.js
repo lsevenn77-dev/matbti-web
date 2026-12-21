@@ -6,15 +6,20 @@
 //   BANK_MAIL_FROM=보낸 사람에 들어가는 글자 (선택, 예: toss) — 넣으면 그 메일만 읽는다
 // 메일은 읽음 표시를 바꾸지 않는다 (사장님이 메일함에서 그대로 볼 수 있게).
 
+import { NOTIFY_DOMAIN } from './bank-notify.js';
+
 const DAY = 24 * 60 * 60 * 1000;
 
 export function bankMailConfig(env) {
-  if (!env.BANK_MAIL_USER || !env.BANK_MAIL_PASS) return null;
+  // 알림 메일(SMTP_USER/PASS)과 같은 지메일이면 한 번만 적어도 된다
+  const user = env.BANK_MAIL_USER || env.SMTP_USER;
+  const pass = String(env.BANK_MAIL_PASS || env.SMTP_PASS || '').replace(/\s+/g, '');
+  if (!user || !pass) return null;
   return {
     host: env.BANK_MAIL_HOST || 'imap.gmail.com',
     port: Number(env.BANK_MAIL_PORT || 993),
-    user: env.BANK_MAIL_USER,
-    pass: env.BANK_MAIL_PASS,
+    user,
+    pass,
     from: (env.BANK_MAIL_FROM || '').toLowerCase(),
   };
 }
@@ -43,6 +48,7 @@ export function startBankMail(cfg, onMail, { intervalMs = 60_000, log = console 
           const id = msg.envelope?.messageId || `${msg.uid}`;
           if (seen.has(id)) continue;
           seen.add(id);
+          if (String(id).includes(`@${NOTIFY_DOMAIN}`)) continue; // 우리가 보낸 알림 메일
           const mail = await simpleParser(msg.source);
           const body = mail.text || String(mail.html || '').replace(/<[^>]+>/g, ' ');
           await onMail(`${mail.subject ?? ''}\n${body}`, id);

@@ -49,3 +49,41 @@ test('계좌이체: 신청 → 관리자 지급 → 자유이용팩(입장 무�
   assert.equal(shopStatus(u, Date.now() + 31 * 864e5).pack, false);
   assert.equal((await call('/api/bank/order')).body.order, null);
 });
+
+test('운영자 알림 메일: 신청·지급 때 보내고, 우리 알림은 입금 메일로 보지 않는다', async (t) => {
+  const { notifyMailConfig, makeNotifier, NOTIFY_TAG } = await import('../server/bank-notify.js');
+  const { bankMailConfig } = await import('../server/bank-mail.js');
+  assert.equal(notifyMailConfig({}), null);
+  const cfg = notifyMailConfig({ SMTP_USER: 'a@x.com', SMTP_PASS: 'abcd efgh ijkl mnop' });
+  assert.equal(cfg.pass, 'abcdefghijklmnop');
+  assert.equal(cfg.to, 'a@x.com');
+  assert.equal(bankMailConfig({ SMTP_USER: 'a@x.com', SMTP_PASS: 'p' }).user, 'a@x.com'); // 같은 지메일 한 번만
+  const sent = [];
+  let fail = 1;
+  const createTransport = () => ({ sendMail: async (m) => { if (fail-- > 0) throw Object.assign(new Error('x'), { code: 'EAUTH' }); sent.push(m); }, close() {} });
+  // 재시도 확인
+  const n = makeNotifier(cfg, { createTransport, retryMs: [5], log: {} });
+  assert.equal(await n({ key: 'k', subject: 's', text: 't' }), false);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.length, 1);
+  sent.length = 0;
+
+  const key = 'k'.repeat(30);
+  const app = createServer({ dataDir: null, env: { ADMIN_KEY: key, PUBLIC_URL: 'https://nasol.test' }, notifyMail: cfg, notifyMailOptions: { createTransport, log: {} } });
+  t.after(() => app.close());
+  const host = 'http://127.0.0.1:' + await app.listen(0);
+  const u = app.store.createUser({ gender: 'female', birthDate: '1990-01-01', age: 36, job: 'x', region: 'y', photoUrl: '/x.svg' });
+  const call = async (path, body, admin) => (await fetch(host + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(admin ? { 'x-admin-key': key } : { Authorization: 'Bearer ' + u.token }) }, body: JSON.stringify(body) })).json();
+  const o = (await call('/api/bank/order', { product: 'premium30' })).order;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].subject.startsWith(NOTIFY_TAG));
+  assert.match(sent[0].subject, /입금 확인 요청/);
+  assert.ok(sent[0].text.includes(o.depositor) && sent[0].text.includes('https://nasol.test/admin.html'));
+  assert.match(sent[0].messageId, /@notify\.nasolneosol>$/);
+  await call('/api/bank/order', { product: 'premium30' }); // 같은 신청이면 다시 안 보낸다
+  await call('/api/admin/bank-grant', { orderId: o.orderId }, true);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].subject, /지급 완료.*관리자/);
+});
